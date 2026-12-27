@@ -31,13 +31,16 @@ import androidx.media3.session.MediaSessionService
 import com.music36.app.MainActivity
 import com.music36.app.Music36App
 import com.music36.app.R
+import com.music36.app.analyse.volumeEgalise
 import com.music36.app.data.EtatReglages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -74,6 +77,23 @@ class ServiceLecture : MediaSessionService() {
 
     /** Vrai pendant une atténuation commandée (pause ou reprise) : le battement laisse la main. */
     private var fonduManuel = false
+
+    /**
+     * Le volume demandé par les fondus, de 0 à 1.
+     *
+     * ⚠️ Le seul chemin vers `lecteur.volume` : l'égalisation s'y multiplie, et un fondu qui
+     * écrirait directement dans le lecteur l'effacerait.
+     */
+    private var niveau = 1f
+        set(valeur) {
+            field = valeur
+            lecteur.volume = valeur * egalisation
+        }
+
+    /** Ce que l'égalisation retire au titre en cours, et la valeur vers laquelle on glisse. */
+    private var egalisation = 1f
+    private var egalisationVisee = 1f
+    private var mesure: Job? = null
 
     /** La rampe de volume en cours, s'il y en a une, pour pouvoir l'annuler. */
     private var rampeEnCours: Runnable? = null
@@ -245,7 +265,9 @@ class ServiceLecture : MediaSessionService() {
     )
 
     private fun appliquer(nouveaux: EtatReglages) {
+        val egaliserAChange = nouveaux.volumeEgalise != reglages.volumeEgalise
         reglages = nouveaux
+        if (egaliserAChange) egaliser(nouveauTitre = false)
         lecteur.skipSilenceEnabled = nouveaux.sauterSilences
         lecteur.playbackParameters = PlaybackParameters(
             nouveaux.vitesse,
@@ -280,7 +302,8 @@ class ServiceLecture : MediaSessionService() {
             if (application36.boucle.value?.uri != mediaItem?.mediaId) {
                 application36.boucle.value = null
             }
-            if (reglages.fonduMs > 0 && !fonduManuel) lecteur.volume = 0f
+            if (reglages.fonduMs > 0 && !fonduManuel) niveau = 0f
+            egaliser(nouveauTitre = true)
             enregistrerSession()
         }
 
@@ -355,6 +378,7 @@ class ServiceLecture : MediaSessionService() {
         override fun run() {
             if (::lecteur.isInitialized && lecteur.isPlaying) {
                 if (!fonduManuel) appliquerFondu()
+                glisserVersLEgalisation()
                 comptabiliser()
             }
             poignee.postDelayed(this, prochainBattement())
@@ -379,10 +403,54 @@ class ServiceLecture : MediaSessionService() {
         return 100
     }
 
+    /**
+     * Met le titre en cours au niveau commun, et prépare le suivant.
+     *
+     * Le titre suivant est mesuré pendant que l'autre joue : à l'enchaînement, le bon volume est
+     * déjà connu. Pour le tout premier, la mesure prend une à deux secondes et le volume glisse.
+     */
+    private fun egaliser(nouveauTitre: Boolean) {
+        mesure?.cancel()
+        if (!reglages.volumeEgalise) {
+            egalisationVisee = 1f
+            if (nouveauTitre) poserLEgalisation()
+            return
+        }
+        val pistes = listOf(lecteur.currentMediaItemIndex, lecteur.nextMediaItemIndex)
+            .filter { it in 0 until lecteur.mediaItemCount }
+            .map { lecteur.getMediaItemAt(it).mediaId }
+            .mapNotNull { uri -> application36.depot.pistes.value.firstOrNull { it.uri == uri } }
+        val courante = pistes.firstOrNull()?.takeIf { it.uri == lecteur.currentMediaItem?.mediaId }
+        val connue = courante?.let { application36.cartes.enMemoire(it) }
+        egalisationVisee = connue?.let { volumeEgalise(it.lufs) } ?: 1f
+        if (nouveauTitre && connue != null) poserLEgalisation()
+        mesure = portee.launch {
+            if (courante != null && connue == null) {
+                egalisationVisee = application36.cartes.obtenir(courante)
+                    ?.let { volumeEgalise(it.lufs) } ?: 1f
+            }
+            pistes.drop(1).forEach { application36.cartes.obtenir(it) }
+        }
+    }
+
+    private fun poserLEgalisation() {
+        egalisation = egalisationVisee
+        niveau = niveau
+    }
+
+    /** Une demi-seconde environ : assez lent pour ne pas s'entendre comme une coupure. */
+    private fun glisserVersLEgalisation() {
+        val ecart = egalisationVisee - egalisation
+        if (ecart == 0f) return
+        egalisation = if (kotlin.math.abs(ecart) < 0.02f) egalisationVisee
+        else egalisation + ecart * 0.35f
+        niveau = niveau
+    }
+
     private fun appliquerFondu() {
         val fondu = reglages.fonduMs
         if (fondu <= 0) {
-            if (lecteur.volume != 1f) lecteur.volume = 1f
+            if (niveau != 1f) niveau = 1f
             return
         }
         val position = lecteur.currentPosition
@@ -393,7 +461,7 @@ class ServiceLecture : MediaSessionService() {
             restant < fondu && lecteur.hasNextMediaItem() -> restant.toFloat() / fondu
             else -> 1f
         }.coerceIn(0f, 1f)
-        if (kotlin.math.abs(lecteur.volume - volume) > 0.01f) lecteur.volume = volume
+        if (kotlin.math.abs(niveau - volume) > 0.01f) niveau = volume
     }
 
     private fun comptabiliser() {
@@ -452,7 +520,7 @@ class ServiceLecture : MediaSessionService() {
             }
             fondre(vers = 0f) {
                 interne.pause()
-                interne.volume = 1f
+                niveau = 1f
             }
         }
 
@@ -461,7 +529,7 @@ class ServiceLecture : MediaSessionService() {
                 interne.play()
                 return
             }
-            interne.volume = 0f
+            niveau = 0f
             interne.play()
             fondre(vers = 1f) {}
         }
@@ -482,14 +550,14 @@ class ServiceLecture : MediaSessionService() {
         // propriété du lecteur et non de la piste.
         rampeEnCours?.let { poignee.removeCallbacks(it) }
         fonduManuel = true
-        val depart = lecteur.volume
+        val depart = niveau
         val duree = reglages.fonduMs.coerceAtMost(3_000).toLong()
         val debut = android.os.SystemClock.elapsedRealtime()
         val pas = object : Runnable {
             override fun run() {
                 val avancement = ((android.os.SystemClock.elapsedRealtime() - debut).toFloat() /
                     duree).coerceIn(0f, 1f)
-                lecteur.volume = depart + (vers - depart) * avancement
+                niveau = depart + (vers - depart) * avancement
                 if (avancement < 1f) {
                     poignee.postDelayed(this, 40)
                 } else {

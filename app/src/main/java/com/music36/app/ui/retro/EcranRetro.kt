@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -87,7 +88,10 @@ import com.music36.app.data.triDe
 import com.music36.app.data.avecTri
 import com.music36.app.data.MotifRecherche
 import com.music36.app.data.MotifTolerant
+import androidx.lifecycle.compose.LifecycleStartEffect
+import com.music36.app.lecture.EcouteSon
 import com.music36.app.data.NatureChamp
+import com.music36.app.jeux.NiveauJeu
 import com.music36.app.data.Regle
 import com.music36.app.data.ReglageNumerique
 import com.music36.app.data.valeurSuivante
@@ -167,6 +171,9 @@ fun EcranRetro(
     var saisie by remember { mutableStateOf<SaisieRetro?>(null) }
     // La ligne de paroles désignée à la molette ; `null` : l'écran suit le chant.
     var ligneChoisie by remember { mutableStateOf<Int?>(null) }
+    // La partie en cours, quand on joue. Relancer en fabrique une neuve.
+    var session by remember { mutableStateOf<SessionJeu?>(null) }
+    var relances by remember { mutableIntStateOf(0) }
     val dernierFiltre = remember { MemoRetro() }
     val infosEgaliseur by actions.app.egaliseur.infos.collectAsStateWithLifecycle()
     var momentLettre by remember { mutableLongStateOf(0L) }
@@ -695,7 +702,46 @@ fun EcranRetro(
             ligneChoisie = null
         }
     }
-    LaunchedEffect(etat.piste?.uri) { ligneChoisie = null }
+    // Les animations lisent ce qui sort du lecteur, qui garde près de trois secondes d'avance : on
+    // tend l'oreille dès que l'écran est visible, sans quoi elles s'ouvriraient sur du vide.
+    LifecycleStartEffect(Unit) {
+        EcouteSon.commencer()
+        onStopOrDispose { EcouteSon.arreter() }
+    }
+
+    LaunchedEffect(etat.piste?.uri) {
+        ligneChoisie = null
+        session?.let { if (it.piste.uri != etat.piste?.uri) it.finir() }
+    }
+
+    // Une partie commence par écouter le morceau, puis le reprend au début.
+    LaunchedEffect(niveau, relances) {
+        val ouvert = niveau as? NiveauExtra.Partie
+        val piste = actions.lecteur.etat.value.piste
+        if (ouvert == null || piste == null) {
+            session = null
+            return@LaunchedEffect
+        }
+        val actuels = actions.depot.etatReglages.value
+        val neuve = SessionJeu(
+            ouvert.jeu,
+            NiveauJeu.entries.getOrElse(actuels.niveauJeu) { NiveauJeu.FACILE },
+            molette = !actuels.jeuAuxDoigts, piste = piste
+        )
+        session = neuve
+        val carte = actions.app.cartes.obtenir(piste)
+        actions.lecteur.effacerLaBoucle()
+        actions.lecteur.allerA(0)
+        neuve.preparer(carte)
+        if (!actions.lecteur.etat.value.enLecture) actions.lecteur.basculerLecture()
+    }
+    LaunchedEffect(session, session?.phase) {
+        val finie = session?.takeIf { it.phase == PhaseJeu.FIN } ?: return@LaunchedEffect
+        val feuille = finie.feuille ?: return@LaunchedEffect
+        finie.record = !finie.perdu && actions.app.records.proposer(
+            finie.piste.uri, finie.jeu, finie.niveau, finie.molette, feuille
+        )
+    }
 
     // La lettre s'efface d'elle-même quand le doigt s'arrête.
     LaunchedEffect(lettreRepere, momentLettre) {
@@ -727,6 +773,16 @@ fun EcranRetro(
             val depart = valeurApercu ?: valeurDe(ouvert)
             valeurApercu = (depart + sens * cadran.pas)
                 .coerceIn(cadran.minimum, cadran.maximum)
+            return
+        }
+        if (ouvert is NiveauExtra.Partie) {
+            session?.tourner(sens)
+            return
+        }
+        if (ouvert == NiveauExtra.Animation) {
+            actions.depot.modifierReglages {
+                it.copy(animation = AnimationRetro.de(it.animation + sens).ordinal)
+            }
             return
         }
         if (ouvert == NiveauExtra.EcranParoles) {
@@ -802,7 +858,8 @@ fun EcranRetro(
         if (ouvert is NiveauRetro.Confirmation) return
         // Depuis la lecture, le centre maintenu ouvre le menu du morceau : noter, paroles,
         // passage à répéter, tonalité — sans lâcher la molette.
-        if (ouvert == NiveauRetro.Lecture) {
+        if (ouvert is NiveauExtra.Partie) return
+        if (ouvert == NiveauRetro.Lecture || ouvert == NiveauExtra.Animation) {
             if (actions.lecteur.etat.value.actif) ouvrir(NiveauRetro.ActionsPiste)
             return
         }
@@ -862,7 +919,10 @@ fun EcranRetro(
                     } else {
                         actions.lecteur.basculerLecture()
                     }
-                } else if (ouvert == NiveauRetro.Lecture) {
+                } else if (ouvert is NiveauExtra.Partie) {
+                    if (session?.phase == PhaseJeu.FIN) relances++
+                    else actions.lecteur.basculerLecture()
+                } else if (ouvert == NiveauRetro.Lecture || ouvert == NiveauExtra.Animation) {
                     actions.lecteur.basculerLecture()
                 } else {
                     val liste = filtrer(entreesPour(
@@ -875,8 +935,11 @@ fun EcranRetro(
                     liste.getOrNull(choix)?.action?.invoke()
                 }
 
-            ZoneMolette.PRECEDENT -> actions.lecteur.precedent()
-            ZoneMolette.SUIVANT -> actions.lecteur.suivant()
+            // En jeu, « précédent » recommence la partie, et « suivant » ne la gâche pas.
+            ZoneMolette.PRECEDENT ->
+                if (ouvert is NiveauExtra.Partie) relances++ else actions.lecteur.precedent()
+            ZoneMolette.SUIVANT ->
+                if (ouvert !is NiveauExtra.Partie) actions.lecteur.suivant()
             ZoneMolette.LECTURE -> actions.lecteur.basculerLecture()
         }
     }
@@ -925,6 +988,21 @@ fun EcranRetro(
                             },
                             onParoles = { ouvrir(NiveauExtra.EcranParoles) }
                         )
+
+                    niveau == NiveauExtra.Animation ->
+                        EcranAnimationRetro(AnimationRetro.de(reglages.animation), etat)
+
+                    niveau is NiveauExtra.Partie -> session?.let { partie ->
+                        EcranJeuRetro(
+                            session = partie,
+                            enLecture = etat.enLecture,
+                            vitesse = etat.vitesse,
+                            position = {
+                                actions.lecteur.positionExacte() -
+                                    actions.depot.etatReglages.value.decalageJeu
+                            }
+                        )
+                    }
 
                     niveau == NiveauExtra.EcranParoles -> {
                         val paroles by actions.lecteur.paroles.collectAsStateWithLifecycle()
@@ -1088,7 +1166,9 @@ fun EcranRetro(
             }
 
             // Hors de l'écran de lecture, le coin haut-droit porte le saut alphabétique.
-            if (niveau != NiveauRetro.Lecture && niveau != NiveauExtra.EcranParoles) {
+            if (niveau != NiveauRetro.Lecture && niveau != NiveauExtra.EcranParoles &&
+                niveau != NiveauExtra.Animation && niveau !is NiveauExtra.Partie
+            ) {
                 BoutonCoinTexte(
                     libelle = "ABC",
                     description = "Sauter de lettre en lettre à la molette",
@@ -1217,6 +1297,13 @@ fun EcranRetro(
         Spacer(Modifier.height(6.dp))
         Text(
             when {
+                niveau == NiveauExtra.Animation ->
+                    "Tournez pour changer d'animation · centre : pause · MENU pour revenir"
+
+                niveau is NiveauExtra.Partie ->
+                    if (reglages.jeuAuxDoigts) "Touchez en rythme · ⏮ recommence · MENU quitte"
+                    else "Tournez pour vous placer · ⏮ recommence · MENU quitte"
+
                 niveau == NiveauExtra.EcranParoles ->
                     "Tournez pour choisir une ligne · centre pour y aller · MENU pour revenir"
 

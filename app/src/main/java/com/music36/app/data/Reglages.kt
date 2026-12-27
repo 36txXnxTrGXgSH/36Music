@@ -101,6 +101,17 @@ data class EtatReglages(
     val sortieFlottante: Boolean = true,
     val dechargementAudio: Boolean = false,
     val routageUsb: Boolean = true,
+    /** Baisse les titres forts pour que tous s'entendent au même niveau. Éteint : le fichier intact. */
+    val volumeEgalise: Boolean = false,
+    // --- Animations et jeux ---
+    /** La dernière animation regardée : l'ordinal d'`AnimationRetro`. */
+    val animation: Int = 0,
+    /** L'ordinal de `NiveauJeu`. */
+    val niveauJeu: Int = 0,
+    /** Les jeux se jouent à la molette, sauf demande contraire. */
+    val jeuAuxDoigts: Boolean = false,
+    /** Retard du son sur l'image, en millisecondes : une enceinte Bluetooth en a. */
+    val decalageJeu: Int = 0,
     // --- Égaliseur ---
     val egaliseurActif: Boolean = false,
     val egaliseurPreset: Int = -1,
@@ -175,6 +186,11 @@ class Reglages(private val contexte: Context) {
         sortieFlottante = p[Cles.sortieFlottante] ?: true,
         dechargementAudio = p[Cles.dechargementAudio] ?: false,
         routageUsb = p[Cles.routageUsb] ?: true,
+        volumeEgalise = p[Cles.volumeEgalise] ?: false,
+        animation = p[Cles.animation] ?: 0,
+        niveauJeu = p[Cles.niveauJeu] ?: 0,
+        jeuAuxDoigts = p[Cles.jeuAuxDoigts] ?: false,
+        decalageJeu = p[Cles.decalageJeu] ?: 0,
         egaliseurActif = p[Cles.egaliseurActif] ?: false,
         egaliseurPreset = p[Cles.egaliseurPreset] ?: -1,
         egaliseurBandes = p[Cles.egaliseurBandes] ?: "",
@@ -239,6 +255,11 @@ class Reglages(private val contexte: Context) {
             p[Cles.sortieFlottante] = nouveau.sortieFlottante
             p[Cles.dechargementAudio] = nouveau.dechargementAudio
             p[Cles.routageUsb] = nouveau.routageUsb
+            p[Cles.volumeEgalise] = nouveau.volumeEgalise
+            p[Cles.animation] = nouveau.animation
+            p[Cles.niveauJeu] = nouveau.niveauJeu
+            p[Cles.jeuAuxDoigts] = nouveau.jeuAuxDoigts
+            p[Cles.decalageJeu] = nouveau.decalageJeu
             p[Cles.egaliseurActif] = nouveau.egaliseurActif
             p[Cles.egaliseurPreset] = nouveau.egaliseurPreset
             p[Cles.egaliseurBandes] = nouveau.egaliseurBandes
@@ -293,6 +314,11 @@ class Reglages(private val contexte: Context) {
         val sortieFlottante = booleanPreferencesKey("sortie_flottante")
         val dechargementAudio = booleanPreferencesKey("dechargement_audio")
         val routageUsb = booleanPreferencesKey("routage_usb")
+        val volumeEgalise = booleanPreferencesKey("volume_egalise")
+        val animation = intPreferencesKey("animation_retro")
+        val niveauJeu = intPreferencesKey("niveau_jeu")
+        val jeuAuxDoigts = booleanPreferencesKey("jeu_aux_doigts")
+        val decalageJeu = intPreferencesKey("decalage_jeu")
         val egaliseurActif = booleanPreferencesKey("egaliseur_actif")
         val egaliseurPreset = intPreferencesKey("egaliseur_preset")
         val egaliseurBandes = stringPreferencesKey("egaliseur_bandes")

@@ -817,7 +817,7 @@ val COULEURS_MOLETTE: List<CouleurFond> = listOf(
 enum class StyleBarre(val libelle: String, val description: String) {
     CLASSIQUE("Classique", "Une barre pleine, comme aujourd'hui"),
     ONDULE("Ondulé animé", "Une vague qui avance devant le curseur, à la manière d'Android"),
-    FORME_ONDE("Forme d'onde", "Des barres verticales, comme un enregistrement"),
+    FORME_ONDE("Forme d'onde", "La vraie forme du morceau : calme en bas, refrain en haut"),
     SEGMENTS("Segments", "Des tirets réguliers qui se remplissent"),
     POINTS("Points", "Un chapelet de points, discret"),
     FIL("Fil fin", "Un trait d'un pixel et un curseur rond")

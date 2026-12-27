@@ -59,7 +59,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 44 · versionName 5.2
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 49 · versionName 6.0
 
 ---
 
@@ -91,6 +91,17 @@ Chaque onglet porte les deux mêmes boutons, au même endroit :
 L'onglet *Dossiers* se parcourt en arbre ; « Tout lire » sur un dossier lit **aussi** ses
 sous-dossiers. Les fichiers `.m3u` / `.m3u8` trouvés dans les dossiers analysés deviennent des
 playlists de l'onglet *Playlists*.
+
+### Paroles, notes, animations et jeux
+
+- **Paroles synchronisées** : un `.lrc` à côté du morceau, ou les paroles de ses étiquettes. La
+  molette choisit une ligne, le centre y emmène la lecture.
+- **Notes de 1 à 5** et **playlists intelligentes** remplies d'après des critères. Rien n'est écrit
+  dans les fichiers audio.
+- **Passage répété (A/B)**, au dixième de seconde, et **tonalité** par demi-ton sans changer la vitesse.
+- **Volume égalisé**, éteint par défaut, et barre de lecture à la **vraie forme du morceau**.
+- **Six animations** (spectre, halo, ondes, vinyle, aiguilles, plateforme) et **deux jeux** bâtis sur
+  vos morceaux (Pistes, Cibles), à la molette ou aux doigts. Ni micro, ni réseau.
 
 ### La barre du haut
 
@@ -238,7 +249,9 @@ Le point de départ : **ne rien abîmer**.
 - L'étiquette de qualité affichée dans le lecteur vient du **format réellement décodé**
   (`AnalyticsListener.onAudioInputFormatChanged`), pas des étiquettes du fichier. Le badge
   **Hi-Res** n'apparaît que sur un format sans perte au-delà de 16 bits / 48 kHz.
-- Aucune normalisation, aucun ReplayGain, aucun limiteur : le volume du lecteur reste à 1,0.
+- Aucun compresseur, aucun limiteur, et le volume du lecteur reste à 1,0 tant que *Volume égalisé*
+  est éteint — il l'est par défaut. Allumé, il **baisse** les titres trop forts vers −18 LUFS
+  (mesure BS.1770) et n'amplifie jamais rien.
 
 ### DAC USB
 
@@ -249,8 +262,9 @@ son. Réglage *Qualité sonore → Router vers le DAC USB*, allumé par défaut.
 
 ⚠️ **Ce qu'aucune application ne peut promettre** : au-delà d'`AudioTrack`, le flux traverse le
 mixeur d'Android, qui peut rééchantillonner vers la fréquence de la sortie matérielle. 36Music
-n'ajoute aucune perte, mais le « bit-perfect » garanti demanderait un pilote USB propriétaire
-court-circuitant la pile audio du système. Le détail est dans
+n'ajoute aucune perte. Depuis Android 14, un téléphone **peut** proposer un mode bit-perfect vers un
+DAC USB, si son fabricant l'a prévu : 36Music indique si c'est le cas, mais ne l'active pas encore.
+Le détail est dans
 [docs/SORTIE-AUDIO.md](docs/SORTIE-AUDIO.md).
 
 ### Formats
@@ -287,7 +301,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 252 tests
+./gradlew testDebugUnitTest    # 285 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -346,14 +360,15 @@ app/src/main/java/com/music36/app/
                            EcranRetro (assemblage), CoverFlow
 ```
 
-Cinq notes détaillent les parties qui se paient cher si on les redécouvre :
+Six notes détaillent les parties qui se paient cher si on les redécouvre :
 [docs/ANALYSE.md](docs/ANALYSE.md), [docs/LECTURE.md](docs/LECTURE.md),
-[docs/SORTIE-AUDIO.md](docs/SORTIE-AUDIO.md), [docs/APPARENCE.md](docs/APPARENCE.md) et
+[docs/SORTIE-AUDIO.md](docs/SORTIE-AUDIO.md), [docs/APPARENCE.md](docs/APPARENCE.md),
+[docs/ANIMATIONS-ET-JEUX.md](docs/ANIMATIONS-ET-JEUX.md) et
 [docs/RETRO.md](docs/RETRO.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 252 tests, dont :
+`./gradlew testDebugUnitTest` — 285 tests, dont :
 
 - vingt et un qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

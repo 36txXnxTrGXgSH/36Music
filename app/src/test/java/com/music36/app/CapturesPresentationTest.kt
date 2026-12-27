@@ -25,7 +25,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.music36.app.data.EffetMolette
 import com.music36.app.data.EtatReglages
 import com.music36.app.data.Favori
+import com.music36.app.analyse.Attaque
+import com.music36.app.analyse.CarteMorceau
+import com.music36.app.data.LigneParoles
+import com.music36.app.data.Paroles
 import com.music36.app.data.Piste
+import com.music36.app.jeux.Jeu
+import com.music36.app.ui.retro.AnimationRetro
+import com.music36.app.ui.retro.NiveauExtra
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.music36.app.data.Racine
 import com.music36.app.data.StyleBarre
 import com.music36.app.data.StyleInterface
@@ -399,6 +407,100 @@ class CapturesPresentationTest {
             lecture = enLecture("Valse des phares")
         ) { EcranRetro(NiveauRetro.Lecture) }
         enregistrer("13-sortie-dac")
+    }
+
+    // ------------------------------------------------------------------ les écrans animés
+
+    /** Donne au lecteur ce que le service lui publierait : il n'y en a pas pendant un test. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> publier(champ: String, valeur: T) {
+        val lecteur = ActionsUi(app, {}, {}, {}, {}).lecteur
+        val prive = lecteur.javaClass.getDeclaredField(champ).apply { isAccessible = true }
+        (prive.get(lecteur) as MutableStateFlow<T>).value = valeur
+    }
+
+    /** Un morceau inventé, déjà « écouté » : cent vingt temps par minute, une note par temps. */
+    private fun poserLaCarte(piste: Piste) {
+        val attaques = (0 until 300).map {
+            Attaque(ms = 700 + it * 500, force = 200, bande = (it * 7 / 3) % 3, hauteur = (it * 83) % 256, tenue = 0)
+        }
+        val carte = CarteMorceau(
+            dureeMs = piste.duree.toInt(), lufs = -12f, crete = 0.9f, bpm = 120f, regularite = 0.8f,
+            temps = IntArray(300) { 700 + it * 500 }, premierTemps = 0, attaques = attaques,
+            pasOnde = 50, onde = ByteArray(9_000) { 120 }, graine = 36L
+        )
+        val cle = app.cartes.javaClass.getDeclaredMethod("cleDe", Piste::class.java)
+            .apply { isAccessible = true }.invoke(app.cartes, piste) as String
+        val dossier = File(app.cacheDir, "cartes").apply { mkdirs() }
+        carte.ecrire(File(dossier, cle).outputStream())
+    }
+
+    /** Ces écrans ne sont jamais au repos : on fait avancer l'horloge à la main. */
+    private fun enregistrerEnMouvement(nom: String, images: Int, joue: EtatLecture? = null) {
+        repeat(images) { i ->
+            joue?.let { publier("_etat", it.copy(position = i * 16L)) }
+            regle.mainClock.advanceTimeByFrame()
+            Thread.sleep(8)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        val vue = regle.activity.window.decorView
+        val image = Bitmap.createBitmap(vue.width, vue.height, Bitmap.Config.ARGB_8888)
+        regle.runOnUiThread { vue.draw(Canvas(image)) }
+        File(sortie, "$nom.png").outputStream().use {
+            image.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    private fun afficherEnMouvement(etat: EtatLecture, niveau: NiveauRetro) {
+        regle.mainClock.autoAdvance = false
+        publier("_etat", etat)
+        afficher(lecture = etat) { EcranRetro(niveau) }
+    }
+
+    @Test
+    fun `14 paroles`() {
+        val etat = enLecture("Haute mer")
+        publier("_etat", etat)
+        val lignes = listOf(
+            "Le port s'éloigne sans un bruit", "La nuit a la couleur du sel",
+            "J'ai laissé mes clés sur le quai", "Et mon ombre au dernier hôtel",
+            "Haute mer, haute mer", "Plus de carte et plus d'hiver",
+            "Haute mer, haute mer", "Je respire enfin à l'envers",
+            "Au matin l'eau devient de l'or", "Personne ne sait où je dors"
+        )
+        regle.mainClock.autoAdvance = false
+        afficher(lecture = etat) { EcranRetro(NiveauExtra.EcranParoles) }
+        publier("_paroles", Paroles(true, lignes.mapIndexed { i, l -> LigneParoles(70_000L + i * 4_500, l) }))
+        enregistrerEnMouvement("14-paroles", 60)
+    }
+
+    @Test
+    fun `15 animation`() {
+        runBlocking { app.depot.modifierReglages { it.copy(animation = AnimationRetro.VINYLE.ordinal) } }
+        val etat = enLecture("Lumière d'août")
+        regle.mainClock.autoAdvance = false
+        publier("_etat", etat)
+        afficher(
+            EtatReglages(style = StyleInterface.RETRO, animation = AnimationRetro.VINYLE.ordinal),
+            lecture = etat
+        ) { EcranRetro(NiveauExtra.Animation) }
+        enregistrerEnMouvement("15-animation", 90)
+    }
+
+    @Test
+    fun `16 jeu Pistes`() {
+        val etat = enLecture("Signal").copy(position = 0)
+        poserLaCarte(etat.piste!!)
+        afficherEnMouvement(etat, NiveauExtra.Partie(Jeu.PISTES))
+        enregistrerEnMouvement("16-pistes", 548, etat)
+    }
+
+    @Test
+    fun `17 jeu Cibles`() {
+        val etat = enLecture("Hors cadre").copy(position = 0)
+        poserLaCarte(etat.piste!!)
+        afficherEnMouvement(etat, NiveauExtra.Partie(Jeu.CIBLES))
+        enregistrerEnMouvement("17-cibles", 150, etat)
     }
 
     private companion object {

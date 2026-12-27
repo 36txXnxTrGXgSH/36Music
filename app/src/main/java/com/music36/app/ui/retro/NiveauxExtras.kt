@@ -7,6 +7,7 @@ import com.music36.app.data.NatureChamp
 import com.music36.app.data.OperateurRegle
 import com.music36.app.data.OrdreIntelligent
 import com.music36.app.data.Piste
+import com.music36.app.data.ReglageNumerique
 import com.music36.app.data.Regle
 import com.music36.app.data.ReglesIntelligentes
 import com.music36.app.data.etoiles
@@ -15,6 +16,8 @@ import com.music36.app.data.pluriel
 import com.music36.app.data.trier
 import com.music36.app.data.Tri
 import com.music36.app.data.valeursProposees
+import com.music36.app.jeux.Jeu
+import com.music36.app.jeux.NiveauJeu
 import com.music36.app.ui.ActionsUi
 
 /**
@@ -34,6 +37,14 @@ sealed interface NiveauExtra : NiveauRetro {
 
     /** L'écran des paroles : sans liste, la molette y choisit une ligne. */
     data object EcranParoles : NiveauExtra { override val titre get() = "Paroles" }
+
+    /** Les animations : la molette passe de l'une à l'autre. */
+    data object Animation : NiveauExtra { override val titre get() = "Animations" }
+
+    data object Jeux : NiveauExtra { override val titre get() = "Jeux" }
+
+    /** Une partie en cours sur le morceau écouté. */
+    data class Partie(val jeu: Jeu) : NiveauExtra { override val titre get() = jeu.libelle }
 
     data object Boucle : NiveauExtra { override val titre get() = "Boucle A/B" }
 
@@ -153,7 +164,45 @@ internal fun entreesExtras(
         }
 
         // Pas de liste : ces deux écrans se dessinent seuls.
-        NiveauExtra.EcranParoles, is NiveauExtra.PointDeBoucle -> emptyList()
+        NiveauExtra.EcranParoles, is NiveauExtra.PointDeBoucle, NiveauExtra.Animation,
+        is NiveauExtra.Partie -> emptyList()
+
+        NiveauExtra.Jeux -> buildList {
+            val reglages = depot.etatReglages.value
+            val niveauJeu = NiveauJeu.entries.getOrElse(reglages.niveauJeu) { NiveauJeu.FACILE }
+            val piste = etat.piste
+            if (piste == null) add(EntreeRetro("Lancez d'abord un titre") {})
+            else Jeu.entries.forEach { jeu ->
+                val record = actions.app.records.de(piste.uri, jeu, niveauJeu, !reglages.jeuAuxDoigts)
+                add(
+                    EntreeRetro(
+                        jeu.libelle,
+                        detail = jeu.detail,
+                        valeur = record?.let { etoiles(it.etoiles).ifBlank { "joué" } },
+                        fleche = true
+                    ) { ouvrir(NiveauExtra.Partie(jeu)) }
+                )
+            }
+            add(EntreeRetro("Niveau", valeur = niveauJeu.libelle) {
+                depot.modifierReglages { it.copy(niveauJeu = niveauJeu.suivant().ordinal) }
+            })
+            add(
+                EntreeRetro(
+                    "Jouer avec",
+                    detail = if (reglages.jeuAuxDoigts) "Touchez l'écran en rythme"
+                    else "Tournez pour vous placer, la note se joue seule",
+                    valeur = if (reglages.jeuAuxDoigts) "les doigts" else "la molette"
+                ) { depot.modifierReglages { it.copy(jeuAuxDoigts = !it.jeuAuxDoigts) } }
+            )
+            add(
+                EntreeRetro(
+                    "Retard du son",
+                    detail = "Pour une enceinte Bluetooth",
+                    valeur = ReglageNumerique.DECALAGE_JEU.texte(reglages.decalageJeu.toFloat()),
+                    fleche = true
+                ) { ouvrir(NiveauRetro.ParamNombre(ReglageNumerique.DECALAGE_JEU)) }
+            )
+        }
 
         NiveauExtra.Boucle -> {
             val boucle = actions.lecteur.boucle.value

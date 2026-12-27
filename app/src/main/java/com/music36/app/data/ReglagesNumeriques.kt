@@ -53,6 +53,12 @@ enum class ReglageNumerique(
         "Gain sonore",
         "Remonte le niveau des enregistrements trop discrets, en millibels.",
         0f, 2_000f, 50f
+    ),
+    DECALAGE_JEU(
+        "Retard du son",
+        "Une enceinte Bluetooth fait entendre la musique après l'image. Montez jusqu'à ce que les " +
+            "notes tombent en rythme.",
+        -200f, 500f, 10f
     );
 
     /** La valeur en cours, lue dans les réglages. */
@@ -64,6 +70,7 @@ enum class ReglageNumerique(
         BASS_BOOST -> reglages.bassBoost.toFloat()
         VIRTUALISEUR -> reglages.virtualiseur.toFloat()
         GAIN -> reglages.gainSonore.toFloat()
+        DECALAGE_JEU -> reglages.decalageJeu.toFloat()
     }
 
     /** Les réglages, une fois cette valeur retenue. */
@@ -77,6 +84,7 @@ enum class ReglageNumerique(
         BASS_BOOST -> reglages.copy(bassBoost = valeur.toInt())
         VIRTUALISEUR -> reglages.copy(virtualiseur = valeur.toInt())
         GAIN -> reglages.copy(gainSonore = valeur.toInt())
+        DECALAGE_JEU -> reglages.copy(decalageJeu = Math.round(valeur))
     }
 
     /** Ce que la valeur donne à lire, dans l'unité de la chose réglée. */
@@ -85,6 +93,7 @@ enum class ReglageNumerique(
         FONDU -> if (valeur < 1f) "désactivé" else "%.2f s".format(valeur / 1000f)
         VITESSE -> "%.2f×".format(valeur)
         TONALITE -> texteDeTonalite(valeur)
+        DECALAGE_JEU -> "${Math.round(valeur)} ms"
         BASS_BOOST, VIRTUALISEUR, GAIN ->
             if (valeur < 1f) "aucun" else "${(valeur * 100 / maximum).toInt()} %"
     }

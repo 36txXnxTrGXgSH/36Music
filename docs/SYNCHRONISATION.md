@@ -14,7 +14,7 @@ machines les mêmes playlists, notes, favoris et compteurs d'écoute.
 | `statistique.derniereLecture` (ms) | `stats.last_played` (s) | la plus récente gagne |
 | `playlist.regles` | `playlists.rules` | **même JSON**, champ pour champ |
 | `playlist` + `playlist_piste` | `playlists` + `playlist_items` | |
-| `mesure.gain` | `tracks.gain_track` | même référence |
+| `CarteMorceau.lufs` (cache, pas la base) | `tracks.gain_track` | même référence : gain = −18 − LUFS ; se recalcule, inutile de le transporter |
 
 `PlaylistsIntelligentesTest` relit une playlist écrite par le PC : si ce test casse, le format
 commun est perdu. Les champs que le téléphone ne mesure pas (tempo, énergie, passages) sont lus et

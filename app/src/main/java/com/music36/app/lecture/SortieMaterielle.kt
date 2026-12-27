@@ -5,6 +5,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioMixerAttributes
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -97,6 +98,24 @@ class SortieMaterielle(private val contexte: Context) {
         peripheriqueActif = choisi
         _sortie.value = choisi?.let { decrire(it) }
         Log.i(TAG, "Sortie audio : ${_sortie.value?.resume() ?: "inconnue"}")
+    }
+
+    /**
+     * Ce que ce téléphone et ce DAC disent du mode « bit-perfect », ajouté par Android 14.
+     *
+     * ⚠️ Il dépend du fabricant : beaucoup de téléphones ne le proposent avec aucun DAC. 36Music
+     * l'annonce, il ne l'active pas encore.
+     */
+    fun bitPerfect(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return "demande Android 14"
+        val dac = peripheriqueActif?.takeIf { typeDe(it.type) == TypeSortie.USB }
+            ?: return "branchez un DAC USB pour le savoir"
+        val offre = runCatching {
+            gestionnaire.getSupportedMixerAttributes(dac).any {
+                it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+            }
+        }.getOrDefault(false)
+        return if (offre) "proposé par cet appareil" else "non proposé par cet appareil"
     }
 
     private fun decrire(peripherique: AudioDeviceInfo) = InfoSortieMaterielle(

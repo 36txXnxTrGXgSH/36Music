@@ -34,8 +34,8 @@ android {
         applicationId = "com.music36.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 47
-        versionName = "5.5"
+        versionCode = 49
+        versionName = "6.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -64,6 +64,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // La version publiée, signée avec la clé de développement : elle se pose par-dessus une
+        // installation « debug » sans en perdre les données, et tourne aussi vite que la vraie.
+        create("telephone") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
 

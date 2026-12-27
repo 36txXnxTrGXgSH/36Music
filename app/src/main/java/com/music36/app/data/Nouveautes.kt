@@ -36,6 +36,40 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 49, nom = "6.0", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Six animations qui suivent ce que vous entendez : spectre, halo, ondes, " +
+                        "vinyle, aiguilles et un petit coureur qui saute en rythme. Un cran de " +
+                        "molette passe de l'une à l'autre."
+                ),
+                ajout(
+                    "Deux jeux sur vos propres morceaux, Pistes et Cibles, à la molette ou aux " +
+                        "doigts, sur trois niveaux, avec vos meilleurs scores."
+                ),
+                correction(
+                    "Beaucoup de FLAC s'affichaient « PCM » dans les listes et la fiche du " +
+                        "fichier : ils portent de nouveau leur vrai nom."
+                )
+            )
+        ),
+        Nouveaute(
+            code = 48, nom = "5.6", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Volume égalisé : les titres trop forts sont baissés pour que tous " +
+                        "s'entendent pareil. Éteint par défaut, et rien n'est jamais amplifié."
+                ),
+                amelioration(
+                    "La barre « Forme d'onde » montre la vraie forme du morceau : on voit où " +
+                        "sont le calme et le refrain."
+                ),
+                ajout(
+                    "Qualité sonore indique si votre DAC propose le mode bit-perfect d'Android."
+                )
+            )
+        ),
+        Nouveaute(
             code = 47, nom = "5.5", date = "décembre 2026",
             lignes = listOf(
                 ajout(

@@ -12,21 +12,26 @@ Du fichier jusqu'à `AudioTrack`, l'application **n'ajoute aucune perte** :
 | Profondeur | **sortie 32 bits flottante** (`setEnableAudioFloatOutput`) : une source 24 ou 32 bits n'est pas tronquée à 16 |
 | Fréquence | l'`AudioTrack` est ouvert **à la fréquence de la source** — l'application ne rééchantillonne jamais |
 | Traitement | **aucun effet audio instancié** tant que l'égaliseur est éteint : ni égaliseur, ni correcteur de graves, ni gain |
-| Volume | `player.volume` reste à 1,0 — le fondu, éteint par défaut, est la seule chose qui le touche |
-| Normalisation | aucune : ni ReplayGain, ni compression, ni limiteur |
+| Volume | `player.volume` reste à 1,0 — seuls le fondu et le volume égalisé, **éteints par défaut**, y touchent |
+| Normalisation | aucune par défaut ; *Volume égalisé* n'est qu'une baisse constante par titre, sans compresseur ni limiteur |
 | Vitesse | confiée au matériel (`setEnableAudioTrackPlaybackParams`) ; à 1× rien n'est appliqué |
 
 Autrement dit : **ce qui sort du décodeur est ce qui entre dans Android, bit pour bit.**
 
-## Ce qu'aucune application ne peut garantir sur Android
+## Ce qui se passe après l'application
 
 Au-delà d'`AudioTrack`, le flux traverse **AudioFlinger**, le mixeur du système. Celui-ci ouvre la
 sortie matérielle à une fréquence donnée (souvent 48 kHz sur le haut-parleur interne) et
 **rééchantillonne** tout ce qui n'y correspond pas. Un FLAC 44,1 kHz peut donc être converti en
 48 kHz par le système, sans que l'application en soit informée ni puisse s'y opposer.
 
-Il n'existe **aucune API publique** pour forcer le HAL à suivre la fréquence de la source. Les
-lecteurs qui annoncent du « bit-perfect » sur USB (USB Audio Player Pro et consorts) embarquent
+Android 14 a ajouté un mode **bit-perfect** vers l'USB (`AudioManager.setPreferredMixerAttributes`
+avec `MIXER_BEHAVIOR_BIT_PERFECT`). Il n'existe que si le fabricant du téléphone l'a déclaré dans sa
+politique audio, et beaucoup ne le font pas : le motorola edge 60 de développement (Android 15) n'en
+déclare aucun. `SortieMaterielle.bitPerfect()` interroge la sortie et *Qualité sonore* affiche la
+réponse ; ⚠️ 36Music **n'active pas** ce mode, faute d'un appareil sur lequel le vérifier.
+
+Partout ailleurs, les lecteurs qui annoncent du « bit-perfect » sur USB embarquent
 leur **propre pilote USB Audio Class**, écrit sur `android.hardware.usb`, et court-circuitent
 entièrement la pile audio d'Android. C'est un projet à part entière — gestion des points de
 terminaison isochrones, horloges, tampons — et ce n'est pas ce que fait 36Music.

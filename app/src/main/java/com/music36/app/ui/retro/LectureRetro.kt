@@ -58,6 +58,12 @@ import com.music36.app.ui.LocalActions
 import com.music36.app.ui.LocalEtatLecture
 import com.music36.app.ui.Pochette
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import com.music36.app.analyse.CarteMorceau
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -225,6 +231,13 @@ internal fun EcranLectureRetro(
     val notes by actions.depot.notes.collectAsStateWithLifecycle()
     val paroles by actions.lecteur.paroles.collectAsStateWithLifecycle()
     val boucle by actions.lecteur.boucle.collectAsStateWithLifecycle()
+
+    // Le morceau n'est écouté en entier que si la barre doit en montrer la forme.
+    val onde = reglages.styleBarre == StyleBarre.FORME_ONDE.ordinal
+    val carte by produceState<CarteMorceau?>(null, piste.uri, onde) {
+        value = null
+        if (onde) value = actions.app.cartes.obtenir(piste)
+    }
 
     Column(Modifier.fillMaxSize()) {
         BarreTitreRetro("Lecture en cours", etat.enLecture) {
@@ -452,6 +465,7 @@ internal fun EcranLectureRetro(
                         )
 
                         else -> BarreRetro(
+                            carte = carte,
                             progression = avancement,
                             reperes = boucle?.takeIf { it.uri == piste.uri && etat.duree > 0 }
                                 ?.let { listOfNotNull(it.debut, it.fin) }
@@ -516,7 +530,9 @@ internal fun BarreRetro(
     description: String? = null,
     accentuerCentre: Boolean = false,
     /** Les bornes du passage répété, en fraction de la durée. */
-    reperes: List<Float> = emptyList()
+    reperes: List<Float> = emptyList(),
+    /** Le morceau, quand on l'a déjà écouté : la barre en montre alors la vraie forme. */
+    carte: CarteMorceau? = null
 ) {
     val reglages = LocalReglages.current
     val style = StyleBarre.entries.getOrElse(reglages.styleBarre) { StyleBarre.CLASSIQUE }
@@ -538,12 +554,19 @@ internal fun BarreRetro(
         0f
     }
 
+    // Calculé une fois par morceau et par largeur, jamais pendant le dessin.
+    var nombre by remember { mutableIntStateOf(0) }
+    val batons = remember(carte, nombre) { carte?.batons(nombre) }
+
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(HAUTEUR_BARRE)
+            .onSizeChanged { nombre = (it.width / PAS_BATON).toInt() }
     ) {
-        dessinerBarre(style, progression.coerceIn(0f, 1f), avance, reste, phase)
+        if (style == StyleBarre.FORME_ONDE && batons != null && batons.isNotEmpty()) {
+            dessinerOnde(batons, progression.coerceIn(0f, 1f), avance, reste)
+        } else dessinerBarre(style, progression.coerceIn(0f, 1f), avance, reste, phase)
         reperes.forEach { part ->
             val x = (size.width * part).coerceIn(2f, size.width - 2f)
             drawLine(borne, Offset(x, 0f), Offset(x, size.height), strokeWidth = 5f)
@@ -583,6 +606,26 @@ internal fun BarreRetro(
             droite,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** Un bâton tous les sept pixels, comme le dessin d'attente. */
+private const val PAS_BATON = 7f
+
+/** La vraie forme d'onde : un passage calme y est bas, un refrain haut. */
+private fun DrawScope.dessinerOnde(
+    batons: FloatArray, progression: Float, avance: Color, reste: Color
+) {
+    val milieu = size.height / 2f
+    val curseur = size.width * progression
+    batons.forEachIndexed { i, part ->
+        val x = (i + 0.5f) * PAS_BATON
+        val demie = (size.height * part / 2f).coerceAtLeast(1f)
+        drawLine(
+            color = if (x <= curseur) avance else reste,
+            start = Offset(x, milieu - demie), end = Offset(x, milieu + demie),
+            strokeWidth = 4f, cap = StrokeCap.Round
         )
     }
 }

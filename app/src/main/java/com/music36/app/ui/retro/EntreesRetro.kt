@@ -216,6 +216,10 @@ internal fun entreesPour(
                     ) { ouvrir(NiveauRetro.FileAttente) }
                 )
             }
+            if (etat.actif) {
+                add(EntreeRetro("Animations", fleche = true) { ouvrir(NiveauExtra.Animation) })
+                add(EntreeRetro("Jeux", fleche = true) { ouvrir(NiveauExtra.Jeux) })
+            }
             add(EntreeRetro("Lecture aléatoire", valeur = "${pistes.size} titres") {
                 jouer(pistes, 0, true)
             })
@@ -784,9 +788,19 @@ internal fun entreesPour(
                 "Un adaptateur ou un casque USB-C audio reçoit la lecture directement",
                 reglages.routageUsb
             ) { actions.depot.modifierReglages { r -> r.copy(routageUsb = it) } },
+            bascule(
+                "Volume égalisé",
+                "Baisse les titres trop forts pour que tous s'entendent pareil. Éteint, le fichier " +
+                    "est joué tel quel",
+                reglages.volumeEgalise
+            ) { actions.depot.modifierReglages { r -> r.copy(volumeEgalise = it) } },
             EntreeRetro(
                 "Sortie détectée",
                 valeur = SortieAudio.materiel.value?.resume() ?: "aucune"
+            ) {},
+            EntreeRetro(
+                "Mode bit-perfect d'Android",
+                detail = actions.app.sortieMaterielle.bitPerfect()
             ) {},
             EntreeRetro(
                 "Égaliseur et effets",
@@ -1044,6 +1058,8 @@ internal fun entreesPour(
                     valeur = ReglageNumerique.TONALITE.texte(reglages.tonalite),
                     fleche = true
                 ) { ouvrir(NiveauRetro.ParamNombre(ReglageNumerique.TONALITE)) },
+                EntreeRetro("Animations", fleche = true) { ouvrir(NiveauExtra.Animation) },
+                EntreeRetro("Jouer avec ce titre", fleche = true) { ouvrir(NiveauExtra.Jeux) },
                 EntreeRetro("Lire ensuite") {
                     actions.lecteur.jouerEnsuite(listOf(piste))
                     fermer()

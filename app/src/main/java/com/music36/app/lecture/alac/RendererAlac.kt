@@ -158,6 +158,14 @@ class RendererAlac(
 class FabriqueRendus36(contexte: android.content.Context) :
     androidx.media3.exoplayer.DefaultRenderersFactory(contexte) {
 
+    /** La sortie d'origine, que les animations peuvent écouter au passage. */
+    override fun buildAudioSink(
+        contexte: android.content.Context,
+        sortieFlottante: Boolean,
+        reglagesMateriels: Boolean
+    ): AudioSink? = super.buildAudioSink(contexte, sortieFlottante, reglagesMateriels)
+        ?.let { com.music36.app.lecture.SortieEcoutee(it) }
+
     override fun buildAudioRenderers(
         contexte: android.content.Context,
         modeExtension: Int,

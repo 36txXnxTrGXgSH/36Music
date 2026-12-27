@@ -2,9 +2,11 @@ package com.music36.app
 
 import android.app.Application
 import androidx.media3.common.util.UnstableApi
+import com.music36.app.analyse.CartesMorceaux
 import com.music36.app.data.BaseMusique
 import com.music36.app.data.Depot
 import com.music36.app.data.Reglages
+import com.music36.app.jeux.Records
 import com.music36.app.lecture.BoucleAB
 import com.music36.app.lecture.Egaliseur
 import com.music36.app.lecture.Lecteur
@@ -72,6 +74,9 @@ class Music36App : Application() {
      * compris écran éteint, et il ne doit pas réveiller un contrôleur pour lire deux nombres.
      */
     val boucle = MutableStateFlow<BoucleAB?>(null)
+    /** Ce que l'on sait des morceaux déjà écoutés en entier : onde, niveau sonore, attaques. */
+    val cartes: CartesMorceaux by lazy { CartesMorceaux(this) }
+    val records: Records by lazy { Records(this, portee) }
     val lecteur: Lecteur by lazy { Lecteur(this, depot, portee, boucle) }
 
     /**

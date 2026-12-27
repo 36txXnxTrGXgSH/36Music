@@ -390,7 +390,9 @@ class Analyseur(
             if (canaux == 0) canaux = format.canaux
             if (bits == 0) bits = format.bits
             if (debit == 0) debit = format.debit
-            codec = nomDuCodec(format.mime)
+            // ⚠️ L'extracteur d'Android décode lui-même les FLAC et les annonce « audio/raw ».
+            codec = nomDuCodec(format.mime).takeUnless { it == "PCM" && extension in FORMATS }
+                .orEmpty()
         }
         // ⚠️ Le conteneur a le dernier mot sur les `.m4a`. `MediaExtractor` échoue sur l'ALAC là
         // où l'appareil n'a pas le décodeur — et il en existe beaucoup : il rend alors « AAC »,
@@ -482,7 +484,14 @@ class Analyseur(
      * [estUnAacInvraisemblable] — ce qui, sur une bibliothèque ordinaire, n'en fait aucun.
      */
     suspend fun corrigerCodecsMp4() = withContext(Dispatchers.IO) {
-        val suspectes = base.pistes().toutesMaintenant()
+        val toutes = base.pistes().toutesMaintenant()
+        // Les FLAC que les versions d'avant la 6.0 rangeaient sous « PCM ». Rien à relire.
+        val renommees = toutes.mapNotNull { piste ->
+            val vrai = FORMATS[piste.nomFichier.substringAfterLast('.', "").lowercase()]
+            if (piste.format == "PCM" && vrai != null) piste.copy(format = vrai) else null
+        }
+        if (renommees.isNotEmpty()) base.pistes().inserer(renommees)
+        val suspectes = toutes
             .filter { estUnAacInvraisemblable(it.format, it.nomFichier, it.debit) }
         if (suspectes.isEmpty()) return@withContext
         val corrigees = suspectes.mapNotNull { piste ->
