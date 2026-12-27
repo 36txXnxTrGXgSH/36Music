@@ -26,7 +26,11 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +64,7 @@ import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import com.music36.app.data.messageAppartenance
 import com.music36.app.data.pluriel
+import com.music36.app.data.texteDeTonalite
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.alpha
@@ -99,12 +104,13 @@ import com.music36.app.data.StyleBarre
 enum class ModeMolette(val libelle: String) {
     VOLUME("Volume"),
     POSITION("Avance / recul"),
-    VITESSE("Vitesse")
+    VITESSE("Vitesse"),
+    TONALITE("Tonalité")
 }
 /** Cinq secondes par cran : assez pour parcourir un morceau, assez fin pour viser un refrain. */
 internal const val PAS_POSITION = 5_000L
 /** La hauteur que les textes réclament autour de la pochette, sur l'écran de lecture. */
-internal val RESERVE_TEXTES = 150.dp
+internal val RESERVE_TEXTES = 178.dp
 /** Un des quatre boutons posés dans les coins, autour de la molette. */
 @Composable
 internal fun BoutonCoin(
@@ -179,7 +185,8 @@ internal fun EcranLectureRetro(
     /** Ouvre le choix des playlists — dans le thème de la molette, pas dans une boîte Material. */
     onAjouterAPlaylist: () -> Unit = {},
     /** Ouvre la liste des playlists qui contiennent ce titre, et permet de l'en retirer. */
-    onAppartenance: () -> Unit = {}
+    onAppartenance: () -> Unit = {},
+    onParoles: () -> Unit = {}
 ) {
     val actions = LocalActions.current
     val etat = LocalEtatLecture.current
@@ -209,11 +216,33 @@ internal fun EcranLectureRetro(
     val favori = piste.uri in favoris
     val reglages = LocalReglages.current
     val playlists by actions.depot.playlists.collectAsStateWithLifecycle()
-    val siennes = playlists.filter { garnie -> garnie.pistes.any { it.uri == piste.uri } }
+    val siennes = playlists
+        .filter { garnie ->
+            !garnie.playlist.intelligente && garnie.pistes.any { it.uri == piste.uri }
+        }
         .map { it.playlist.nom }
+
+    val notes by actions.depot.notes.collectAsStateWithLifecycle()
+    val paroles by actions.lecteur.paroles.collectAsStateWithLifecycle()
+    val boucle by actions.lecteur.boucle.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         BarreTitreRetro("Lecture en cours", etat.enLecture) {
+            // Présente seulement quand il y a quelque chose à lire : une icône qui mène à un
+            // écran vide apprend à ne plus la regarder.
+            if (paroles != null) {
+                IconButton(
+                    onClick = onParoles,
+                    modifier = Modifier.size(34.dp).testTag("paroles_bouton_retro")
+                ) {
+                    Icon(
+                        Icons.Rounded.Lyrics,
+                        contentDescription = "Afficher les paroles",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
             // Favori et ajout à une playlist : les deux gestes qu'on ne veut pas aller chercher
             // dans un menu pendant qu'un morceau passe.
             IconButton(
@@ -325,7 +354,10 @@ internal fun EcranLectureRetro(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(Modifier.height(8.dp))
+                        EtoilesRetro(notes[piste.uri] ?: 0) { note ->
+                            portee.launch { actions.depot.noter(piste.uri, note) }
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Pochette(piste.pochette, Modifier.size(cote), coins = 6.dp)
                         Spacer(Modifier.height(8.dp))
 
@@ -410,16 +442,58 @@ internal fun EcranLectureRetro(
                             description = "Vitesse"
                         )
 
+                        mode == ModeMolette.TONALITE -> BarreRetro(
+                            progression = ((reglages.tonalite + 12f) / 24f).coerceIn(0f, 1f),
+                            gauche = "Tonalité",
+                            centre = null,
+                            droite = texteDeTonalite(reglages.tonalite),
+                            icone = Icons.Rounded.MusicNote,
+                            description = "Tonalité"
+                        )
+
                         else -> BarreRetro(
                             progression = avancement,
+                            reperes = boucle?.takeIf { it.uri == piste.uri && etat.duree > 0 }
+                                ?.let { listOfNotNull(it.debut, it.fin) }
+                                ?.map { (it.toFloat() / etat.duree).coerceIn(0f, 1f) }
+                                .orEmpty(),
                             gauche = formaterDuree(position),
                             centre = if (mode == ModeMolette.POSITION) "± 5 s par cran"
+                            else if (boucle?.complete == true) "passage répété"
                             else "${etat.index + 1} / ${etat.file.size}",
                             droite = "-" + formaterDuree((etat.duree - position).coerceAtLeast(0)),
                             accentuerCentre = mode == ModeMolette.POSITION
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Les cinq étoiles, au doigt. Toucher celle qui est déjà la note la retire.
+ *
+ * À la molette, on note depuis le menu du morceau : centre maintenu, puis « Noter ».
+ */
+@Composable
+private fun EtoilesRetro(note: Int, onNoter: (Int) -> Unit) {
+    Row(Modifier.testTag("note_retro")) {
+        (1..5).forEach { n ->
+            Box(
+                Modifier
+                    .size(width = 34.dp, height = 28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onNoter(if (n == note) 0 else n) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (n <= note) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = "$n étoile${pluriel(n)}",
+                    tint = if (n <= note) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -440,12 +514,15 @@ internal fun BarreRetro(
     droite: String,
     icone: ImageVector? = null,
     description: String? = null,
-    accentuerCentre: Boolean = false
+    accentuerCentre: Boolean = false,
+    /** Les bornes du passage répété, en fraction de la durée. */
+    reperes: List<Float> = emptyList()
 ) {
     val reglages = LocalReglages.current
     val style = StyleBarre.entries.getOrElse(reglages.styleBarre) { StyleBarre.CLASSIQUE }
     val avance = MaterialTheme.colorScheme.primary
     val reste = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borne = MaterialTheme.colorScheme.tertiary
 
     // La vague n'avance que si elle est demandée : une animation perpétuelle pour un style qu'on
     // n'a pas choisi coûterait une image à chaque battement, pour rien.
@@ -467,6 +544,10 @@ internal fun BarreRetro(
             .height(HAUTEUR_BARRE)
     ) {
         dessinerBarre(style, progression.coerceIn(0f, 1f), avance, reste, phase)
+        reperes.forEach { part ->
+            val x = (size.width * part).coerceIn(2f, size.width - 2f)
+            drawLine(borne, Offset(x, 0f), Offset(x, size.height), strokeWidth = 5f)
+        }
     }
     Spacer(Modifier.height(5.dp))
     Row(

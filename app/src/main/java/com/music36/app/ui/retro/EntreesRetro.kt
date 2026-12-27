@@ -41,6 +41,8 @@ import com.music36.app.data.nomDeFichierDeUri
 import com.music36.app.data.selonTri
 import com.music36.app.data.triDe
 import com.music36.app.data.numeroterLesApparitions
+import com.music36.app.data.ReglesIntelligentes
+import com.music36.app.data.etoiles
 
 /**
  * Ce que contient chaque niveau : une liste de lignes, construite à la demande.
@@ -242,11 +244,19 @@ internal fun entreesPour(
             EntreeRetro("Playlists", valeur = "${playlists.size}", fleche = true) {
                 ouvrir(NiveauRetro.Playlists)
             },
+            EntreeRetro(
+                "Playlists intelligentes",
+                valeur = "${playlists.count { it.playlist.intelligente }}",
+                fleche = true
+            ) { ouvrir(NiveauExtra.Intelligentes) },
             EntreeRetro("Dossiers", valeur = "${dossiers.size}", fleche = true) {
                 ouvrir(NiveauRetro.Dossiers)
             },
             EntreeRetro("Favoris", valeur = "${favoris.size}", fleche = true) {
                 ouvrir(NiveauRetro.Favoris)
+            },
+            EntreeRetro("Titres notés", valeur = "${depot.notes.value.size}", fleche = true) {
+                ouvrir(NiveauExtra.MieuxNotes)
             },
             EntreeRetro(
                 "Musique sans playlist",
@@ -364,6 +374,7 @@ internal fun entreesPour(
             playlists.map { garnie ->
             EntreeRetro(
                 garnie.playlist.nom,
+                detail = "Intelligente".takeIf { garnie.playlist.intelligente },
                 valeur = "${garnie.pistes.size}",
                 fleche = true,
                 cible = CibleAction.Playlist(garnie.playlist.id, garnie.playlist.nom)
@@ -372,7 +383,10 @@ internal fun entreesPour(
         }
 
         is NiveauRetro.Playlist -> {
-            val contenu = playlists.firstOrNull { it.playlist.id == niveau.id }?.pistes.orEmpty()
+            val ouverte = playlists.firstOrNull { it.playlist.id == niveau.id }
+            val contenu = ouverte?.pistes.orEmpty()
+            // On ne retire pas un titre d'une playlist intelligente : il y reviendrait aussitôt.
+            val idEcrite = niveau.id.takeIf { ouverte?.playlist?.intelligente == false }
             val tri = triDe(reglages, niveau.id)
             // ⚠️ **Mémorisée.** Sans souvenir, chaque cran de molette reconstruisait et
             // retriait la playlist entière — huit cents lignes et un tri à la française par
@@ -392,7 +406,7 @@ internal fun entreesPour(
                             cible = CibleAction.Titre(
                                 uri = liste[index].uri,
                                 libelle = liste[index].titre,
-                                playlistId = niveau.id,
+                                playlistId = idEcrite,
                                 occurrence = triees[index].second
                             )
                         )
@@ -734,6 +748,7 @@ internal fun entreesPour(
                 reglages.sauterSilences
             ) { actions.depot.modifierReglages { r -> r.copy(sauterSilences = it) } },
             nombre(NiveauRetro.ParamNombre(ReglageNumerique.VITESSE), reglages, ouvrir),
+            nombre(NiveauRetro.ParamNombre(ReglageNumerique.TONALITE), reglages, ouvrir),
             // ⚠️ Le réglage enregistré dit l'inverse de ce qu'on lit : `tonaliteSuitVitesse`
             // vrai, c'est la tonalité **non** conservée. On présente la question à l'endroit.
             bascule(
@@ -998,7 +1013,37 @@ internal fun entreesPour(
         // interface à molette serait un corps étranger.
         NiveauRetro.ActionsPiste -> {
             val piste = etat.piste
+            val boucle = actions.lecteur.boucle.value
+            val paroles = actions.lecteur.paroles.value
             if (piste == null) emptyList() else listOf(
+                EntreeRetro(
+                    "Noter",
+                    valeur = etoiles(depot.notes.value[piste.uri] ?: 0).ifBlank { "—" },
+                    fleche = true
+                ) { ouvrir(NiveauExtra.Noter(piste.uri, piste.titre)) },
+                EntreeRetro(
+                    "Paroles",
+                    valeur = when (paroles?.synchronisees) {
+                        true -> "synchronisées"
+                        false -> "texte"
+                        null -> "aucune"
+                    },
+                    fleche = true
+                ) { ouvrir(NiveauExtra.EcranParoles) },
+                EntreeRetro(
+                    "Répéter un passage (A/B)",
+                    valeur = when (boucle?.complete) {
+                        true -> "en cours"
+                        false -> "A posé"
+                        null -> null
+                    },
+                    fleche = true
+                ) { ouvrir(NiveauExtra.Boucle) },
+                EntreeRetro(
+                    "Tonalité",
+                    valeur = ReglageNumerique.TONALITE.texte(reglages.tonalite),
+                    fleche = true
+                ) { ouvrir(NiveauRetro.ParamNombre(ReglageNumerique.TONALITE)) },
                 EntreeRetro("Lire ensuite") {
                     actions.lecteur.jouerEnsuite(listOf(piste))
                     fermer()
@@ -1243,7 +1288,8 @@ internal fun entreesPour(
                     valeur = "${choixPlaylists.size} cochée${pluriel(choixPlaylists.size)}"
                 ) { agir(ActionRetro.ValiderChoix(niveau.uris, choixPlaylists)) }
             )
-            playlists.forEach { garnie ->
+            val ecrites = playlists.filterNot { it.playlist.intelligente }
+            ecrites.forEach { garnie ->
                 val deja = garnie.pistes.count { it.uri in niveau.uris }
                 add(
                     EntreeRetro(
@@ -1257,7 +1303,7 @@ internal fun entreesPour(
                     ) { agir(ActionRetro.BasculerChoix(garnie.playlist.id)) }
                 )
             }
-            if (playlists.isEmpty()) {
+            if (ecrites.isEmpty()) {
                 add(
                     EntreeRetro(
                         "Aucune playlist",
@@ -1269,7 +1315,9 @@ internal fun entreesPour(
 
         // Où ce titre est rangé — et de quelles listes on peut l'en retirer.
         is NiveauRetro.Appartenance -> {
-            val siennes = playlists.filter { g -> g.pistes.any { it.uri == niveau.uri } }
+            val siennes = playlists.filter { g ->
+                !g.playlist.intelligente && g.pistes.any { it.uri == niveau.uri }
+            }
             if (siennes.isEmpty()) {
                 listOf(
                     EntreeRetro(
@@ -1342,6 +1390,9 @@ internal fun entreesPour(
                 .orEmpty()
 
         NiveauRetro.Lecture -> emptyList()
+
+        is NiveauExtra ->
+            entreesExtras(niveau, actions, etat, ouvrir, fermer, jouer, agir, memo)
     }
 }
 
@@ -1380,6 +1431,11 @@ private fun actionsPour(
         )
     }
     if (cible is CibleAction.Titre) {
+        add(
+            EntreeRetro("Noter", fleche = true) {
+                ouvrir(NiveauExtra.Noter(cible.uri, cible.libelle))
+            }
+        )
         add(
             EntreeRetro("Dans quelles playlists", fleche = true) {
                 ouvrir(NiveauRetro.Appartenance(cible.uri))
@@ -1449,8 +1505,17 @@ private fun actionsPour(
     if (cible is CibleAction.Playlist) {
         // ⚠️ D'où vient cette playlist : sans cette ligne, deux playlists de même nom rangées
         // dans deux dossiers sont impossibles à distinguer, et l'on supprime la mauvaise.
-        val source = playlists.firstOrNull { it.playlist.id == cible.id }?.playlist?.source
-        add(
+        val visee = playlists.firstOrNull { it.playlist.id == cible.id }?.playlist
+        val source = visee?.source
+        if (visee?.intelligente == true) {
+            add(
+                EntreeRetro(
+                    "Modifier les critères",
+                    detail = ReglesIntelligentes.depuis(visee.regles)?.resume(),
+                    fleche = true
+                ) { ouvrir(NiveauExtra.EditeurRegles(cible.id)) }
+            )
+        } else add(
             EntreeRetro(
                 "Fichier",
                 detail = if (source == null) {

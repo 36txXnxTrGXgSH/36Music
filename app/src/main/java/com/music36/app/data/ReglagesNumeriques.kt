@@ -33,6 +33,12 @@ enum class ReglageNumerique(
         "Un podcast se suit très bien à 1,25×. La tonalité se conserve séparément.",
         0.5f, 2.5f, 0.05f
     ),
+    TONALITE(
+        "Tonalité",
+        "Monte ou descend la hauteur du son sans toucher à la vitesse, en demi-tons. À zéro, " +
+            "le son du fichier n'est pas modifié.",
+        -12f, 12f, 0.5f
+    ),
     BASS_BOOST(
         "Correcteur de graves",
         "N'agit que si l'égaliseur est allumé.",
@@ -54,6 +60,7 @@ enum class ReglageNumerique(
         DUREE_MINIMALE -> reglages.dureeMinimale.toFloat()
         FONDU -> reglages.fonduMs.toFloat()
         VITESSE -> reglages.vitesse
+        TONALITE -> reglages.tonalite
         BASS_BOOST -> reglages.bassBoost.toFloat()
         VIRTUALISEUR -> reglages.virtualiseur.toFloat()
         GAIN -> reglages.gainSonore.toFloat()
@@ -66,6 +73,7 @@ enum class ReglageNumerique(
         // ⚠️ Arrondi au vingtième : la vitesse est ensuite multipliée par la durée d'un morceau,
         // et un 1,0499999 traîné par les flottants se lirait « 1,05× » en affichant autre chose.
         VITESSE -> reglages.copy(vitesse = (valeur * 20).toInt() / 20f)
+        TONALITE -> reglages.copy(tonalite = Math.round(valeur * 2) / 2f)
         BASS_BOOST -> reglages.copy(bassBoost = valeur.toInt())
         VIRTUALISEUR -> reglages.copy(virtualiseur = valeur.toInt())
         GAIN -> reglages.copy(gainSonore = valeur.toInt())
@@ -76,9 +84,19 @@ enum class ReglageNumerique(
         DUREE_MINIMALE -> if (valeur < 1f) "aucun filtre" else "${valeur.toInt()} s"
         FONDU -> if (valeur < 1f) "désactivé" else "%.2f s".format(valeur / 1000f)
         VITESSE -> "%.2f×".format(valeur)
+        TONALITE -> texteDeTonalite(valeur)
         BASS_BOOST, VIRTUALISEUR, GAIN ->
             if (valeur < 1f) "aucun" else "${(valeur * 100 / maximum).toInt()} %"
     }
+}
+
+/** « +2 demi-tons », « −0,5 demi-ton », ou « d'origine » quand rien n'est changé. */
+fun texteDeTonalite(demiTons: Float): String {
+    if (kotlin.math.abs(demiTons) < 0.25f) return "d'origine"
+    val absolu = kotlin.math.abs(demiTons)
+    val nombre = if (absolu % 1f == 0f) "${absolu.toInt()}"
+    else String.format(java.util.Locale.FRANCE, "%.1f", absolu)
+    return (if (demiTons > 0) "+" else "−") + nombre + if (absolu >= 2f) " demi-tons" else " demi-ton"
 }
 
 /**

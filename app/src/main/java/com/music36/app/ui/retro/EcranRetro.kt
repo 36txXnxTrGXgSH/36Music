@@ -86,6 +86,14 @@ import com.music36.app.data.correspond
 import com.music36.app.data.triDe
 import com.music36.app.data.avecTri
 import com.music36.app.data.MotifRecherche
+import com.music36.app.data.MotifTolerant
+import com.music36.app.data.NatureChamp
+import com.music36.app.data.Regle
+import com.music36.app.data.ReglageNumerique
+import com.music36.app.data.valeurSuivante
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
 import com.music36.app.data.avertissementReecriture
 
 /**
@@ -155,6 +163,10 @@ fun EcranRetro(
     // La recherche du menu ouvert : `null` quand elle est fermée. Elle ne survit pas à un
     // changement de menu — chercher « emi » dans les artistes ne veut rien dire dans les albums.
     var recherche by remember { mutableStateOf<String?>(null) }
+    // Ce qui s'écrit au clavier : un titre à chercher, le nom d'une playlist.
+    var saisie by remember { mutableStateOf<SaisieRetro?>(null) }
+    // La ligne de paroles désignée à la molette ; `null` : l'écran suit le chant.
+    var ligneChoisie by remember { mutableStateOf<Int?>(null) }
     val dernierFiltre = remember { MemoRetro() }
     val infosEgaliseur by actions.app.egaliseur.infos.collectAsStateWithLifecycle()
     var momentLettre by remember { mutableLongStateOf(0L) }
@@ -193,6 +205,15 @@ fun EcranRetro(
             texte = { texteDeBande(it) }
         )
 
+        is NiveauExtra.PointDeBoucle -> CadranRetro(
+            libelle = ouvert.titre,
+            explication = "Un dixième de seconde par cran.",
+            minimum = 0f,
+            maximum = actions.lecteur.etat.value.duree.coerceAtLeast(1_000).toFloat(),
+            pas = 100f,
+            texte = { texteDePosition(it.toLong()) }
+        )
+
         else -> null
     }
 
@@ -200,6 +221,8 @@ fun EcranRetro(
     fun valeurDe(ouvert: NiveauRetro): Float = when (ouvert) {
         is NiveauRetro.ParamNombre -> ouvert.reglage.valeurDe(reglages)
         is NiveauRetro.ParamBande -> niveauDeBande(reglages, ouvert.index)
+        is NiveauExtra.PointDeBoucle -> actions.lecteur.boucle.value
+            ?.let { if (ouvert.estDebut) it.debut else it.fin }?.toFloat() ?: 0f
         else -> 0f
     }
 
@@ -449,6 +472,51 @@ fun EcranRetro(
                 }
             }
 
+            is ActionRetro.Noter -> portee.launch { actions.depot.noter(action.uri, action.note) }
+
+            is ActionRetro.CreerIntelligente -> portee.launch {
+                val id = actions.depot.creerPlaylistIntelligente(action.nom, action.regles)
+                // Le choix du modèle est derrière nous : MENU doit ramener à la liste des
+                // playlists, pas proposer d'en créer une seconde.
+                if (pile.lastOrNull() == NiveauExtra.ModelesIntelligents) fermer()
+                ouvrir(
+                    if (action.editer) NiveauExtra.EditeurRegles(id) else NiveauRetro.Playlist(id)
+                )
+            }
+
+            is ActionRetro.ModifierRegles ->
+                portee.launch { actions.depot.modifierRegles(action.id, action.bloc) }
+
+            is ActionRetro.EnregistrerRegle -> {
+                while (pile.lastOrNull() is NiveauExtra.EtapeDeRegle) fermer()
+                portee.launch {
+                    actions.depot.modifierRegles(action.id) { r ->
+                        r.copy(
+                            regles = if (action.index in r.regles.indices) {
+                                r.regles.mapIndexed { i, ancienne ->
+                                    if (i == action.index) action.regle else ancienne
+                                }
+                            } else r.regles + action.regle
+                        )
+                    }
+                }
+            }
+
+            is ActionRetro.SaisirValeur -> saisie = SaisieRetro(
+                titre = "${action.champ.libelle} ${action.operateur.signe(action.champ)}",
+                numerique = action.champ.nature == NatureChamp.NOMBRE
+            ) { texte ->
+                agir(
+                    ActionRetro.EnregistrerRegle(
+                        action.id, action.index, Regle(action.champ, action.operateur, texte)
+                    )
+                )
+            }
+
+            is ActionRetro.RenommerPlaylist -> saisie = SaisieRetro(
+                titre = "Nom de la playlist", depart = action.nom
+            ) { nom -> portee.launch { actions.depot.renommerPlaylist(action.id, nom) } }
+
             is ActionRetro.Executer -> {
                 val demande = action.demande
                 // On referme d'abord la confirmation : le geste est parti, l'écran n'a plus à
@@ -570,9 +638,18 @@ fun EcranRetro(
         // molette. On ne recalcule que si le menu ou le texte ont changé.
         return dernierFiltre.valeur("filtre", lignes, texte) {
             val motif = MotifRecherche(texte)
-            lignes.filter { ligne ->
+            val exactes = lignes.filter { ligne ->
                 motif.correspond(ligne.libelle) ||
                     ligne.detail?.let { motif.correspond(it) } == true
+            }
+            // Rien d'exact : on recommence en pardonnant les fautes de frappe, plutôt que
+            // d'afficher une liste vide pour une lettre à côté.
+            if (exactes.isNotEmpty()) exactes else {
+                val tolerant = MotifTolerant(texte)
+                lignes.filter { ligne ->
+                    tolerant.correspond(ligne.libelle) ||
+                        ligne.detail?.let { tolerant.correspond(it) } == true
+                }
             }
         }
     }
@@ -610,6 +687,16 @@ fun EcranRetro(
         }
     }
 
+    // Sans autre geste, les paroles reprennent le fil du chant. Un texte sans repères, lui, reste
+    // où on l'a laissé : rien ne dirait où revenir.
+    LaunchedEffect(ligneChoisie) {
+        if (ligneChoisie != null && actions.lecteur.paroles.value?.synchronisees == true) {
+            kotlinx.coroutines.delay(5_000)
+            ligneChoisie = null
+        }
+    }
+    LaunchedEffect(etat.piste?.uri) { ligneChoisie = null }
+
     // La lettre s'efface d'elle-même quand le doigt s'arrête.
     LaunchedEffect(lettreRepere, momentLettre) {
         if (lettreRepere != null) {
@@ -642,6 +729,12 @@ fun EcranRetro(
                 .coerceIn(cadran.minimum, cadran.maximum)
             return
         }
+        if (ouvert == NiveauExtra.EcranParoles) {
+            val paroles = actions.lecteur.paroles.value ?: return
+            val depart = ligneChoisie ?: paroles.ligneA(actions.lecteur.positionExacte())
+            ligneChoisie = (depart + sens).coerceIn(0, paroles.lignes.lastIndex)
+            return
+        }
         if (ouvert == NiveauRetro.Lecture) {
             when (mode) {
                 ModeMolette.VOLUME -> {
@@ -659,6 +752,11 @@ fun EcranRetro(
                     val vitesse = (actions.depot.etatReglages.value.vitesse + sens * 0.05f)
                         .coerceIn(0.5f, 2.5f)
                     actions.lecteur.reglerVitesse((vitesse * 20).toInt() / 20f)
+                }
+
+                ModeMolette.TONALITE -> actions.depot.modifierReglages {
+                    val reglage = ReglageNumerique.TONALITE
+                    reglage.appliquer(it, valeurSuivante(reglage, it.tonalite, sens))
                 }
             }
             return
@@ -701,7 +799,13 @@ fun EcranRetro(
      */
     fun appuiLong() {
         val ouvert = pile.last()
-        if (ouvert is NiveauRetro.Confirmation || ouvert == NiveauRetro.Lecture) return
+        if (ouvert is NiveauRetro.Confirmation) return
+        // Depuis la lecture, le centre maintenu ouvre le menu du morceau : noter, paroles,
+        // passage à répéter, tonalité — sans lâcher la molette.
+        if (ouvert == NiveauRetro.Lecture) {
+            if (actions.lecteur.etat.value.actif) ouvrir(NiveauRetro.ActionsPiste)
+            return
+        }
         val liste = filtrer(entreesPour(
             ouvert, actions, actions.lecteur.etat.value, ::ouvrir, ::fermer, ::jouer,
             choixPlaylists = choixPlaylists.toSet(), agir = ::agir, memo = memo,
@@ -733,6 +837,10 @@ fun EcranRetro(
                             avecBande(it, ouvert.index, valeur, infosEgaliseur.bandes.size)
                         }
 
+                        is NiveauExtra.PointDeBoucle ->
+                            if (ouvert.estDebut) actions.lecteur.poserDebutDeBoucle(valeur.toLong())
+                            else actions.lecteur.poserFinDeBoucle(valeur.toLong())
+
                         else -> Unit
                     }
                     fermer()
@@ -745,6 +853,15 @@ fun EcranRetro(
                         )
                     )
                     fermer()
+                } else if (ouvert == NiveauExtra.EcranParoles) {
+                    val paroles = actions.lecteur.paroles.value
+                    val ligne = ligneChoisie?.let { paroles?.lignes?.getOrNull(it) }
+                    if (ligne != null && paroles?.synchronisees == true) {
+                        actions.lecteur.allerA(ligne.instant)
+                        ligneChoisie = null
+                    } else {
+                        actions.lecteur.basculerLecture()
+                    }
                 } else if (ouvert == NiveauRetro.Lecture) {
                     actions.lecteur.basculerLecture()
                 } else {
@@ -805,8 +922,20 @@ fun EcranRetro(
                             },
                             onAppartenance = {
                                 etat.piste?.let { ouvrir(NiveauRetro.Appartenance(it.uri)) }
-                            }
+                            },
+                            onParoles = { ouvrir(NiveauExtra.EcranParoles) }
                         )
+
+                    niveau == NiveauExtra.EcranParoles -> {
+                        val paroles by actions.lecteur.paroles.collectAsStateWithLifecycle()
+                        EcranParolesRetro(
+                            paroles = paroles,
+                            titre = etat.piste?.titre ?: "Paroles",
+                            enLecture = etat.enLecture,
+                            ligneChoisie = ligneChoisie,
+                            position = actions.lecteur::positionExacte
+                        )
+                    }
 
                     niveau == NiveauRetro.PlusEcoutes -> MenuRetro(
                         titre = titreDe(niveau, racines.isEmpty()),
@@ -959,7 +1088,7 @@ fun EcranRetro(
             }
 
             // Hors de l'écran de lecture, le coin haut-droit porte le saut alphabétique.
-            if (niveau != NiveauRetro.Lecture) {
+            if (niveau != NiveauRetro.Lecture && niveau != NiveauExtra.EcranParoles) {
                 BoutonCoinTexte(
                     libelle = "ABC",
                     description = "Sauter de lettre en lettre à la molette",
@@ -981,12 +1110,17 @@ fun EcranRetro(
 
                 BoutonCoin(
                     icone = Icons.Rounded.Speed,
-                    description = "Régler la vitesse à la molette",
-                    actif = mode == ModeMolette.VITESSE,
+                    // Un appui pour la vitesse, un second pour la tonalité, un troisième pour
+                    // rendre le volume à la molette.
+                    description = "Régler la vitesse, puis la tonalité, à la molette",
+                    actif = mode == ModeMolette.VITESSE || mode == ModeMolette.TONALITE,
                     modifier = Modifier.align(Alignment.TopEnd).testTag("bouton_vitesse")
                 ) {
-                    mode = if (mode == ModeMolette.VITESSE) ModeMolette.VOLUME
-                    else ModeMolette.VITESSE
+                    mode = when (mode) {
+                        ModeMolette.VITESSE -> ModeMolette.TONALITE
+                        ModeMolette.TONALITE -> ModeMolette.VOLUME
+                        else -> ModeMolette.VITESSE
+                    }
                 }
 
                 BoutonCoin(
@@ -1015,6 +1149,10 @@ fun EcranRetro(
                 analyseAttendue = false
                 bilanAnalyse = resumeAnalyse(analyse)
             }
+        }
+
+        saisie?.let { demande ->
+            DialogueSaisieRetro(demande) { saisie = null }
         }
 
         if (ecritureADemander) {
@@ -1079,6 +1217,9 @@ fun EcranRetro(
         Spacer(Modifier.height(6.dp))
         Text(
             when {
+                niveau == NiveauExtra.EcranParoles ->
+                    "Tournez pour choisir une ligne · centre pour y aller · MENU pour revenir"
+
                 niveau != NiveauRetro.Lecture && modeAlphabet ->
                     "Tournez pour changer de lettre · centre pour valider · ABC pour revenir"
 
@@ -1089,14 +1230,57 @@ fun EcranRetro(
                     "Tournez pour avancer ou reculer de 5 s · centre pour lecture/pause"
 
                 mode == ModeMolette.VITESSE ->
-                    "Tournez pour la vitesse · centre pour lecture/pause"
+                    "Tournez pour la vitesse · appuyez encore pour la tonalité"
 
-                else -> "Tournez pour le volume · centre pour lecture/pause · MENU pour revenir"
+                mode == ModeMolette.TONALITE ->
+                    "Tournez pour la tonalité, par demi-ton · centre pour lecture/pause"
+
+                else -> "Tournez pour le volume · centre : pause · centre maintenu : actions"
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/** Une valeur à écrire au clavier, et ce qu'on en fait une fois validée. */
+private data class SaisieRetro(
+    val titre: String,
+    val depart: String = "",
+    val numerique: Boolean = false,
+    val valider: (String) -> Unit
+)
+
+@Composable
+private fun DialogueSaisieRetro(demande: SaisieRetro, fermer: () -> Unit) {
+    var texte by remember(demande) { mutableStateOf(demande.depart) }
+    val valable = texte.isNotBlank() &&
+        (!demande.numerique || texte.trim().replace(',', '.').toDoubleOrNull() != null)
+    AlertDialog(
+        onDismissRequest = fermer,
+        title = { Text(demande.titre) },
+        text = {
+            OutlinedTextField(
+                value = texte,
+                onValueChange = { texte = it.take(200) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (demande.numerique) KeyboardType.Decimal else KeyboardType.Text
+                ),
+                modifier = Modifier.testTag("saisie_retro")
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valable,
+                onClick = {
+                    fermer()
+                    demande.valider(texte.trim())
+                }
+            ) { Text("Valider") }
+        },
+        dismissButton = { TextButton(onClick = fermer) { Text("Annuler") } }
+    )
 }
 
 /**

@@ -251,6 +251,36 @@ sealed interface ActionRetro {
     /** Demande le dossier de destination, puis exporte toutes les playlists. */
     data class ExporterPlaylists(val format: FormatExport, val ids: List<Long>) : ActionRetro
 
+    /** Pose une note de 1 à 5 ; zéro la retire. */
+    data class Noter(val uri: String, val note: Int) : ActionRetro
+
+    /** Crée une playlist intelligente, puis l'ouvre — ou ouvre ses règles si [editer]. */
+    data class CreerIntelligente(
+        val nom: String,
+        val regles: com.music36.app.data.ReglesIntelligentes,
+        val editer: Boolean
+    ) : ActionRetro
+
+    data class ModifierRegles(
+        val id: Long,
+        val bloc: (com.music36.app.data.ReglesIntelligentes) ->
+            com.music36.app.data.ReglesIntelligentes
+    ) : ActionRetro
+
+    /** Enregistre une règle complète, et ramène à l'éditeur. */
+    data class EnregistrerRegle(
+        val id: Long, val index: Int, val regle: com.music36.app.data.Regle
+    ) : ActionRetro
+
+    /** Demande une valeur au clavier : la molette ne sait pas écrire un titre. */
+    data class SaisirValeur(
+        val id: Long, val index: Int,
+        val champ: com.music36.app.data.ChampRegle,
+        val operateur: com.music36.app.data.OperateurRegle
+    ) : ActionRetro
+
+    data class RenommerPlaylist(val id: Long, val nom: String) : ActionRetro
+
 }
 
 /** Un geste destructeur en attente de confirmation. */
@@ -329,6 +359,7 @@ internal fun titreDe(niveau: NiveauRetro, bibliothequeVide: Boolean): String = w
     is NiveauRetro.Appartenance -> "Dans quelles playlists"
     is NiveauRetro.ActionsLongues -> niveau.cible.libelle
     is NiveauRetro.Confirmation -> niveau.demande.titre
+    is NiveauExtra -> niveau.titre
 }
 /** En deçà, la liste tient à l'écran : le repère alphabétique n'apporterait rien. */
 internal const val SEUIL_LETTRE = 15

@@ -36,6 +36,39 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 47, nom = "5.5", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Paroles synchronisées : posez un fichier .lrc du même nom à côté du " +
+                        "morceau. La molette choisit une ligne, le centre y emmène la lecture. " +
+                        "Les paroles rangées dans le fichier audio s'affichent aussi."
+                ),
+                ajout(
+                    "Notes de une à cinq étoiles, sur l'écran de lecture ou à la molette. Elles " +
+                        "restent dans l'application : vos fichiers ne sont pas modifiés."
+                ),
+                ajout(
+                    "Playlists intelligentes : elles se remplissent seules d'après vos critères " +
+                        "— note, écoutes, artiste, genre, année, qualité… Six modèles sont prêts."
+                ),
+                ajout(
+                    "Répéter un passage : posez un début (A) et une fin (B) pendant l'écoute, " +
+                        "puis ajustez-les au dixième de seconde."
+                ),
+                ajout(
+                    "Tonalité réglable par demi-ton, sans changer la vitesse : appuyez deux fois " +
+                        "sur le bouton de vitesse."
+                ),
+                ajout(
+                    "Sur l'écran de lecture, maintenir le centre ouvre le menu du morceau."
+                ),
+                amelioration(
+                    "La recherche de la vue Rétro pardonne les fautes de frappe quand elle ne " +
+                        "trouve rien d'exact."
+                )
+            )
+        ),
+        Nouveaute(
             code = 46, nom = "5.4", date = "octobre 2026",
             lignes = listOf(
                 correction(

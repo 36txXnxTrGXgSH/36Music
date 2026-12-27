@@ -99,7 +99,7 @@ class Depot(
 
     // Les regroupements sont calculés hors du fil principal : sur une bibliothèque de plusieurs
     // milliers de titres, les faire au fil de l'affichage se verrait.
-    val playlists: StateFlow<List<PlaylistGarnie>> = combine(
+    private val playlistsEcrites: Flow<Pair<List<PlaylistGarnie>, List<Piste>>> = combine(
         base.playlists().toutes(),
         base.playlists().tousLesLiens(),
         base.pistes().toutes()
@@ -112,6 +112,30 @@ class Depot(
                 pistes = parPlaylist[playlist.id].orEmpty()
                     .sortedBy { it.position }
                     .mapNotNull { parUri[it.uri] }
+            )
+        } to pistes
+    }
+
+    /** Les notes posées, de 1 à 5, par URI de fichier. */
+    val notes: StateFlow<Map<String, Int>> = base.notes().toutes()
+        .map { liste -> liste.associate { it.uri to it.note } }
+        .sansFaireTomberLApplication("notes")
+        .stateIn(portee, SharingStarted.Eagerly, emptyMap())
+
+    /**
+     * Toutes les playlists, garnies. Les intelligentes sont **calculées** ici : elles suivent
+     * donc les écoutes, les favoris et les notes sans que personne ne les rafraîchisse.
+     */
+    val playlists: StateFlow<List<PlaylistGarnie>> = combine(
+        playlistsEcrites, statistiques, favoris, notes
+    ) { (ecrites, pistes), statistiques, favoris, notes ->
+        if (ecrites.none { it.playlist.intelligente }) return@combine ecrites
+        val contexte = ContexteRegles(statistiques, favoris, notes)
+        ecrites.map { garnie ->
+            if (!garnie.playlist.intelligente) garnie
+            else garnie.copy(
+                pistes = ReglesIntelligentes.depuis(garnie.playlist.regles)
+                    ?.evaluer(pistes, contexte).orEmpty()
             )
         }
     }.flowOn(Dispatchers.Default).sansFaireTomberLApplication("playlists")
@@ -652,6 +676,14 @@ class Depot(
 
     fun estFavori(uri: String?): Boolean = uri != null && uri in favoris.value
 
+    /** Note un titre de 1 à 5 ; zéro retire la note. Rien n'est écrit dans le fichier audio. */
+    suspend fun noter(uri: String, note: Int) = withContext(Dispatchers.IO) {
+        if (note <= 0) base.notes().retirer(uri)
+        else base.notes().enregistrer(
+            NotePiste(uri, note.coerceAtMost(5), System.currentTimeMillis())
+        )
+    }
+
     /**
      * Efface tous les compteurs d'écoute.
      *
@@ -674,6 +706,29 @@ class Depot(
             id
         }
 
+    /** Crée une playlist intelligente, sous un nom que personne ne porte encore. */
+    suspend fun creerPlaylistIntelligente(nom: String, regles: ReglesIntelligentes): Long =
+        withContext(Dispatchers.IO) {
+            val pris = base.playlists().toutesMaintenant().mapTo(HashSet()) { it.nom }
+            val libre = if (nom !in pris) nom
+            else generateSequence(2) { it + 1 }.map { "$nom $it" }.first { it !in pris }
+            base.playlists().creer(
+                Playlist(
+                    nom = libre,
+                    dateCreation = System.currentTimeMillis(),
+                    regles = regles.enTexte()
+                )
+            )
+        }
+
+    /** Remplace les règles d'une playlist intelligente ; sans effet sur une playlist ordinaire. */
+    suspend fun modifierRegles(id: Long, bloc: (ReglesIntelligentes) -> ReglesIntelligentes) =
+        withContext(Dispatchers.IO) {
+            val actuelles = ReglesIntelligentes.depuis(base.playlists().parId(id)?.regles)
+                ?: return@withContext
+            base.playlists().marquerRegles(id, bloc(actuelles).enTexte())
+        }
+
     /**
      * Ajoute à une playlist les titres qui n'y sont pas déjà.
      *
@@ -685,6 +740,11 @@ class Depot(
     suspend fun ajouterAPlaylist(id: Long, uris: List<String>): ResultatAjout =
         withContext(Dispatchers.IO) {
             val demandees = uris.distinct()
+            // Le contenu d'une playlist intelligente se calcule : y ranger un titre à la main
+            // créerait un lien que rien ne montrerait jamais.
+            if (base.playlists().parId(id)?.intelligente == true) {
+                return@withContext ResultatAjout(0, 0, ResultatReecriture.SANS_FICHIER)
+            }
             val presentes = base.playlists().liens(id).mapTo(HashSet()) { it.uri }
             val nouvelles = demandees.filterNot { it in presentes }
             // ⚠️ Le sort du fichier d'origine **remonte avec le résultat** : quand la

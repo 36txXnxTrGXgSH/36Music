@@ -34,8 +34,8 @@ android {
         applicationId = "com.music36.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "5.4"
+        versionCode = 47
+        versionName = "5.5"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -86,6 +86,13 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // Les classes de test sont indépendantes : quatre processus les parcourent en
+            // parallèle, chacun avec sa propre machine virtuelle Robolectric.
+            all {
+                it.maxParallelForks =
+                    (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+                it.maxHeapSize = "1536m"
+            }
         }
     }
 

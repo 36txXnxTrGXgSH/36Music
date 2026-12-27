@@ -93,6 +93,8 @@ data class EtatReglages(
     val sauterSilences: Boolean = false,
     val vitesse: Float = 1f,
     val tonaliteSuitVitesse: Boolean = false,
+    /** Décalage de la hauteur du son, en demi-tons. Zéro : le son du fichier, intact. */
+    val tonalite: Float = 0f,
     val reprendreAuDemarrage: Boolean = true,
     val memoriserPositionLongues: Boolean = true,
     // --- Sortie audio ---
@@ -167,6 +169,7 @@ class Reglages(private val contexte: Context) {
         sauterSilences = p[Cles.sauterSilences] ?: false,
         vitesse = p[Cles.vitesse] ?: 1f,
         tonaliteSuitVitesse = p[Cles.tonaliteSuitVitesse] ?: false,
+        tonalite = p[Cles.tonalite] ?: 0f,
         reprendreAuDemarrage = p[Cles.reprendreAuDemarrage] ?: true,
         memoriserPositionLongues = p[Cles.memoriserPositionLongues] ?: true,
         sortieFlottante = p[Cles.sortieFlottante] ?: true,
@@ -230,6 +233,7 @@ class Reglages(private val contexte: Context) {
             p[Cles.sauterSilences] = nouveau.sauterSilences
             p[Cles.vitesse] = nouveau.vitesse
             p[Cles.tonaliteSuitVitesse] = nouveau.tonaliteSuitVitesse
+            p[Cles.tonalite] = nouveau.tonalite
             p[Cles.reprendreAuDemarrage] = nouveau.reprendreAuDemarrage
             p[Cles.memoriserPositionLongues] = nouveau.memoriserPositionLongues
             p[Cles.sortieFlottante] = nouveau.sortieFlottante
@@ -283,6 +287,7 @@ class Reglages(private val contexte: Context) {
         val sauterSilences = booleanPreferencesKey("sauter_silences")
         val vitesse = floatPreferencesKey("vitesse")
         val tonaliteSuitVitesse = booleanPreferencesKey("tonalite_suit_vitesse")
+        val tonalite = floatPreferencesKey("tonalite")
         val reprendreAuDemarrage = booleanPreferencesKey("reprendre_demarrage")
         val memoriserPositionLongues = booleanPreferencesKey("memoriser_position")
         val sortieFlottante = booleanPreferencesKey("sortie_flottante")

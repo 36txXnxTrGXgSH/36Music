@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import com.music36.app.data.BaseMusique
 import com.music36.app.data.Depot
 import com.music36.app.data.Reglages
+import com.music36.app.lecture.BoucleAB
 import com.music36.app.lecture.Egaliseur
 import com.music36.app.lecture.Lecteur
 import com.music36.app.lecture.SortieAudio
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -63,7 +65,14 @@ class Music36App : Application() {
     val reglages: Reglages by lazy { Reglages(this) }
     val depot: Depot by lazy { Depot(this, base, reglages, portee) }
     val egaliseur: Egaliseur by lazy { Egaliseur() }
-    val lecteur: Lecteur by lazy { Lecteur(this, depot, portee) }
+    /**
+     * Le passage à répéter, s'il y en a un.
+     *
+     * Ici et non dans [Lecteur] : c'est le service qui ramène la lecture au début du passage, y
+     * compris écran éteint, et il ne doit pas réveiller un contrôleur pour lire deux nombres.
+     */
+    val boucle = MutableStateFlow<BoucleAB?>(null)
+    val lecteur: Lecteur by lazy { Lecteur(this, depot, portee, boucle) }
 
     /**
      * La sortie audio branchée, surveillée pour toute l'application.

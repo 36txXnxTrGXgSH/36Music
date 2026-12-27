@@ -1,0 +1,356 @@
+package com.music36.app.ui.retro
+
+import androidx.media3.common.util.UnstableApi
+import com.music36.app.data.ChampRegle
+import com.music36.app.data.MODELES_INTELLIGENTS
+import com.music36.app.data.NatureChamp
+import com.music36.app.data.OperateurRegle
+import com.music36.app.data.OrdreIntelligent
+import com.music36.app.data.Piste
+import com.music36.app.data.Regle
+import com.music36.app.data.ReglesIntelligentes
+import com.music36.app.data.etoiles
+import com.music36.app.data.formaterDuree
+import com.music36.app.data.pluriel
+import com.music36.app.data.trier
+import com.music36.app.data.Tri
+import com.music36.app.data.valeursProposees
+import com.music36.app.ui.ActionsUi
+
+/**
+ * Les niveaux arrivés avec la 5.5 : notes, paroles, boucle A/B et playlists intelligentes.
+ *
+ * Rangés à part de [NiveauRetro] pour qu'aucun fichier ne porte tout ; ils se parcourent
+ * exactement comme les autres, à la molette.
+ */
+sealed interface NiveauExtra : NiveauRetro {
+    val titre: String
+
+    data class Noter(val uri: String, val nom: String) : NiveauExtra {
+        override val titre get() = "Noter"
+    }
+
+    data object MieuxNotes : NiveauExtra { override val titre get() = "Titres notés" }
+
+    /** L'écran des paroles : sans liste, la molette y choisit une ligne. */
+    data object EcranParoles : NiveauExtra { override val titre get() = "Paroles" }
+
+    data object Boucle : NiveauExtra { override val titre get() = "Boucle A/B" }
+
+    /** Un des deux points de la boucle, au cadran : le quart de seconde se règle mal au vol. */
+    data class PointDeBoucle(val estDebut: Boolean) : NiveauExtra {
+        override val titre get() = if (estDebut) "Début du passage (A)" else "Fin du passage (B)"
+    }
+
+    data object Intelligentes : NiveauExtra { override val titre get() = "Playlists intelligentes" }
+    data object ModelesIntelligents : NiveauExtra { override val titre get() = "Nouvelle playlist" }
+    data class EditeurRegles(val id: Long) : NiveauExtra { override val titre get() = "Règles" }
+    data class ActionsRegle(val id: Long, val index: Int) : NiveauExtra {
+        override val titre get() = "Règle ${index + 1}"
+    }
+
+    /**
+     * Les trois étapes d'une règle : le champ, la comparaison, la valeur.
+     *
+     * ⚠️ Rien n'est enregistré avant la dernière : MENU, à n'importe quelle étape, laisse la
+     * playlist telle qu'elle était. Une règle à moitié écrite la viderait.
+     */
+    sealed interface EtapeDeRegle : NiveauExtra { val id: Long }
+    data class ChoixChamp(override val id: Long, val index: Int) : EtapeDeRegle {
+        override val titre get() = "Quel critère ?"
+    }
+    data class ChoixOperateur(override val id: Long, val index: Int, val champ: ChampRegle) :
+        EtapeDeRegle {
+        override val titre get() = champ.libelle
+    }
+    data class ChoixValeur(
+        override val id: Long, val index: Int, val champ: ChampRegle, val operateur: OperateurRegle
+    ) : EtapeDeRegle {
+        override val titre get() = "${champ.libelle} ${operateur.signe(champ)}"
+    }
+
+    data class ChoixOrdre(val id: Long) : NiveauExtra { override val titre get() = "Ordre" }
+    data class ChoixLimite(val id: Long) : NiveauExtra {
+        override val titre get() = "Nombre de titres"
+    }
+}
+
+/** Les nombres de titres proposés ; `null` pour « sans limite ». */
+internal val LIMITES_PROPOSEES: List<Int?> = listOf(null, 10, 25, 50, 100, 200, 500)
+
+/** Ce que contient chacun de ces niveaux. Même contrat qu'`entreesPour` : sans état. */
+@UnstableApi
+internal fun entreesExtras(
+    niveau: NiveauExtra,
+    actions: ActionsUi,
+    etat: com.music36.app.lecture.EtatLecture,
+    ouvrir: (NiveauRetro) -> Unit,
+    fermer: () -> Unit,
+    jouer: (List<Piste>, Int, Boolean) -> Unit,
+    agir: (ActionRetro) -> Unit,
+    memo: MemoRetro
+): List<EntreeRetro> {
+    val depot = actions.depot
+    val pistes = depot.pistes.value
+    val playlists = depot.playlists.value
+
+    fun reglesDe(id: Long): ReglesIntelligentes? = ReglesIntelligentes.depuis(
+        playlists.firstOrNull { it.playlist.id == id }?.playlist?.regles
+    )
+
+    /** Champ choisi : la comparaison ensuite, sauf quand il n'y en a qu'une possible. */
+    fun apresLeChamp(id: Long, index: Int, champ: ChampRegle) {
+        val possibles = OperateurRegle.pour(champ.nature)
+        ouvrir(
+            if (possibles.size > 1) NiveauExtra.ChoixOperateur(id, index, champ)
+            else NiveauExtra.ChoixValeur(id, index, champ, possibles.first())
+        )
+    }
+
+    return when (niveau) {
+        is NiveauExtra.Noter -> {
+            val note = depot.notes.value[niveau.uri] ?: 0
+            // De cinq étoiles à aucune : on note plus souvent ce qu'on aime.
+            (5 downTo 1).map { n ->
+                EntreeRetro(
+                    libelle = etoiles(n),
+                    detail = niveau.nom.takeIf { n == 5 },
+                    valeur = if (n == note) "choisie" else null
+                ) {
+                    agir(ActionRetro.Noter(niveau.uri, n))
+                    fermer()
+                }
+            } + EntreeRetro("Aucune note", valeur = if (note == 0) "choisie" else null) {
+                agir(ActionRetro.Noter(niveau.uri, 0))
+                fermer()
+            }
+        }
+
+        NiveauExtra.MieuxNotes -> {
+            val notes = depot.notes.value
+            val liste = memo.valeur("notes", pistes, notes) {
+                pistes.filter { it.uri in notes }.trier(Tri.ALPHABETIQUE, true)
+                    .sortedByDescending { notes[it.uri] ?: 0 }
+            }
+            if (liste.isEmpty()) {
+                listOf(
+                    EntreeRetro(
+                        "Aucun titre noté",
+                        detail = "Maintenez le centre sur un titre, puis « Noter »"
+                    ) {}
+                )
+            } else memo.valeur("entreesNotes", liste, notes) {
+                liste.mapIndexed { index, piste ->
+                    EntreeRetro(
+                        libelle = piste.titre,
+                        detail = piste.artisteAffiche,
+                        valeur = etoiles(notes[piste.uri] ?: 0),
+                        rang = piste.rangQualite,
+                        cible = CibleAction.Titre(piste.uri, piste.titre)
+                    ) { jouer(liste, index, false) }
+                }
+            }
+        }
+
+        // Pas de liste : ces deux écrans se dessinent seuls.
+        NiveauExtra.EcranParoles, is NiveauExtra.PointDeBoucle -> emptyList()
+
+        NiveauExtra.Boucle -> {
+            val boucle = actions.lecteur.boucle.value
+            fun repere(ms: Long?) = ms?.let(::texteDePosition) ?: "à poser"
+            buildList {
+                add(
+                    EntreeRetro(
+                        "Le passage commence ici (A)",
+                        detail = "Prend la position de lecture au moment de l'appui",
+                        valeur = repere(boucle?.debut)
+                    ) { actions.lecteur.poserDebutDeBoucle() }
+                )
+                add(
+                    EntreeRetro(
+                        "Le passage finit ici (B)",
+                        detail = if (boucle?.complete == true) "Le passage se répète"
+                        else "La répétition démarre aussitôt",
+                        valeur = repere(boucle?.fin)
+                    ) { actions.lecteur.poserFinDeBoucle() }
+                )
+                if (boucle != null) {
+                    add(EntreeRetro("Ajuster le début", fleche = true) {
+                        ouvrir(NiveauExtra.PointDeBoucle(estDebut = true))
+                    })
+                }
+                if (boucle?.complete == true) {
+                    add(EntreeRetro("Ajuster la fin", fleche = true) {
+                        ouvrir(NiveauExtra.PointDeBoucle(estDebut = false))
+                    })
+                }
+                if (boucle != null) {
+                    add(EntreeRetro("Arrêter la répétition", detail = "Le morceau continue") {
+                        actions.lecteur.effacerLaBoucle()
+                    })
+                }
+            }
+        }
+
+        NiveauExtra.Intelligentes -> buildList {
+            add(
+                EntreeRetro(
+                    "Nouvelle playlist intelligente",
+                    detail = "Elle se remplit toute seule, d'après vos critères",
+                    fleche = true
+                ) { ouvrir(NiveauExtra.ModelesIntelligents) }
+            )
+            playlists.filter { it.playlist.intelligente }.forEach { garnie ->
+                add(
+                    EntreeRetro(
+                        garnie.playlist.nom,
+                        detail = ReglesIntelligentes.depuis(garnie.playlist.regles)?.resume()
+                            ?: "Règles illisibles",
+                        valeur = "${garnie.pistes.size}",
+                        fleche = true,
+                        cible = CibleAction.Playlist(garnie.playlist.id, garnie.playlist.nom)
+                    ) { ouvrir(NiveauRetro.Playlist(garnie.playlist.id)) }
+                )
+            }
+        }
+
+        NiveauExtra.ModelesIntelligents -> MODELES_INTELLIGENTS.map { modele ->
+            EntreeRetro(modele.nom, detail = modele.detail) {
+                agir(ActionRetro.CreerIntelligente(modele.nom, modele.regles, editer = false))
+            }
+        } + EntreeRetro(
+            "Mes propres critères",
+            detail = "Artiste, genre, année, note, écoutes, qualité…",
+            fleche = true
+        ) { agir(ActionRetro.CreerIntelligente("Ma sélection", ReglesIntelligentes(), editer = true)) }
+
+        is NiveauExtra.EditeurRegles -> {
+            val garnie = playlists.firstOrNull { it.playlist.id == niveau.id }
+            val regles = reglesDe(niveau.id)
+            if (garnie == null || regles == null) {
+                listOf(EntreeRetro("Règles illisibles") {})
+            } else buildList {
+                add(
+                    EntreeRetro(
+                        "Voir les titres",
+                        detail = garnie.playlist.nom,
+                        valeur = "${garnie.pistes.size}",
+                        fleche = true
+                    ) { ouvrir(NiveauRetro.Playlist(niveau.id)) }
+                )
+                regles.regles.forEachIndexed { index, regle ->
+                    add(EntreeRetro(regle.lisible, fleche = true) {
+                        ouvrir(NiveauExtra.ActionsRegle(niveau.id, index))
+                    })
+                }
+                add(EntreeRetro("Ajouter un critère", fleche = true) {
+                    ouvrir(NiveauExtra.ChoixChamp(niveau.id, regles.regles.size))
+                })
+                if (regles.regles.size > 1) {
+                    add(
+                        EntreeRetro(
+                            "Un titre entre si",
+                            valeur = if (regles.toutes) "tout est rempli" else "un critère suffit"
+                        ) { agir(ActionRetro.ModifierRegles(niveau.id) { it.copy(toutes = !it.toutes) }) }
+                    )
+                }
+                add(EntreeRetro("Ordre", detail = regles.ordre.libelle, fleche = true) {
+                    ouvrir(NiveauExtra.ChoixOrdre(niveau.id))
+                })
+                add(
+                    EntreeRetro(
+                        "Nombre de titres",
+                        valeur = regles.limite?.let { "$it au plus" } ?: "sans limite",
+                        fleche = true
+                    ) { ouvrir(NiveauExtra.ChoixLimite(niveau.id)) }
+                )
+                add(EntreeRetro("Renommer", detail = "Au clavier") {
+                    agir(ActionRetro.RenommerPlaylist(niveau.id, garnie.playlist.nom))
+                })
+            }
+        }
+
+        is NiveauExtra.ActionsRegle -> listOf(
+            EntreeRetro(
+                "Modifier",
+                detail = reglesDe(niveau.id)?.regles?.getOrNull(niveau.index)?.lisible,
+                fleche = true
+            ) {
+                fermer()
+                ouvrir(NiveauExtra.ChoixChamp(niveau.id, niveau.index))
+            },
+            EntreeRetro("Retirer ce critère") {
+                agir(ActionRetro.ModifierRegles(niveau.id) { r ->
+                    r.copy(regles = r.regles.filterIndexed { i, _ -> i != niveau.index })
+                })
+                fermer()
+            }
+        )
+
+        is NiveauExtra.ChoixChamp -> ChampRegle.entries.filter { it.disponible }.map { champ ->
+            EntreeRetro(champ.libelle, fleche = true) { apresLeChamp(niveau.id, niveau.index, champ) }
+        }
+
+        is NiveauExtra.ChoixOperateur -> OperateurRegle.pour(niveau.champ.nature).map { op ->
+            EntreeRetro(op.libelle, fleche = true) {
+                ouvrir(NiveauExtra.ChoixValeur(niveau.id, niveau.index, niveau.champ, op))
+            }
+        }
+
+        is NiveauExtra.ChoixValeur -> {
+            fun retenir(valeur: String) = agir(
+                ActionRetro.EnregistrerRegle(
+                    niveau.id, niveau.index, Regle(niveau.champ, niveau.operateur, valeur)
+                )
+            )
+            val proposees = memo.valeur("valeurs", pistes, niveau.champ) {
+                valeursProposees(niveau.champ, pistes)
+            }
+            buildList {
+                if (niveau.champ.nature != NatureChamp.OUI_NON && niveau.champ != ChampRegle.NOTE) {
+                    add(EntreeRetro("Écrire une valeur", detail = "Au clavier") {
+                        agir(
+                            ActionRetro.SaisirValeur(
+                                niveau.id, niveau.index, niveau.champ, niveau.operateur
+                            )
+                        )
+                    })
+                }
+                proposees.forEach { valeur ->
+                    val libelle = if (niveau.champ == ChampRegle.NOTE) {
+                        etoiles(valeur.toInt()).ifBlank { "Pas noté" }
+                    } else valeur
+                    add(EntreeRetro(libelle) { retenir(valeur) })
+                }
+            }
+        }
+
+        is NiveauExtra.ChoixOrdre -> OrdreIntelligent.entries.map { ordre ->
+            EntreeRetro(
+                ordre.libelle,
+                detail = "L'ordre change chaque jour".takeIf { ordre == OrdreIntelligent.HASARD },
+                valeur = if (reglesDe(niveau.id)?.ordre == ordre) "choisi" else null
+            ) {
+                agir(ActionRetro.ModifierRegles(niveau.id) { it.copy(ordre = ordre) })
+                fermer()
+            }
+        }
+
+        is NiveauExtra.ChoixLimite -> {
+            val limite = reglesDe(niveau.id)?.limite
+            LIMITES_PROPOSEES.map { n ->
+                EntreeRetro(
+                    n?.let { "$it titre${pluriel(it)} au plus" } ?: "Sans limite",
+                    valeur = if (limite == n) "choisi" else null
+                ) {
+                    agir(ActionRetro.ModifierRegles(niveau.id) { it.copy(limite = n) })
+                    fermer()
+                }
+            }
+        }
+    }
+}
+
+/** Une position au dixième de seconde : `1:02,4`. */
+internal fun texteDePosition(ms: Long): String =
+    formaterDuree(ms) + ",${(ms.coerceAtLeast(0) % 1_000) / 100}"

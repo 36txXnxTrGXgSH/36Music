@@ -147,3 +147,63 @@ fun <T> numeroterLesApparitions(elements: List<T>, cle: (T) -> String): List<Pai
 /** L'index, dans [uris], de la [occurrence]-ième apparition de [uri] — ou `null`. */
 fun indexDeLApparition(uris: List<String>, uri: String, occurrence: Int): Int? =
     uris.withIndex().filter { it.value == uri }.getOrNull(occurrence)?.index
+
+/**
+ * La recherche de rattrapage : elle pardonne les fautes de frappe.
+ *
+ * ⚠️ Employée **seulement quand la recherche exacte ne trouve rien**. Sinon « rap » ramènerait
+ * aussi « rat » et « cap », et l'on ne saurait plus pourquoi une ligne est là. Une faute est
+ * admise à partir de quatre lettres, deux à partir de huit ; un joker `*` la désactive, puisque
+ * celui qui en écrit un sait exactement ce qu'il veut.
+ */
+class MotifTolerant(motif: String) {
+    private val mots = normaliser(motif.trim()).split(' ').filter { it.isNotEmpty() }
+    private val utilisable = mots.isNotEmpty() && '*' !in motif && mots.any { it.length >= 4 }
+
+    fun correspond(texte: String): Boolean {
+        if (!utilisable) return false
+        val candidats = normaliser(texte).split(SEPARATEURS).filter { it.isNotEmpty() }
+        return mots.all { mot ->
+            val admises = when {
+                mot.length >= 8 -> 2
+                mot.length >= 4 -> 1
+                else -> 0
+            }
+            candidats.any { it.startsWith(mot) || distance(mot, it, admises) <= admises }
+        }
+    }
+
+    private companion object {
+        val SEPARATEURS = Regex("[^\\p{L}\\p{N}]+")
+    }
+}
+
+/**
+ * Le nombre de fautes entre deux mots : lettre en trop, manquante, changée, ou deux lettres
+ * voisines interverties. S'arrête dès que [plafond] est dépassé.
+ */
+internal fun distance(a: String, b: String, plafond: Int): Int {
+    if (kotlin.math.abs(a.length - b.length) > plafond) return plafond + 1
+    var avantDerniere = IntArray(b.length + 1)
+    var precedente = IntArray(b.length + 1) { it }
+    var courante = IntArray(b.length + 1)
+    for (i in 1..a.length) {
+        courante[0] = i
+        var meilleur = i
+        for (j in 1..b.length) {
+            val cout = if (a[i - 1] == b[j - 1]) 0 else 1
+            var v = minOf(precedente[j] + 1, courante[j - 1] + 1, precedente[j - 1] + cout)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                v = minOf(v, avantDerniere[j - 2] + 1)
+            }
+            courante[j] = v
+            if (v < meilleur) meilleur = v
+        }
+        if (meilleur > plafond) return plafond + 1
+        val recyclee = avantDerniere
+        avantDerniere = precedente
+        precedente = courante
+        courante = recyclee
+    }
+    return precedente[b.length]
+}

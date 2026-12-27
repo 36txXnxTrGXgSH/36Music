@@ -154,8 +154,16 @@ data class Playlist(
      * relisait le `.m3u` et remplaçait le contenu de la playlist : un titre retiré dans
      * l'application revenait au scan suivant, sans un mot.
      */
-    val empreinte: String? = null
-)
+    val empreinte: String? = null,
+    /**
+     * Les règles d'une playlist **intelligente**, en JSON, ou `null` pour une playlist ordinaire.
+     *
+     * ⚠️ Une playlist intelligente n'a aucun lien dans `playlist_piste` : son contenu se calcule.
+     */
+    val regles: String? = null
+) {
+    val intelligente: Boolean get() = regles != null
+}
 
 @Entity(
     tableName = "playlist_piste",
@@ -175,6 +183,20 @@ data class Statistique(
     val lectures: Int = 0,
     val derniereLecture: Long = 0,
     val reprise: Long = 0
+)
+
+/**
+ * La note d'un titre, de 1 à 5. L'absence de ligne vaut « pas noté ».
+ *
+ * ⚠️ Une table à part, et non une colonne de [Statistique] : « Remettre les compteurs à zéro »
+ * vide cette dernière, et les notes posées une à une n'ont pas à partir avec.
+ */
+@Entity(tableName = "note")
+data class NotePiste(
+    @PrimaryKey val uri: String,
+    val note: Int,
+    /** Quand elle a été posée : de quoi départager deux appareils, un jour. */
+    val date: Long
 )
 
 /** Une playlist accompagnée de son contenu résolu. */

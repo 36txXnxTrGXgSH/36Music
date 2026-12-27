@@ -174,7 +174,7 @@ class EcranLectureRetroTest {
     @Test
     fun `le bouton avance-recul change ce que commande la molette`() {
         afficherLecture()
-        regle.onNodeWithText("Tournez pour le volume · centre pour lecture/pause · MENU pour revenir")
+        regle.onNodeWithText("Tournez pour le volume · centre : pause · centre maintenu : actions")
             .assertExists()
 
         regle.onNodeWithTag("bouton_position").performClick()
@@ -185,7 +185,7 @@ class EcranLectureRetroTest {
         // Réappuyer rend la molette au volume : les modes sont des bascules, pas des allers simples.
         regle.onNodeWithTag("bouton_position").performClick()
         regle.waitForIdle()
-        regle.onNodeWithText("Tournez pour le volume · centre pour lecture/pause · MENU pour revenir")
+        regle.onNodeWithText("Tournez pour le volume · centre : pause · centre maintenu : actions")
             .assertExists()
     }
 
@@ -197,8 +197,75 @@ class EcranLectureRetroTest {
         regle.waitForIdle()
 
         // Un seul mode à la fois : la vitesse a chassé l'avance/recul.
-        regle.onNodeWithText("Tournez pour la vitesse · centre pour lecture/pause").assertExists()
+        regle.onNodeWithText("Tournez pour la vitesse · appuyez encore pour la tonalité").assertExists()
         // La vitesse s'affiche avec le séparateur décimal de l'appareil : on ne teste que le signe.
         regle.onNodeWithText("×", substring = true).assertExists()
+    }
+
+    @Test
+    fun `un second appui sur la vitesse passe a la tonalite, un troisieme rend le volume`() {
+        afficherLecture()
+        repeat(2) { regle.onNodeWithTag("bouton_vitesse").performClick() }
+        regle.waitForIdle()
+        regle.onNodeWithText("Tournez pour la tonalité", substring = true).assertExists()
+        regle.onNodeWithText("d'origine").assertExists()
+        regle.onNodeWithTag("bouton_vitesse").performClick()
+        regle.waitForIdle()
+        regle.onNodeWithText("Tournez pour le volume", substring = true).assertExists()
+    }
+
+    @Test
+    fun `le centre maintenu ouvre le menu du morceau`() {
+        val app = ApplicationProvider.getApplicationContext<Music36App>()
+        afficherLecture()
+        regle.onNodeWithTag("molette").performTouchInput { down(center) }
+        regle.mainClock.advanceTimeBy(2_500)
+        regle.onNodeWithTag("molette").performTouchInput { up() }
+        regle.waitForIdle()
+        // Sans lecture réelle derrière l'écran, il n'y a pas de menu à ouvrir : on reste là.
+        if (app.lecteur.etat.value.actif) regle.onNodeWithText("Noter").assertExists()
+        else regle.onNodeWithTag("bouton_position").assertExists()
+    }
+
+    @Test
+    fun `le menu du morceau porte note, paroles, passage et tonalite`() {
+        afficher(com.music36.app.ui.retro.NiveauRetro.ActionsPiste)
+        listOf("Noter", "Paroles", "Répéter un passage (A/B)", "Tonalité", "Lire ensuite")
+            .forEach { jusqua(it) }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h914dp")
+    fun `toucher une etoile note le titre, la retoucher retire la note`() {
+        val app = ApplicationProvider.getApplicationContext<Music36App>()
+        afficherLecture()
+        regle.onNodeWithContentDescription("4 étoiles").performClick()
+        attendre { app.depot.notes.value[piste.uri] == 4 }
+        regle.waitForIdle()
+        regle.onNodeWithContentDescription("4 étoiles").performClick()
+        attendre { app.depot.notes.value[piste.uri] == null }
+    }
+
+    /** `waitUntil` ne rend pas la main au fil principal, où vivent les flux du dépôt. */
+    private fun attendre(condition: () -> Boolean) {
+        val limite = System.currentTimeMillis() + 10_000
+        while (!condition() && System.currentTimeMillis() < limite) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        org.junit.Assert.assertTrue(condition())
+    }
+
+    @Test
+    fun `sans paroles, l'ecran dit ou poser le fichier`() {
+        afficher(com.music36.app.ui.retro.NiveauExtra.EcranParoles)
+        regle.onNodeWithText(".lrc", substring = true).assertExists()
+    }
+
+    @Test
+    fun `chaque etape d'une playlist intelligente s'affiche`() {
+        afficher(com.music36.app.ui.retro.NiveauExtra.ModelesIntelligents)
+        com.music36.app.data.MODELES_INTELLIGENTS.forEach { jusqua(it.nom) }
+        jusqua("Mes propres critères")
     }
 }

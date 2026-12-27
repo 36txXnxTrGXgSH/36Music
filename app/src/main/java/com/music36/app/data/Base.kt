@@ -106,6 +106,9 @@ interface PlaylistDao {
     @Query("UPDATE playlist SET nom = :nom WHERE id = :id")
     suspend fun renommer(id: Long, nom: String)
 
+    @Query("UPDATE playlist SET regles = :regles WHERE id = :id")
+    suspend fun marquerRegles(id: Long, regles: String)
+
     @Query("UPDATE playlist SET empreinte = :empreinte WHERE id = :id")
     suspend fun marquerEmpreinte(id: Long, empreinte: String?)
 
@@ -183,10 +186,22 @@ interface StatistiqueDao {
     }
 }
 
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM note")
+    fun toutes(): Flow<List<NotePiste>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enregistrer(note: NotePiste)
+
+    @Query("DELETE FROM note WHERE uri = :uri")
+    suspend fun retirer(uri: String)
+}
+
 @Database(
     entities = [Piste::class, Racine::class, Favori::class, Playlist::class,
-        PlaylistPiste::class, Statistique::class],
-    version = 2,
+        PlaylistPiste::class, Statistique::class, NotePiste::class],
+    version = 3,
     exportSchema = false
 )
 abstract class BaseMusique : RoomDatabase() {
@@ -195,6 +210,7 @@ abstract class BaseMusique : RoomDatabase() {
     abstract fun favoris(): FavoriDao
     abstract fun playlists(): PlaylistDao
     abstract fun statistiques(): StatistiqueDao
+    abstract fun notes(): NoteDao
 
     companion object {
         /**
@@ -222,6 +238,16 @@ val MIGRATIONS: Array<Migration> = arrayOf(
     object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE playlist ADD COLUMN empreinte TEXT")
+        }
+    },
+    // Les notes en étoiles et les playlists intelligentes : rien d'existant n'est touché.
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE playlist ADD COLUMN regles TEXT")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `note` (`uri` TEXT NOT NULL, " +
+                    "`note` INTEGER NOT NULL, `date` INTEGER NOT NULL, PRIMARY KEY(`uri`))"
+            )
         }
     }
 )

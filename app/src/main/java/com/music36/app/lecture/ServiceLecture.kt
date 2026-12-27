@@ -249,11 +249,14 @@ class ServiceLecture : MediaSessionService() {
         lecteur.skipSilenceEnabled = nouveaux.sauterSilences
         lecteur.playbackParameters = PlaybackParameters(
             nouveaux.vitesse,
-            if (nouveaux.tonaliteSuitVitesse) nouveaux.vitesse else 1f
+            (if (nouveaux.tonaliteSuitVitesse) nouveaux.vitesse else 1f) *
+                hauteurDe(nouveaux.tonalite)
         )
         // Le déchargement vers le DSP est incompatible avec les effets audio : l'égaliseur, quand
         // il est allumé, l'emporte.
-        val mode = if (nouveaux.dechargementAudio && !nouveaux.egaliseurActif) {
+        val mode = if (nouveaux.dechargementAudio && !nouveaux.egaliseurActif &&
+            nouveaux.tonalite == 0f
+        ) {
             TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
         } else {
             TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -273,8 +276,16 @@ class ServiceLecture : MediaSessionService() {
     private val ecouteur = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, raison: Int) {
             uriComptee = null
+            // Le passage à répéter appartient au morceau où il a été posé.
+            if (application36.boucle.value?.uri != mediaItem?.mediaId) {
+                application36.boucle.value = null
+            }
             if (reglages.fonduMs > 0 && !fonduManuel) lecteur.volume = 0f
             enregistrerSession()
+        }
+
+        override fun onTracksChanged(pistes: androidx.media3.common.Tracks) {
+            ParolesEtiquetees.relever(lecteur.currentMediaItem?.mediaId, pistes)
         }
 
         override fun onIsPlayingChanged(enLecture: Boolean) {
@@ -346,8 +357,26 @@ class ServiceLecture : MediaSessionService() {
                 if (!fonduManuel) appliquerFondu()
                 comptabiliser()
             }
-            poignee.postDelayed(this, 100)
+            poignee.postDelayed(this, prochainBattement())
         }
+    }
+
+    /**
+     * Ramène la lecture au début du passage à répéter, et dit quand revenir voir.
+     *
+     * ⚠️ À l'approche de la fin, le battement suivant est calé **sur** la fin : à cent
+     * millisecondes près, une boucle posée sur un temps fort boiterait à chaque tour.
+     */
+    private fun prochainBattement(): Long {
+        if (!::lecteur.isInitialized || !lecteur.isPlaying) return 100
+        val boucle = application36.boucle.value
+        val attente = attenteAvantRetour(
+            boucle, lecteur.currentMediaItem?.mediaId,
+            lecteur.currentPosition, lecteur.playbackParameters.speed
+        ) ?: return 100
+        if (attente > 0) return attente.coerceAtMost(100)
+        lecteur.seekTo(boucle!!.debut)
+        return 100
     }
 
     private fun appliquerFondu() {

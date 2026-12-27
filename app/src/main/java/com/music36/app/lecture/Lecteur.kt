@@ -13,7 +13,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.music36.app.data.Depot
+import com.music36.app.data.Paroles
 import com.music36.app.data.Piste
+import com.music36.app.data.parolesVoisines
 import com.music36.app.data.typeConteneurDe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,7 +23,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -62,8 +68,12 @@ data class EtatLecture(
 class Lecteur(
     private val contexte: Context,
     private val depot: Depot,
-    private val portee: CoroutineScope
+    private val portee: CoroutineScope,
+    /** Le passage à répéter, partagé avec le service qui l'applique. */
+    private val _boucle: MutableStateFlow<BoucleAB?> = MutableStateFlow(null)
 ) {
+    val boucle: StateFlow<BoucleAB?> = _boucle.asStateFlow()
+
     private var controleur: MediaController? = null
 
     /**
@@ -153,6 +163,15 @@ class Lecteur(
      */
     private var positionsVues: List<Int> = emptyList()
 
+    /**
+     * Les paroles du morceau en cours, `null` quand il n'en a pas.
+     *
+     * ⚠️ Déclarées **avant** le bloc `init`, qui lance aussitôt leur recherche : la portée est
+     * immédiate, et un champ déclaré plus bas y serait encore nul.
+     */
+    private val _paroles = MutableStateFlow<Paroles?>(null)
+    val paroles: StateFlow<Paroles?> = _paroles.asStateFlow()
+
     private val _etat = MutableStateFlow(EtatLecture())
     val etat: StateFlow<EtatLecture> = _etat.asStateFlow()
 
@@ -173,6 +192,51 @@ class Lecteur(
                 delay(500)
             }
         }
+        portee.launch { suivreLesParoles() }
+    }
+
+    /**
+     * Cherche les paroles à chaque changement de morceau : le fichier `.lrc` voisin d'abord — il
+     * est synchronisé, et c'est l'utilisateur qui l'a posé là — puis celles des étiquettes.
+     */
+    private suspend fun suivreLesParoles() {
+        var cherchees: Pair<String, Paroles?>? = null
+        combine(
+            etat.map { it.piste }.distinctUntilChanged { a, b -> a?.uri == b?.uri },
+            ParolesEtiquetees.texte
+        ) { piste, etiquette -> piste to etiquette }.collectLatest { (piste, etiquette) ->
+            if (piste == null) {
+                _paroles.value = null
+                return@collectLatest
+            }
+            if (cherchees?.first != piste.uri) {
+                _paroles.value = null
+                cherchees = piste.uri to parolesVoisines(contexte, piste)
+            }
+            _paroles.value = cherchees?.second
+                ?: etiquette?.takeIf { it.first == piste.uri }?.let { Paroles.lire(it.second) }
+        }
+    }
+
+    /** La position à l'instant même : l'état, lui, n'est rafraîchi que deux fois par seconde. */
+    fun positionExacte(): Long = controleur?.currentPosition?.coerceAtLeast(0) ?: etat.value.position
+
+    // ------------------------------------------------------------------ boucle A/B
+
+    fun poserDebutDeBoucle(position: Long = positionExacte()) {
+        val uri = etat.value.piste?.uri ?: return
+        _boucle.value = _boucle.value?.takeIf { it.uri == uri }?.avecDebut(position)
+            ?: BoucleAB(uri, position)
+    }
+
+    /** Sans début posé, le passage commence au début du morceau. */
+    fun poserFinDeBoucle(position: Long = positionExacte()) {
+        val uri = etat.value.piste?.uri ?: return
+        _boucle.value = (_boucle.value?.takeIf { it.uri == uri } ?: BoucleAB(uri, 0)).avecFin(position)
+    }
+
+    fun effacerLaBoucle() {
+        _boucle.value = null
     }
 
     private fun connecter() {

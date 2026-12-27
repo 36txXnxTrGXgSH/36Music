@@ -265,7 +265,8 @@ fun EcranRacine(app: Music36App) {
 
         pistesAAjouter?.let { pistes ->
             DialogueChoixPlaylist(
-                playlists = playlists,
+                // Une playlist intelligente se remplit seule : on n'y range rien à la main.
+                playlists = playlists.filterNot { it.playlist.intelligente },
                 onChoisir = { ids ->
                     val uris = pistes.map { it.uri }
                     portee.launch {
