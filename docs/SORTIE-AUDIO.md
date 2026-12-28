@@ -12,7 +12,7 @@ Du fichier jusqu'à `AudioTrack`, l'application **n'ajoute aucune perte** :
 | Profondeur | **sortie 32 bits flottante** (`setEnableAudioFloatOutput`) : une source 24 ou 32 bits n'est pas tronquée à 16 |
 | Fréquence | l'`AudioTrack` est ouvert **à la fréquence de la source** — l'application ne rééchantillonne jamais |
 | Traitement | **aucun effet audio instancié** tant que l'égaliseur est éteint : ni égaliseur, ni correcteur de graves, ni gain |
-| Volume | `player.volume` reste à 1,0 — seuls le fondu et le volume égalisé, **éteints par défaut**, y touchent |
+| Volume | `player.volume` reste à 1,0 — seuls les fondus et le volume égalisé, **éteints par défaut**, y touchent |
 | Normalisation | aucune par défaut ; *Volume égalisé* n'est qu'une baisse constante par titre, sans compresseur ni limiteur |
 | Vitesse | confiée au matériel (`setEnableAudioTrackPlaybackParams`) ; à 1× rien n'est appliqué |
 

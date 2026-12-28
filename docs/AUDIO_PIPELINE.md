@@ -24,8 +24,8 @@ flowchart LR
 | --- | --- | --- |
 | Focus audio, débranchement du casque | confiés à ExoPlayer | `construireLecteur` |
 | Enchaînement sans blanc | assuré par ExoPlayer, dans une même file | — |
-| Fondu enchaîné | absent ; fondu d'entrée et de sortie | `appliquerFondu` |
-| Offload | option, coupée d'office par l'égaliseur, la tonalité ou une animation | `appliquer` |
+| Fondu enchaîné | 1 à 12 s, éteint par défaut ; un second lecteur le temps du recouvrement | `Enchaineur.kt`, [LECTURE.md](LECTURE.md) |
+| Offload | option, coupée d'office par l'égaliseur, la tonalité, une animation ou le fondu enchaîné | `appliquer` |
 | Bit-perfect | signalé quand Android le propose, jamais activé | `SortieMaterielle.kt` |
 | ReplayGain | étiquettes non lues ; mesure BS.1770 à −18 LUFS, sans amplifier | `analyse/AnalyseurSon.kt` |
 | Erreur de lecture | saut au suivant, arrêt après trois échecs | `actionApresEchec` |

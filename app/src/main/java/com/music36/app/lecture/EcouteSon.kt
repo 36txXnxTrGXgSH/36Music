@@ -11,21 +11,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Ce que l'on entend en ce moment, pour les animations.
+ * Le son qui sort d'**un** lecteur, gardé jusqu'à ce qu'il soit entendu.
  *
- * ⚠️ Rien n'est recopié si personne ne regarde ([actif]) : ni la vue Rétro à l'écran, ni animation
- * choisie. Et le son n'est que **lu** au passage, jamais modifié — aucune permission de micro n'est
- * donc nécessaire.
+ * Il y en a deux le temps d'un fondu enchaîné. [EcouteSon] désigne celle que l'on regarde.
  */
-object EcouteSon {
-    /** Ce que l'on garde au départ : au moins quatre secondes. */
-    private const val SECONDES = 4
-    /** Jamais plus : au-delà, c'est la position qui manque, pas la place. */
-    private const val SECONDES_AU_PLUS = 16
-    /** Le son déjà entendu que l'on garde encore : de quoi remplir une image, même en retard. */
-    private const val MARGE = 16_384
-    private const val INCONNUE = Long.MIN_VALUE
-
+class Ecoute {
     /** Le son d'une même fréquence d'échantillonnage. */
     private class Troncon(val frequence: Int, val debutUs: Long) {
         @Volatile var anneau = FloatArray(Integer.highestOneBit(maxOf(frequence, 8_000) * SECONDES) * 2)
@@ -74,32 +64,20 @@ object EcouteSon {
     @Volatile private var positionA = 0L
     @Volatile private var avance = false
 
-    /** Combien d'écrans regardent. */
-    @Volatile private var lecteurs = 0
-    /** Une animation est choisie : on garde le son même écran éteint, pour la retrouver en marche. */
-    @Volatile private var garde = false
-    val actif: Boolean get() = lecteurs > 0 || garde
+    /** L'effacement général le plus récent dont on a tenu compte. */
+    private var epoque = 0
 
     /** Combien d'échantillons la réserve peut tenir. */
     internal val tenueEnMemoire: Int get() = courant?.anneau?.size ?: 0
 
-    @Synchronized fun commencer() {
-        lecteurs++
-    }
-
-    @Synchronized fun arreter() {
-        lecteurs = maxOf(0, lecteurs - 1)
-        if (!actif) vider()
-    }
-
-    @Synchronized fun garder(oui: Boolean) {
-        garde = oui
-        if (!actif) vider()
-    }
-
     internal fun recevoir(donnees: ByteBuffer, encodage: Int, canaux: Int, frequence: Int, us: Long) {
         val octets = octetsDe(encodage)
         if (octets == 0 || canaux <= 0 || frequence <= 0) return
+        // On a cessé de regarder entre-temps : ce qui précède aurait un trou au milieu.
+        if (epoque != EcouteSon.epoque) {
+            epoque = EcouteSon.epoque
+            vider()
+        }
         val sortie = courant?.takeIf { it.frequence == frequence } ?: Troncon(frequence, us).also {
             precedent = courant
             courant = it
@@ -211,11 +189,65 @@ object EcouteSon {
         }
         return true
     }
+
+    private companion object {
+        /** Ce que l'on garde au départ : au moins quatre secondes. */
+        const val SECONDES = 4
+        /** Jamais plus : au-delà, c'est la position qui manque, pas la place. */
+        const val SECONDES_AU_PLUS = 16
+        /** Le son déjà entendu que l'on garde encore : de quoi remplir une image, même en retard. */
+        const val MARGE = 16_384
+        const val INCONNUE = Long.MIN_VALUE
+    }
+}
+
+/**
+ * Ce que l'on entend en ce moment, pour les animations.
+ *
+ * ⚠️ Rien n'est recopié si personne ne regarde ([actif]) : ni la vue Rétro à l'écran, ni animation
+ * choisie. Et le son n'est que **lu** au passage, jamais modifié — aucune permission de micro n'est
+ * donc nécessaire.
+ */
+object EcouteSon {
+    /** Celle du lecteur que l'on entend le mieux : elle change au milieu d'un fondu enchaîné. */
+    @Volatile var entendue = Ecoute()
+
+    /** Change à chaque effacement général : chaque [Ecoute] s'y accorde quand du son lui arrive. */
+    @Volatile internal var epoque = 0
+        private set
+
+    /** Combien d'écrans regardent. */
+    @Volatile private var lecteurs = 0
+    /** Une animation est choisie : on garde le son même écran éteint, pour la retrouver en marche. */
+    @Volatile private var garde = false
+    val actif: Boolean get() = lecteurs > 0 || garde
+
+    @Synchronized fun commencer() {
+        lecteurs++
+    }
+
+    @Synchronized fun arreter() {
+        lecteurs = maxOf(0, lecteurs - 1)
+        if (!actif) toutEffacer()
+    }
+
+    @Synchronized fun garder(oui: Boolean) {
+        garde = oui
+        if (!actif) toutEffacer()
+    }
+
+    private fun toutEffacer() {
+        epoque++
+        entendue.vider()
+    }
+
+    val echantillonnage: Int get() = entendue.echantillonnage
+    fun fenetre(cible: FloatArray): Boolean = entendue.fenetre(cible)
 }
 
 /** La sortie d'ExoPlayer, écoutée au passage. Chaque tampon est transmis tel quel. */
 @UnstableApi
-class SortieEcoutee(sortie: AudioSink) : ForwardingAudioSink(sortie) {
+class SortieEcoutee(sortie: AudioSink, private val ecoute: Ecoute) : ForwardingAudioSink(sortie) {
     private var format: Format? = null
     private var dernierUs = C.TIME_UNSET
 
@@ -229,19 +261,19 @@ class SortieEcoutee(sortie: AudioSink) : ForwardingAudioSink(sortie) {
         // ⚠️ Un tampon refusé est représenté tel quel au tour suivant : on ne le compte qu'une fois.
         if (EcouteSon.actif && f != null && instantUs != dernierUs) {
             dernierUs = instantUs
-            EcouteSon.recevoir(tampon, f.pcmEncoding, f.channelCount, f.sampleRate, instantUs)
+            ecoute.recevoir(tampon, f.pcmEncoding, f.channelCount, f.sampleRate, instantUs)
         }
         return super.handleBuffer(tampon, instantUs, unites)
     }
 
     override fun getCurrentPositionUs(finDeSource: Boolean): Long =
         super.getCurrentPositionUs(finDeSource).also {
-            if (EcouteSon.actif && it != AudioSink.CURRENT_POSITION_NOT_SET) EcouteSon.situer(it)
+            if (EcouteSon.actif && it != AudioSink.CURRENT_POSITION_NOT_SET) ecoute.situer(it)
         }
 
     override fun flush() {
         dernierUs = C.TIME_UNSET
-        EcouteSon.vider()
+        ecoute.vider()
         super.flush()
     }
 }

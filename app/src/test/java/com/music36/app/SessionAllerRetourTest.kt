@@ -52,7 +52,7 @@ class SessionAllerRetourTest {
     fun ouvrir() {
         // ⚠️ Le câblage du service, pas un lecteur nu : c'est la fabrique qui glisse le moteur
         // ALAC dans la liste, et c'est un `ForwardingPlayer` que la session reçoit.
-        lecteur = ExoPlayer.Builder(contexte(), FabriqueRendus36(contexte())).build()
+        lecteur = ExoPlayer.Builder(contexte(), FabriqueRendus36(contexte(), com.music36.app.lecture.Ecoute())).build()
         session = MediaSession.Builder(contexte(), EnveloppeFondu(lecteur)).setId("test").build()
         val futur = MediaController.Builder(contexte(), session.token).buildAsync()
         repeat(20) { tourner() }
@@ -128,6 +128,42 @@ class SessionAllerRetourTest {
         assertEquals(40, lecteur.mediaItemCount)
         assertEquals("content://tous/18", lecteur.currentMediaItem?.mediaId)
         assertEquals(17, lecteur.currentMediaItemIndex)
+    }
+
+    /** Le relais du fondu enchaîné : la session change de lecteur, l'écran ne doit rien perdre. */
+    @Test
+    fun `quand un second lecteur prend le relais, les commandes le suivent`() {
+        val c = controleur!!
+        jouer((1..30).map { "content://tous/$it" }, 4, false)
+        c.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+        repeat(20) { tourner() }
+
+        val second = ExoPlayer.Builder(contexte()).build()
+        second.setMediaItems((0 until 30).map { lecteur.getMediaItemAt(it) }, 5, 0)
+        second.repeatMode = lecteur.repeatMode
+        second.playWhenReady = true
+        val transitions = mutableListOf<String?>()
+        c.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onMediaItemTransition(element: MediaItem?, raison: Int) {
+                transitions += element?.mediaId
+            }
+        })
+        session.player = EnveloppeFondu(second)
+        repeat(30) { tourner() }
+
+        assertEquals("content://tous/6", c.currentMediaItem?.mediaId)
+        assertEquals("un seul changement de titre", listOf<String?>("content://tous/6"), transitions)
+        assertEquals(30, c.mediaItemCount)
+        assertEquals(androidx.media3.common.Player.REPEAT_MODE_ALL, c.repeatMode)
+        assertEquals(true, c.playWhenReady)
+
+        c.seekToNextMediaItem()
+        c.pause()
+        repeat(20) { tourner() }
+        assertEquals("content://tous/7", second.currentMediaItem?.mediaId)
+        assertEquals(false, second.playWhenReady)
+        assertEquals("l'ancien n'entend plus rien", "content://tous/5", lecteur.currentMediaItem?.mediaId)
+        second.release()
     }
 
     @Test

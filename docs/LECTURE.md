@@ -141,8 +141,8 @@ playlist, un dossier) : `REPEAT_MODE_ALL` boucle la sélection, `REPEAT_MODE_ONE
 
 ## Le fondu
 
-Un vrai fondu enchaîné demanderait **deux lecteurs qui se recouvrent** — donc deux décodages
-simultanés. Ici l'atténuation est franche : le morceau se lève et s'éteint sur `fonduMs`.
+Il y en a deux, indépendants. Le **fondu enchaîné** (`enchainementMs`) est décrit juste après. Le fondu
+simple (`fonduMs`) n'emploie qu'un lecteur : le morceau se lève et s'éteint, sans se mêler au suivant.
 
 - Aux **frontières de piste**, c'est le battement de 100 ms du service qui ajuste `player.volume`.
 - À la **pause et à la reprise**, c'est un `ForwardingPlayer` (`LecteurAvecFondu`) qui enveloppe
@@ -151,11 +151,47 @@ simultanés. Ici l'atténuation est franche : le morceau se lève et s'éteint s
   une lambda, et c'est bien à la fin de l'atténuation qu'il faut couper.
 - Le drapeau `fonduManuel` empêche le battement et la rampe de se disputer le volume.
 
+## Le fondu enchaîné
+
+Deux ExoPlayer se recouvrent, et **le second devient le lecteur**. L'autre idée — un renfort qui jouerait
+seulement la fin de l'un ou le début de l'autre — oblige à reprendre un même titre d'un lecteur à l'autre
+en pleine musique, à l'échantillon près : cela s'entend. Ici chaque titre reste entier dans son lecteur, à
+sa propre fréquence.
+
+```
+… fin − 15 s − fondu      fin − fondu                     fin
+     │ preparer()             │ passerLeRelais()              │ lacher()
+     │ file copiée,           │ session.player = le neuf      │ l'ancien se vide
+     │ suivant chargé         │ l'ancien descend, le neuf monte et devient la réserve
+```
+
+- `Enchainement.kt` : les règles, pures — durée réelle (au plus un tiers du titre le plus court), plages
+  qui se suivent sur un album, courbes de volume (−4,5 dB au croisement).
+- `Enchaineur.kt` : le second lecteur, sa préparation par paquets de cent titres, le croisement.
+- `ServiceLecture.suivreLEnchainement` : décide, à chaque battement.
+
+⚠️ `lecteur` **change d'objet** à chaque fondu enchaîné. Ne jamais en garder une copie, et tout réglage du
+lecteur passe par `regler`, appliqué à tous.
+
+⚠️ `pauseAtEndOfMediaItems` empêche l'ancien de commencer lui-même le titre suivant. Il doit être posé
+**avant** que le lecteur n'ouvre ce titre, jusqu'à six secondes d'avance : le poser après vide la chaîne et
+le son saute. Si la réserve n'est pas prête à temps, `onPlayWhenReadyChanged` passe simplement au suivant.
+
+⚠️ L'ancien rend la parole (`handleAudioFocus = false`) avant que le neuf ne la prenne ; sinon Android la
+lui retire et il se met en pause au lieu de s'éteindre.
+
+Pas de fondu enchaîné : répétition d'un seul titre, passage A/B, arrêt à la fin du morceau et partie de jeu
+(`finsEntieres`), aléatoire d'ExoPlayer, plages qui se suivent sur un album (réglable). Le bouton « suivant »
+coupe net, comme avant. Pause, recherche ou appel en plein recouvrement : l'ancien se tait aussitôt.
+
+⚠️ Interrompre passe **toujours** par `ServiceLecture.taireLeSortant`, jamais par `Enchaineur.lacher` : il
+rend aussi l'image au nouveau titre. Oublié, une pause avant le milieu laissait l'animation plate.
+
 ## Le battement (100 ms)
 
 Un seul `Runnable` fait trois choses tant que la lecture tourne :
 
-1. le fondu de début et de fin de piste ;
+1. les fondus, simple et enchaîné ;
 2. le **comptage d'écoute** au-delà de quinze secondes (une fois par piste, pas à chaque tour) ;
 3. toutes les cinq secondes, l'enregistrement de la file (pour la reprise au démarrage) et, pour
    les pistes de plus de dix minutes, la **position de reprise**.

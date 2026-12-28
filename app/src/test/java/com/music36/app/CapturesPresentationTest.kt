@@ -486,7 +486,7 @@ class CapturesPresentationTest {
 
     /** Un accord et une grosse caisse, donnés aux animations comme le ferait le lecteur. */
     private fun faireSonner() {
-        EcouteSon.vider()
+        EcouteSon.entendue.vider()
         EcouteSon.commencer()
         val f = 44_100
         val son = ByteBuffer.allocate(f * 2).order(ByteOrder.nativeOrder())
@@ -499,8 +499,8 @@ class CapturesPresentationTest {
             son.putShort((v.coerceIn(-1.0, 1.0) * 32_000).toInt().toShort())
         }
         son.flip()
-        EcouteSon.recevoir(son, C.ENCODING_PCM_16BIT, 1, f, 0)
-        EcouteSon.situer(600_000)
+        EcouteSon.entendue.recevoir(son, C.ENCODING_PCM_16BIT, 1, f, 0)
+        EcouteSon.entendue.situer(600_000)
     }
 
     private fun animer(nom: String, animation: AnimationRetro, fond: FondLecteur) {

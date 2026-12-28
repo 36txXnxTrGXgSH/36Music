@@ -54,7 +54,19 @@ import com.google.common.util.concurrent.ListenableFuture
 @UnstableApi
 class ServiceLecture : MediaSessionService() {
 
+    /** Celui que l'on commande. ⚠️ Il change à chaque fondu enchaîné : ne jamais en garder une copie. */
     private lateinit var lecteur: ExoPlayer
+    private lateinit var enchaineur: Enchaineur
+    /** Ce que l'on suit de chaque lecteur : il y en a deux autour d'un fondu enchaîné. */
+    private val suivis = HashMap<ExoPlayer, Suivi>()
+    /** Change dès que la file change : une copie préparée avant ne vaut plus rien. */
+    private var revisionFile = 0
+    /** Le titre en cours est entré par un fondu enchaîné : il n'a pas à remonter une seconde fois. */
+    private var entreEnFondu = false
+    /** Les deux titres du dernier calcul, et ce qu'il a donné. */
+    private var paireVue: Pair<String, String>? = null
+    private var paireSuivie = false
+    private var dureeEntrante = 0L
     private var session: MediaSession? = null
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val poignee = Handler(Looper.getMainLooper())
@@ -106,7 +118,15 @@ class ServiceLecture : MediaSessionService() {
 
         lecteur = construireLecteur(reglages)
         lecteur.addListener(ecouteur)
-        lecteur.addAnalyticsListener(analyses)
+        EcouteSon.entendue = suivis.getValue(lecteur).ecoute
+        enchaineur = Enchaineur(portee, poignee, fabriqueSources) {
+            construireLecteur(reglages).also {
+                // La même session audio : l'égaliseur s'applique aux deux sans qu'on le rebranche.
+                it.audioSessionId = lecteur.audioSessionId
+                regler(it, reglages)
+                it.setPreferredAudioDevice(sortieImposee())
+            }
+        }
 
         session = MediaSession.Builder(this, LecteurAvecFondu(lecteur))
             .setSessionActivity(intentionDOuverture())
@@ -196,13 +216,22 @@ class ServiceLecture : MediaSessionService() {
      * navigation vocale).
      */
     private fun appliquerRoutage() {
-        if (!::lecteur.isInitialized) return
-        val surveillance = application36.sortieMaterielle
-        val usb = surveillance.peripheriqueActif
-            ?.takeIf { reglages.routageUsb && surveillance.sortie.value?.estUsb == true }
-        runCatching { lecteur.setPreferredAudioDevice(usb) }
-            .onFailure { Log.w(TAG, "Routage audio refusé", it) }
+        if (!::enchaineur.isInitialized) return
+        val usb = sortieImposee()
+        tousLesLecteurs().forEach { l ->
+            runCatching { l.setPreferredAudioDevice(usb) }
+                .onFailure { Log.w(TAG, "Routage audio refusé", it) }
+        }
     }
+
+    private fun sortieImposee(): android.media.AudioDeviceInfo? {
+        val surveillance = application36.sortieMaterielle
+        return surveillance.peripheriqueActif
+            ?.takeIf { reglages.routageUsb && surveillance.sortie.value?.estUsb == true }
+    }
+
+    private fun tousLesLecteurs(): List<ExoPlayer> =
+        listOfNotNull(lecteur, enchaineur.sortant, enchaineur.reserve)
 
     /**
      * Construit ExoPlayer avec la chaîne audio la plus fidèle possible.
@@ -216,32 +245,38 @@ class ServiceLecture : MediaSessionService() {
     private fun construireLecteur(reglages: EtatReglages): ExoPlayer {
         // ⚠️ `FabriqueRendus36` et non `DefaultRenderersFactory` : c'est elle qui ajoute le
         // décodeur ALAC embarqué (voir `lecture/alac/`).
-        val fabrique = FabriqueRendus36(this)
+        val ecoute = Ecoute()
+        val fabrique = FabriqueRendus36(this, ecoute)
             .setMediaCodecSelector(selecteurDecodeurs)
             .setEnableAudioFloatOutput(reglages.sortieFlottante)
             .setEnableAudioTrackPlaybackParams(true)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
+        return ExoPlayer.Builder(this, fabrique)
+            .setMediaSourceFactory(fabriqueSources)
+            .setAudioAttributes(attributs, /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setSkipSilenceEnabled(reglages.sauterSilences)
+            .build()
+            .also { neuf ->
+                suivis[neuf] = Suivi(neuf, ecoute).also(neuf::addAnalyticsListener)
+            }
+    }
+
+    private val attributs = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
+    private val fabriqueSources by lazy {
         // Recherche autorisée dans les flux à débit constant sans index (MP3 et AAC bruts) :
         // sans cela, la barre de progression de ces fichiers refuse de bouger.
         val extracteurs = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
             .setAdtsExtractorFlags(AdtsExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
-
-        return ExoPlayer.Builder(this, fabrique)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extracteurs))
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                /* handleAudioFocus = */ true
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
-            .setSkipSilenceEnabled(reglages.sauterSilences)
-            .build()
+        DefaultMediaSourceFactory(this, extracteurs)
     }
 
     /**
@@ -272,6 +307,19 @@ class ServiceLecture : MediaSessionService() {
         val egaliserAChange = nouveaux.volumeEgalise != reglages.volumeEgalise
         reglages = nouveaux
         if (egaliserAChange) egaliser(nouveauTitre = false)
+        EcouteSon.garder(nouveaux.vueLecteur >= 0)
+        paireVue = null
+        if (nouveaux.enchainementMs == 0) {
+            enchaineur.congedier()
+            suivis.keys.retainAll(tousLesLecteurs().toSet())
+        }
+        tousLesLecteurs().forEach { regler(it, nouveaux) }
+        application36.egaliseur.attacher(lecteur.audioSessionId, nouveaux)
+        appliquerRoutage()
+    }
+
+    /** Ce qui vaut pour chaque lecteur, y compris celui qui attend son tour. */
+    private fun regler(lecteur: ExoPlayer, nouveaux: EtatReglages) {
         lecteur.skipSilenceEnabled = nouveaux.sauterSilences
         lecteur.playbackParameters = PlaybackParameters(
             nouveaux.vitesse,
@@ -279,12 +327,12 @@ class ServiceLecture : MediaSessionService() {
                 hauteurDe(nouveaux.tonalite)
         )
         val animee = nouveaux.vueLecteur >= 0
-        EcouteSon.garder(animee)
         // Le déchargement vers le DSP est incompatible avec les effets audio : l'égaliseur, quand
         // il est allumé, l'emporte. ⚠️ Et avec les animations : décodé hors de l'application, le son
-        // ne passe plus par elle, et l'image restait immobile.
+        // ne passe plus par elle, et l'image restait immobile. ⚠️ Et avec le fondu enchaîné : le DSP
+        // ne joue qu'un flux à la fois.
         val mode = if (nouveaux.dechargementAudio && !nouveaux.egaliseurActif &&
-            nouveaux.tonalite == 0f && !animee
+            nouveaux.tonalite == 0f && !animee && nouveaux.enchainementMs == 0
         ) {
             TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
         } else {
@@ -298,20 +346,50 @@ class ServiceLecture : MediaSessionService() {
                     .build()
             )
             .build()
-        application36.egaliseur.attacher(lecteur.audioSessionId, nouveaux)
-        appliquerRoutage()
     }
 
     private val ecouteur = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, raison: Int) {
-            uriComptee = null
-            // Le passage à répéter appartient au morceau où il a été posé.
-            if (application36.boucle.value?.uri != mediaItem?.mediaId) {
-                application36.boucle.value = null
-            }
+            entreEnFondu = false
+            // Un autre titre est choisi en plein fondu enchaîné : l'ancien n'a plus rien à dire.
+            if (taireLeSortant()) niveau = 1f
             if (reglages.fonduMs > 0 && !fonduManuel) niveau = 0f
-            egaliser(nouveauTitre = true)
-            enregistrerSession()
+            nouveauTitre(mediaItem)
+        }
+
+        override fun onTimelineChanged(chronologie: Timeline, raison: Int) {
+            if (raison == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) revisionFile++
+        }
+
+        override fun onPositionDiscontinuity(
+            avant: Player.PositionInfo, apres: Player.PositionInfo, raison: Int
+        ) {
+            // Se déplacer dans le titre qui entre : on l'entend seul, tout de suite.
+            if (raison == Player.DISCONTINUITY_REASON_SEEK && taireLeSortant()) {
+                fondre(vers = 1f, duree = RETOUR_AU_PLEIN) {}
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(enMarche: Boolean, raison: Int) {
+            if (enMarche) return
+            // Le titre s'arrête à sa fin parce qu'un fondu enchaîné devait prendre la suite. S'il n'a
+            // pas pu — fichier trop lent à s'ouvrir —, on passe au suivant comme d'habitude.
+            if (raison == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                Log.w(TAG, "Fondu enchaîné manqué : on enchaîne simplement")
+                lecteur.seekToNextMediaItem()
+                lecteur.play()
+                return
+            }
+            revenirAuPlein()
+        }
+
+        /** Un appel, une autre application : les deux lecteurs doivent se taire, pas un seul. */
+        override fun onPlaybackSuppressionReasonChanged(raison: Int) {
+            if (raison != Player.PLAYBACK_SUPPRESSION_REASON_NONE) revenirAuPlein()
+        }
+
+        private fun revenirAuPlein() {
+            if (taireLeSortant() && !fonduManuel) niveau = 1f
         }
 
         override fun onTracksChanged(pistes: androidx.media3.common.Tracks) {
@@ -323,13 +401,143 @@ class ServiceLecture : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(etat: Int) {
+            if (etat == Player.STATE_IDLE) revenirAuPlein()
             if (etat == Player.STATE_ENDED) enregistrerSession()
         }
     }
 
-    private val analyses = object : AnalyticsListener {
+    /** Ce qu'il y a à faire à chaque titre, qu'il arrive seul ou en fondu enchaîné. */
+    private fun nouveauTitre(element: MediaItem?) {
+        uriComptee = null
+        paireVue = null
+        // Le passage à répéter appartient au morceau où il a été posé.
+        if (application36.boucle.value?.uri != element?.mediaId) application36.boucle.value = null
+        egaliser(nouveauTitre = true)
+        enregistrerSession()
+    }
+
+    // ------------------------------------------------------------------ fondu enchaîné
+
+    /**
+     * Combien de temps le titre en cours et le suivant vont se recouvrir ; zéro s'ils ne se mêlent pas.
+     */
+    private fun enchainementPrevu(): Long {
+        val demandee = reglages.enchainementMs.toLong()
+        if (demandee == 0L || lecteur.duration == C.TIME_UNSET) return 0
+        if (application36.boucle.value != null || application36.finsEntieres.value.isNotEmpty()) return 0
+        // L'aléatoire de l'application réordonne la file ; celui d'ExoPlayer ne sert qu'aux
+        // contrôleurs extérieurs, et sa permutation ne se recopie pas d'un lecteur à l'autre.
+        if (lecteur.shuffleModeEnabled || lecteur.repeatMode == Player.REPEAT_MODE_ONE) return 0
+        val suivant = lecteur.nextMediaItemIndex
+        if (suivant == C.INDEX_UNSET || suivant == lecteur.currentMediaItemIndex) return 0
+
+        val paire = (lecteur.currentMediaItem?.mediaId ?: return 0) to lecteur.getMediaItemAt(suivant).mediaId
+        if (paire != paireVue) {
+            // Une fois par titre : chercher deux pistes parmi des milliers dix fois par seconde, non.
+            paireVue = paire
+            val pistes = application36.depot.pistes.value
+            val avant = pistes.firstOrNull { it.uri == paire.first }
+            val apres = pistes.firstOrNull { it.uri == paire.second }
+            dureeEntrante = apres?.duree ?: 0
+            paireSuivie = avant != null && apres != null && seSuiventSurLAlbum(avant, apres)
+        }
+        if (paireSuivie && reglages.enchainementHorsAlbum) return 0
+        return dureeEnchainement(
+            demandee, lecteur.duration, dureeEntrante, lecteur.playbackParameters.speed
+        )
+    }
+
+    /** Prépare le titre suivant à l'approche de la fin, puis lui passe la main. */
+    private fun suivreLEnchainement() {
+        if (enchaineur.sortant != null) return
+        val prevu = enchainementPrevu()
+        val reste = resteAEcouter(
+            lecteur.duration, lecteur.currentPosition, lecteur.playbackParameters.speed
+        ) ?: return
+        if (prevu == 0L) {
+            if (lecteur.pauseAtEndOfMediaItems) lecteur.pauseAtEndOfMediaItems = false
+            enchaineur.oublier()
+            return
+        }
+        // ⚠️ Le lecteur ouvre le titre suivant plusieurs secondes d'avance. Il faut lui dire de s'arrêter
+        // à la fin **avant** cela : le lui dire après l'oblige à tout reprendre, et le son saute.
+        if (!lecteur.pauseAtEndOfMediaItems) {
+            if (reste < prevu + AVANCE_ARRET) return
+            lecteur.pauseAtEndOfMediaItems = true
+        }
+        if (reste > prevu + AVANCE_PREPARATION) return
+        enchaineur.preparer(lecteur, revisionFile)
+        if (reste > prevu) return
+        // Trop tard pour un vrai recouvrement : la fin du titre passera simplement au suivant.
+        if (reste < ENCHAINEMENT_MINIMAL / 2) return
+        enchaineur.prete(lecteur, revisionFile)?.let { passerLeRelais(it, reste) }
+    }
+
+    /**
+     * Coupe court à un fondu enchaîné. Rend vrai s'il y en avait un.
+     *
+     * ⚠️ Avant le milieu, l'image suit encore l'ancien : sans ce rappel, elle resterait plate jusqu'au
+     * titre d'après.
+     */
+    private fun taireLeSortant(): Boolean = enchaineur.lacher().also { interrompu ->
+        if (interrompu) EcouteSon.entendue = suivis.getValue(lecteur).ecoute
+    }
+
+    private fun passerLeRelais(neuf: ExoPlayer, duree: Long) {
+        val ancien = lecteur
+        rampeEnCours?.let { poignee.removeCallbacks(it) }
+        rampeEnCours = null
+        fonduManuel = false
+
+        ancien.removeListener(ecouteur)
+        // ⚠️ Dans cet ordre : si le neuf demandait la parole pendant que l'ancien la tient, Android
+        // la retirerait à l'ancien, qui se mettrait en pause au lieu de s'éteindre.
+        ancien.setAudioAttributes(attributs, /* handleAudioFocus = */ false)
+        neuf.setAudioAttributes(attributs, /* handleAudioFocus = */ true)
+        neuf.repeatMode = ancien.repeatMode
+
+        lecteur = neuf
+        egalisation = 1f
+        niveau = 0f
+        neuf.addListener(ecouteur)
+        neuf.play()
+        session?.player = LecteurAvecFondu(neuf)
+
+        entreEnFondu = true
+        revisionFile++
+        suivis.getValue(neuf).publier()
+        ParolesEtiquetees.relever(neuf.currentMediaItem?.mediaId, neuf.currentTracks)
+        nouveauTitre(neuf.currentMediaItem)
+        Log.i(TAG, "Fondu enchaîné de $duree ms")
+        enchaineur.croiser(
+            ancien, duree,
+            surAvancement = { niveau = niveauEntrant(it) },
+            // L'image suit celui des deux qu'on entend le mieux.
+            auMilieu = { EcouteSon.entendue = suivis.getValue(neuf).ecoute },
+            aLaFin = { niveau = 1f }
+        )
+    }
+
+    /**
+     * Ce que l'on apprend d'un lecteur : son décodeur, son format, et de quoi l'écouter.
+     *
+     * ⚠️ Celui qui attend son tour a déjà tout annoncé quand il prend la main. On le retient donc, pour
+     * ne l'afficher qu'à ce moment-là : avant, l'écran décrirait le titre suivant.
+     */
+    private inner class Suivi(private val sien: ExoPlayer, val ecoute: Ecoute) : AnalyticsListener {
+        private var decodeur: String? = null
+        private var format: Format? = null
+        private var source: String? = null
+        private val enScene get() = sien === lecteur
+
+        fun publier() {
+            SortieAudio.decrireDecodeur(decodeur)
+            format?.let { SortieAudio.decrire(it, reglages.sortieFlottante) }
+            SortieAudio.decrireSource(source)
+        }
+
         override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, session: Int) {
-            application36.egaliseur.attacher(session, reglages)
+            if (enScene) application36.egaliseur.attacher(session, reglages)
         }
 
         override fun onAudioDecoderInitialized(
@@ -339,7 +547,8 @@ class ServiceLecture : MediaSessionService() {
             dureeInitialisation: Long
         ) {
             Log.i(TAG, "Décodeur audio : $nomDecodeur")
-            SortieAudio.decrireDecodeur(nomDecodeur)
+            decodeur = nomDecodeur
+            if (enScene) SortieAudio.decrireDecodeur(nomDecodeur)
         }
 
         override fun onAudioInputFormatChanged(
@@ -347,8 +556,11 @@ class ServiceLecture : MediaSessionService() {
             format: Format,
             evaluation: DecoderReuseEvaluation?
         ) {
+            this.format = format
+            source = titreDe(eventTime)
+            if (!enScene) return
             SortieAudio.decrire(format, reglages.sortieFlottante)
-            SortieAudio.decrireSource(titreDe(eventTime))
+            SortieAudio.decrireSource(source)
         }
 
         /** Le moment où le son commence réellement à sortir : c'est celui qui ne ment pas. */
@@ -356,7 +568,7 @@ class ServiceLecture : MediaSessionService() {
             eventTime: AnalyticsListener.EventTime,
             instantDebutLecture: Long
         ) {
-            SortieAudio.decrireSource(titreDe(eventTime))
+            if (enScene) SortieAudio.decrireSource(titreDe(eventTime))
         }
     }
 
@@ -377,14 +589,14 @@ class ServiceLecture : MediaSessionService() {
     /**
      * Le battement qui suit la lecture : fondu, position de reprise et comptage d'écoute.
      *
-     * Un vrai fondu enchaîné demanderait deux lecteurs qui se recouvrent ; ici l'atténuation est
-     * franche — le morceau se lève et s'éteint sur [EtatReglages.fonduMs] — ce qui supprime les
-     * attaques brutales sans doubler la consommation.
+     * Le fondu simple — le morceau se lève et s'éteint sur [EtatReglages.fonduMs] — se fait ici, avec
+     * un seul lecteur. Le fondu enchaîné, lui, passe par [Enchaineur].
      */
     private val battement = object : Runnable {
         override fun run() {
             if (::lecteur.isInitialized && lecteur.isPlaying) {
-                if (!fonduManuel) appliquerFondu()
+                suivreLEnchainement()
+                if (!fonduManuel && enchaineur.sortant == null) appliquerFondu()
                 glisserVersLEgalisation()
                 comptabiliser()
             }
@@ -464,8 +676,9 @@ class ServiceLecture : MediaSessionService() {
         val duree = lecteur.duration
         val restant = if (duree == C.TIME_UNSET) Long.MAX_VALUE else duree - position
         val volume = when {
-            position < fondu -> position.toFloat() / fondu
-            restant < fondu && lecteur.hasNextMediaItem() -> restant.toFloat() / fondu
+            position < fondu && !entreEnFondu -> position.toFloat() / fondu
+            // Le fondu enchaîné se charge de la fin : l'éteindre ici aussi le ferait passer deux fois.
+            restant < fondu && lecteur.hasNextMediaItem() && !lecteur.pauseAtEndOfMediaItems -> restant.toFloat() / fondu
             else -> 1f
         }.coerceIn(0f, 1f)
         if (kotlin.math.abs(niveau - volume) > 0.01f) niveau = volume
@@ -521,8 +734,11 @@ class ServiceLecture : MediaSessionService() {
     private inner class LecteurAvecFondu(private val interne: ExoPlayer) : ForwardingPlayer(interne) {
 
         override fun pause() {
+            // L'ancien se tait d'abord : on ne met pas en pause deux titres à la fois.
+            val enPleinFondu = taireLeSortant()
             if (!fonduActif()) {
                 interne.pause()
+                if (enPleinFondu) niveau = 1f
                 return
             }
             fondre(vers = 0f) {
@@ -532,7 +748,8 @@ class ServiceLecture : MediaSessionService() {
         }
 
         override fun play() {
-            if (!fonduActif()) {
+            // Déjà en marche, en plein fondu enchaîné : le volume est à lui.
+            if (!fonduActif() || (enchaineur.sortant != null && interne.playWhenReady)) {
                 interne.play()
                 return
             }
@@ -549,7 +766,9 @@ class ServiceLecture : MediaSessionService() {
     }
 
     /** Rampe de volume linéaire, par pas de 40 ms, puis [fin]. */
-    private fun fondre(vers: Float, fin: () -> Unit) {
+    private fun fondre(
+        vers: Float, duree: Long = reglages.fonduMs.coerceAtMost(3_000).toLong(), fin: () -> Unit
+    ) {
         // ⚠️ On annule la rampe précédente. Deux atténuations qui se chevauchent — une pause
         // suivie aussitôt d'une reprise — écrivaient toutes deux dans le volume, et celle qui
         // finissait la dernière imposait sa conclusion : le lecteur restait muet, ou se mettait
@@ -558,7 +777,6 @@ class ServiceLecture : MediaSessionService() {
         rampeEnCours?.let { poignee.removeCallbacks(it) }
         fonduManuel = true
         val depart = niveau
-        val duree = reglages.fonduMs.coerceAtMost(3_000).toLong()
         val debut = android.os.SystemClock.elapsedRealtime()
         val pas = object : Runnable {
             override fun run() {
@@ -600,6 +818,7 @@ class ServiceLecture : MediaSessionService() {
         portee.cancel()
         application36.egaliseur.detacher()
         EcouteSon.garder(false)
+        enchaineur.liberer()
         session?.run {
             player.release()
             release()
@@ -612,6 +831,15 @@ class ServiceLecture : MediaSessionService() {
     private companion object {
         const val TAG = "36Music/Service"
         const val CANAL = "36music_lecture"
+
+        /** Ouvrir un gros FLAC sur une carte SD lente prend du temps : on s'y met tôt. */
+        const val AVANCE_PREPARATION = 15_000L
+
+        /** Plus que l'avance que prend le lecteur sur l'oreille, six secondes au pire. */
+        const val AVANCE_ARRET = 10_000L
+
+        /** Se déplacer en plein fondu enchaîné ramène au plein volume, sans à-coup. */
+        const val RETOUR_AU_PLEIN = 150L
 
         /** Au-delà de quinze secondes, on considère que le morceau a été écouté. */
         const val SEUIL_ECOUTE = 15_000L

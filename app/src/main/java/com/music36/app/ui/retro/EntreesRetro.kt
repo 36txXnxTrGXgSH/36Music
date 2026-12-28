@@ -538,7 +538,7 @@ internal fun entreesPour(
             ) { ouvrir(NiveauRetro.ParamBibliotheque) },
             EntreeRetro(
                 "Lecture",
-                detail = "Fondu, silences, vitesse, reprise",
+                detail = "Fondu enchaîné, silences, vitesse, reprise",
                 fleche = true
             ) { ouvrir(NiveauRetro.ParamLecture) },
             EntreeRetro(
@@ -739,6 +739,12 @@ internal fun entreesPour(
         )
 
         NiveauRetro.ParamLecture -> listOf(
+            nombre(NiveauRetro.ParamNombre(ReglageNumerique.ENCHAINEMENT), reglages, ouvrir),
+            bascule(
+                "Respecter les albums",
+                "Pas de fondu enchaîné entre deux plages qui se suivent sur un même album",
+                reglages.enchainementHorsAlbum
+            ) { actions.depot.modifierReglages { r -> r.copy(enchainementHorsAlbum = it) } },
             nombre(NiveauRetro.ParamNombre(ReglageNumerique.FONDU), reglages, ouvrir),
             bascule(
                 "Appliquer le fondu à la pause",

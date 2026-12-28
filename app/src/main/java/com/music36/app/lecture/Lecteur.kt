@@ -70,7 +70,9 @@ class Lecteur(
     private val depot: Depot,
     private val portee: CoroutineScope,
     /** Le passage à répéter, partagé avec le service qui l'applique. */
-    private val _boucle: MutableStateFlow<BoucleAB?> = MutableStateFlow(null)
+    private val _boucle: MutableStateFlow<BoucleAB?> = MutableStateFlow(null),
+    /** Ceux qui ont besoin que le titre aille à son terme, sans fondu enchaîné. */
+    private val finsEntieres: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())
 ) {
     val boucle: StateFlow<BoucleAB?> = _boucle.asStateFlow()
 
@@ -701,6 +703,11 @@ class Lecteur(
         depot.modifierReglages { it.copy(vitesse = vitesse) }
     }
 
+    /** [qui] a besoin d'entendre le titre jusqu'au bout, ou n'en a plus besoin. */
+    fun demanderLaFinEntiere(qui: String, oui: Boolean) {
+        finsEntieres.value = if (oui) finsEntieres.value + qui else finsEntieres.value - qui
+    }
+
     // ------------------------------------------------------------------ minuteur
 
     fun armerMinuteur(minutes: Int) {
@@ -717,6 +724,8 @@ class Lecteur(
     fun armerMinuteurFinDePiste() {
         annulerMinuteur()
         _minuteurFinDePiste.value = true
+        // ⚠️ Un fondu enchaîné passe au titre suivant avant la fin : le minuteur couperait trop tôt.
+        demanderLaFinEntiere(FIN_DU_MINUTEUR, true)
         controleur?.repeatMode = Player.REPEAT_MODE_OFF
         val titre = controleur?.currentMediaItem?.mediaId ?: return
         tacheMinuteur = portee.launch {
@@ -734,6 +743,7 @@ class Lecteur(
             controleur?.pause()
             _minuteur.value = null
             _minuteurFinDePiste.value = false
+            demanderLaFinEntiere(FIN_DU_MINUTEUR, false)
         }
     }
 
@@ -742,6 +752,7 @@ class Lecteur(
         tacheMinuteur = null
         _minuteur.value = null
         _minuteurFinDePiste.value = false
+        demanderLaFinEntiere(FIN_DU_MINUTEUR, false)
     }
 
     // ------------------------------------------------------------------ reprise
@@ -817,6 +828,7 @@ class Lecteur(
 
     private companion object {
         const val TAG = "36Music/Lecteur"
+        const val FIN_DU_MINUTEUR = "minuteur"
 
         /**
          * Le temps de calme après lequel on se déplace vraiment.

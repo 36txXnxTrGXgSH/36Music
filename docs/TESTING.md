@@ -7,7 +7,7 @@
 ./gradlew testDebugUnitTest
 ```
 
-377 tests, dont 23 ignorés d'ordinaire : 21 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
+395 tests, dont 23 ignorés d'ordinaire : 21 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
 processus en parallèle, une à deux minutes.
 
 ## Ce qui est couvert
@@ -18,7 +18,7 @@ processus en parallèle, une à deux minutes.
 | Base et migrations | `BaseTest`, `MigrationBaseTest` | favoris et playlists survivent ; une base 5.4 passe en version courante |
 | Playlists | `LogiqueTest`, `ReecriturePlaylistTest`, `ExportPlaylistTest`, `RegroupementTest` | M3U d'autres logiciels, réécriture, un fichier = une playlist |
 | File et aléatoire | `FileAttenteTest`, `ListeDeLectureDansLaFileTest`, `SessionAllerRetourTest` | aucune place favorisée (khi²), aucun titre perdu, positions justes après retrait et déplacement |
-| Son | `EcouteSonTest`, `AnalyseSonTest`, `DecodeurAlacTest`, `Mp4Test` | huit encodages PCM, changement de fréquence, mesure du volume |
+| Son | `EcouteSonTest`, `EnchainementTest`, `AnalyseSonTest`, `DecodeurAlacTest`, `Mp4Test` | huit encodages PCM, avance de 0,3 à 12 s, changement de fréquence, fondu enchaîné, mesure du volume |
 | Interface | `EcranRetroTest`, `EcranLectureRetroTest`, `AnimationLecteurTest`, `ParametresRetroTest`… | les vrais écrans, pilotés à la molette |
 | Jeux | `ArcadeTest`, `GlisseTest`, `JeuxTest` | un joueur simulé joue des centaines de parties |
 | Lisibilité | `ContrasteTest`, `ThemesCouleurTest` | contrastes de toutes les palettes |

@@ -69,12 +69,12 @@ class EcouteSonTest {
             C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT
         )
         for (encodage in tous) {
-            EcouteSon.vider()
+            EcouteSon.entendue.vider()
             val source = sinus(encodage)
             val octets = source.remaining()
-            EcouteSon.recevoir(source, encodage, 2, 48_000, 0)
+            EcouteSon.entendue.recevoir(source, encodage, 2, 48_000, 0)
             assertEquals("le tampon part intact vers la sortie", octets, source.remaining())
-            EcouteSon.situer(500_000)
+            EcouteSon.entendue.situer(500_000)
             assertTrue("encodage $encodage", EcouteSon.fenetre(fenetre))
             assertEquals("encodage $encodage", 0.5f, fenetre.max(), 0.02f)
             assertEquals("encodage $encodage", -0.5f, fenetre.min(), 0.02f)
@@ -83,22 +83,22 @@ class EcouteSonTest {
 
     @Test
     fun `un encodage inconnu ne casse rien`() {
-        EcouteSon.vider()
-        EcouteSon.recevoir(ByteBuffer.allocate(64), C.ENCODING_AC3, 2, 48_000, 0)
+        EcouteSon.entendue.vider()
+        EcouteSon.entendue.recevoir(ByteBuffer.allocate(64), C.ENCODING_AC3, 2, 48_000, 0)
         assertFalse(EcouteSon.fenetre(fenetre))
     }
 
     @Test
     fun `changer de frequence d'un titre a l'autre ne coupe pas l'image`() {
-        EcouteSon.vider()
-        EcouteSon.recevoir(sinus(C.ENCODING_PCM_16BIT, 44_100), C.ENCODING_PCM_16BIT, 2, 44_100, 0)
+        EcouteSon.entendue.vider()
+        EcouteSon.entendue.recevoir(sinus(C.ENCODING_PCM_16BIT, 44_100), C.ENCODING_PCM_16BIT, 2, 44_100, 0)
         // Le titre suivant est décodé avec une seconde d'avance.
-        EcouteSon.recevoir(sinus(C.ENCODING_PCM_16BIT, 96_000), C.ENCODING_PCM_16BIT, 2, 96_000, 1_000_000)
-        EcouteSon.situer(600_000)
+        EcouteSon.entendue.recevoir(sinus(C.ENCODING_PCM_16BIT, 96_000), C.ENCODING_PCM_16BIT, 2, 96_000, 1_000_000)
+        EcouteSon.entendue.situer(600_000)
         assertTrue("la fin du premier titre s'entend encore", EcouteSon.fenetre(fenetre))
         assertEquals(44_100, EcouteSon.echantillonnage)
         assertEquals(0.5f, fenetre.max(), 0.02f)
-        EcouteSon.situer(1_600_000)
+        EcouteSon.entendue.situer(1_600_000)
         assertTrue(EcouteSon.fenetre(fenetre))
         assertEquals(96_000, EcouteSon.echantillonnage)
         assertEquals(0.5f, fenetre.max(), 0.02f)
@@ -106,13 +106,13 @@ class EcouteSonTest {
 
     @Test
     fun `une animation choisie garde le son quand l'ecran s'eteint`() {
-        EcouteSon.vider()
+        EcouteSon.entendue.vider()
         EcouteSon.garder(true)
-        EcouteSon.recevoir(sinus(C.ENCODING_PCM_16BIT), C.ENCODING_PCM_16BIT, 2, 48_000, 0)
+        EcouteSon.entendue.recevoir(sinus(C.ENCODING_PCM_16BIT), C.ENCODING_PCM_16BIT, 2, 48_000, 0)
         EcouteSon.arreter()
         assertTrue(EcouteSon.actif)
         EcouteSon.commencer()
-        EcouteSon.situer(500_000)
+        EcouteSon.entendue.situer(500_000)
         assertTrue("au retour, le son est déjà là", EcouteSon.fenetre(fenetre))
         // Sans animation ni écran, plus rien n'est gardé.
         EcouteSon.garder(false)
@@ -124,10 +124,10 @@ class EcouteSonTest {
 
     @Test
     fun `hors du son connu, rien plutot que n'importe quoi`() {
-        EcouteSon.vider()
-        EcouteSon.recevoir(sinus(C.ENCODING_PCM_16BIT), C.ENCODING_PCM_16BIT, 2, 48_000, 10_000_000)
+        EcouteSon.entendue.vider()
+        EcouteSon.entendue.recevoir(sinus(C.ENCODING_PCM_16BIT), C.ENCODING_PCM_16BIT, 2, 48_000, 10_000_000)
         for (us in listOf(0L, 9_000_000L, 30_000_000L)) {
-            EcouteSon.situer(us)
+            EcouteSon.entendue.situer(us)
             assertFalse("à $us µs", EcouteSon.fenetre(fenetre))
             assertTrue(fenetre.all { it == 0f })
         }
@@ -145,10 +145,10 @@ class EcouteSonTest {
         var vivantes = 0
         for (dixieme in 0 until secondes * 10) {
             while (ecrits < dixieme + avanceS * 10) {
-                EcouteSon.recevoir(bloc, C.ENCODING_PCM_16BIT, 2, frequence, departUs + ecrits * 100_000L)
+                EcouteSon.entendue.recevoir(bloc, C.ENCODING_PCM_16BIT, 2, frequence, departUs + ecrits * 100_000L)
                 ecrits++
             }
-            EcouteSon.situer(departUs + dixieme * 100_000L)
+            EcouteSon.entendue.situer(departUs + dixieme * 100_000L)
             if (dixieme < 5) continue
             vues++
             if (EcouteSon.fenetre(fenetre) && fenetre.max() > 0.4f) vivantes++
@@ -164,7 +164,7 @@ class EcouteSonTest {
     fun `l'image suit le son quelle que soit l'avance de l'appareil`() {
         for (frequence in listOf(8_000, 44_100, 48_000, 96_000, 192_000)) {
             for (avance in listOf(0.3, 2.0, 5.5, 6.0, 6.5, 12.0)) {
-                EcouteSon.vider()
+                EcouteSon.entendue.vider()
                 assertEquals("$avance s à $frequence Hz", 1.0, partVivante(avance, frequence, 20), 0.0)
             }
         }
@@ -172,27 +172,27 @@ class EcouteSonTest {
 
     @Test
     fun `apres une recherche, la position d'avant ne compte plus`() {
-        EcouteSon.vider()
+        EcouteSon.entendue.vider()
         partVivante(6.0, 44_100, 10)
-        val avant = EcouteSon.tenueEnMemoire
+        val avant = EcouteSon.entendue.tenueEnMemoire
         // Une heure plus loin, puis retour au début : la réserve ne doit pas enfler pour autant.
-        EcouteSon.vider()
+        EcouteSon.entendue.vider()
         assertEquals(1.0, partVivante(6.0, 44_100, 10, departUs = 3_600_000_000), 0.0)
-        assertEquals(avant, EcouteSon.tenueEnMemoire)
-        EcouteSon.vider()
+        assertEquals(avant, EcouteSon.entendue.tenueEnMemoire)
+        EcouteSon.entendue.vider()
         assertEquals(1.0, partVivante(6.0, 44_100, 10), 0.0)
-        assertEquals(avant, EcouteSon.tenueEnMemoire)
+        assertEquals(avant, EcouteSon.entendue.tenueEnMemoire)
     }
 
     @Test
     fun `la reserve ne grandit que si l'appareil l'exige`() {
-        EcouteSon.vider()
+        EcouteSon.entendue.vider()
         partVivante(2.0, 44_100, 60)
-        assertTrue("${EcouteSon.tenueEnMemoire}", EcouteSon.tenueEnMemoire <= 44_100 * 6)
+        assertTrue("${EcouteSon.entendue.tenueEnMemoire}", EcouteSon.entendue.tenueEnMemoire <= 44_100 * 6)
         // Une position qui ne vient jamais : la réserve s'arrête à son plafond.
-        EcouteSon.vider()
+        EcouteSon.entendue.vider()
         val bloc = sinus(C.ENCODING_PCM_16BIT, 44_100)
-        repeat(120) { EcouteSon.recevoir(bloc, C.ENCODING_PCM_16BIT, 2, 44_100, it * 1_000_000L) }
-        assertTrue("${EcouteSon.tenueEnMemoire}", EcouteSon.tenueEnMemoire <= 44_100 * 32)
+        repeat(120) { EcouteSon.entendue.recevoir(bloc, C.ENCODING_PCM_16BIT, 2, 44_100, it * 1_000_000L) }
+        assertTrue("${EcouteSon.entendue.tenueEnMemoire}", EcouteSon.entendue.tenueEnMemoire <= 44_100 * 32)
     }
 }

@@ -782,6 +782,12 @@ fun EcranRetro(
         session?.let { if (it.piste.uri != etat.piste?.uri) it.finir() }
     }
 
+    // La partie couvre le morceau entier : pas de fondu enchaîné sur ses dernières mesures.
+    if (session != null) androidx.compose.runtime.DisposableEffect(Unit) {
+        actions.lecteur.demanderLaFinEntiere("jeu", true)
+        onDispose { actions.lecteur.demanderLaFinEntiere("jeu", false) }
+    }
+
     // Une partie commence par écouter le morceau, puis le reprend au début.
     LaunchedEffect(niveau, relances) {
         val ouvert = niveau as? NiveauExtra.Partie

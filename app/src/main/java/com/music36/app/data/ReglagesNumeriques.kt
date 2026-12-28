@@ -28,6 +28,12 @@ enum class ReglageNumerique(
         "La musique monte et descend en douceur au lieu de démarrer et de couper net.",
         0f, 8_000f, 250f
     ),
+    ENCHAINEMENT(
+        "Fondu enchaîné",
+        "Le titre suivant monte pendant que le précédent s'éteint. Raccourci tout seul sur les " +
+            "titres très brefs.",
+        0f, 12_000f, 500f
+    ),
     VITESSE(
         "Vitesse de lecture",
         "Un podcast se suit très bien à 1,25×. La tonalité se conserve séparément.",
@@ -65,6 +71,7 @@ enum class ReglageNumerique(
     fun valeurDe(reglages: EtatReglages): Float = when (this) {
         DUREE_MINIMALE -> reglages.dureeMinimale.toFloat()
         FONDU -> reglages.fonduMs.toFloat()
+        ENCHAINEMENT -> reglages.enchainementMs.toFloat()
         VITESSE -> reglages.vitesse
         TONALITE -> reglages.tonalite
         BASS_BOOST -> reglages.bassBoost.toFloat()
@@ -77,6 +84,7 @@ enum class ReglageNumerique(
     fun appliquer(reglages: EtatReglages, valeur: Float): EtatReglages = when (this) {
         DUREE_MINIMALE -> reglages.copy(dureeMinimale = valeur.toInt())
         FONDU -> reglages.copy(fonduMs = valeur.toInt())
+        ENCHAINEMENT -> reglages.copy(enchainementMs = valeur.toInt())
         // ⚠️ Arrondi au vingtième : la vitesse est ensuite multipliée par la durée d'un morceau,
         // et un 1,0499999 traîné par les flottants se lirait « 1,05× » en affichant autre chose.
         VITESSE -> reglages.copy(vitesse = (valeur * 20).toInt() / 20f)
@@ -91,6 +99,7 @@ enum class ReglageNumerique(
     fun texte(valeur: Float): String = when (this) {
         DUREE_MINIMALE -> if (valeur < 1f) "aucun filtre" else "${valeur.toInt()} s"
         FONDU -> if (valeur < 1f) "désactivé" else "%.2f s".format(valeur / 1000f)
+        ENCHAINEMENT -> if (valeur < 1f) "désactivé" else "%.1f s".format(valeur / 1000f)
         VITESSE -> "%.2f×".format(valeur)
         TONALITE -> texteDeTonalite(valeur)
         DECALAGE_JEU -> "${Math.round(valeur)} ms"

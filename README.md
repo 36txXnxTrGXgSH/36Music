@@ -59,7 +59,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 52 · versionName 6.2.1
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 53 · versionName 6.3
 
 ---
 
@@ -129,8 +129,9 @@ notification, commandes de l'écran verrouillé, boutons du casque et Bluetooth.
 - **Dossiers** : ajouter, retirer, analyser les nouveautés, analyse complète.
 - **Bibliothèque** : analyse au démarrage, ignorer les fichiers cachés, analyse approfondie de la
   qualité, durée minimale d'un titre, import des `.m3u` trouvés, import d'un `.m3u` choisi.
-- **Lecture** : fondu au début et à la fin des morceaux (et à la pause), saut des silences,
-  vitesse, conservation de la tonalité, reprise de la session au démarrage, mémoire de position
+- **Lecture** : fondu enchaîné de 1 à 12 s (les albums gardent leur enchaînement), fondu au début
+  et à la fin des morceaux (et à la pause), saut des silences, vitesse, conservation
+  de la tonalité, reprise de la session au démarrage, mémoire de position
   des pistes de plus de dix minutes.
 - **Qualité sonore** : sortie 32 bits flottante, déchargement audio (DSP), **routage vers le DAC
   USB**, égaliseur et effets.

@@ -22,12 +22,13 @@ injection de dépendances, ni ViewModel.
 `MediaController` et publie **le seul** état de lecture, `Lecteur.etat`. `Depot` publie bibliothèque,
 playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent `Lecteur` ou `Depot`.
 
-## Les quinze fichiers à connaître (`app/src/main/java/com/music36/app/`)
+## Les fichiers à connaître (`app/src/main/java/com/music36/app/`)
 
 | Fichier | Rôle |
 | --- | --- |
 | `Music36App.kt` | le conteneur ; impose la vue Rétro à l'installation |
 | `lecture/ServiceLecture.kt` | ExoPlayer, session, fondu, volume égalisé, mémoire de session |
+| `lecture/Enchaineur.kt` | le second lecteur du fondu enchaîné |
 | `lecture/Lecteur.kt` | commandes, file affichée, historique, minuteur |
 | `lecture/EcouteSon.kt` | copie du son décodé, pour les animations |
 | `lecture/alac/DecodeurAlac.kt` | décodeur ALAC maison |
@@ -50,7 +51,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 - À chaque version : `versionCode`, `versionName` et une entrée en tête de `data/Nouveautes.kt`
   (`NouveautesTest` l'exige).
 
-## Dix pièges
+## Onze pièges
 
 1. **Un dossier muet n'est pas un dossier vide** : carte SD retirée ou pas encore montée. Ne rien effacer
    sans passer par `aDisparu` (`data/CheminSaf.kt`).
@@ -66,6 +67,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 8. **Pas de migration destructive** : playlists, favoris et notes ne se reconstruisent pas.
 9. **Pas de permission réseau** : media3 en ajoute une, le manifeste la retire. Ne pas la laisser revenir.
 10. **Volume** : passer par `ServiceLecture.niveau`, jamais par `lecteur.volume`.
+11. **`ServiceLecture.lecteur` change d'objet** à chaque fondu enchaîné : ne jamais en garder une copie.
 
 ## Commandes
 

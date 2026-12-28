@@ -90,6 +90,10 @@ data class EtatReglages(
     // --- Lecture ---
     val fonduMs: Int = 0,
     val fonduPause: Boolean = true,
+    /** Le titre suivant commence avant la fin du précédent. Zéro : éteint, et un seul lecteur. */
+    val enchainementMs: Int = 0,
+    /** Deux plages qui se suivent sur un album gardent l'enchaînement voulu en studio. */
+    val enchainementHorsAlbum: Boolean = true,
     val sauterSilences: Boolean = false,
     val vitesse: Float = 1f,
     val tonaliteSuitVitesse: Boolean = false,
@@ -195,6 +199,8 @@ class Reglages(private val contexte: Context) {
         repercuterM3u = p[Cles.repercuterM3u] ?: true,
         fonduMs = p[Cles.fonduMs] ?: 0,
         fonduPause = p[Cles.fonduPause] ?: true,
+        enchainementMs = p[Cles.enchainementMs] ?: 0,
+        enchainementHorsAlbum = p[Cles.enchainementHorsAlbum] ?: true,
         sauterSilences = p[Cles.sauterSilences] ?: false,
         vitesse = p[Cles.vitesse] ?: 1f,
         tonaliteSuitVitesse = p[Cles.tonaliteSuitVitesse] ?: false,
@@ -272,6 +278,8 @@ class Reglages(private val contexte: Context) {
             p[Cles.repercuterM3u] = nouveau.repercuterM3u
             p[Cles.fonduMs] = nouveau.fonduMs
             p[Cles.fonduPause] = nouveau.fonduPause
+            p[Cles.enchainementMs] = nouveau.enchainementMs
+            p[Cles.enchainementHorsAlbum] = nouveau.enchainementHorsAlbum
             p[Cles.sauterSilences] = nouveau.sauterSilences
             p[Cles.vitesse] = nouveau.vitesse
             p[Cles.tonaliteSuitVitesse] = nouveau.tonaliteSuitVitesse
@@ -339,6 +347,8 @@ class Reglages(private val contexte: Context) {
         val repercuterM3u = booleanPreferencesKey("repercuter_m3u")
         val fonduMs = intPreferencesKey("fondu_ms")
         val fonduPause = booleanPreferencesKey("fondu_pause")
+        val enchainementMs = intPreferencesKey("enchainement_ms")
+        val enchainementHorsAlbum = booleanPreferencesKey("enchainement_hors_album")
         val sauterSilences = booleanPreferencesKey("sauter_silences")
         val vitesse = floatPreferencesKey("vitesse")
         val tonaliteSuitVitesse = booleanPreferencesKey("tonalite_suit_vitesse")

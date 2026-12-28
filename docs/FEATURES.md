@@ -15,6 +15,7 @@
 | File, aléatoire, répétition, reprise | `lecture/Lecteur.kt` | `FileAttenteTest`, `SessionAllerRetourTest`, `RepriseSessionTest` |
 | Fichier illisible : on passe au suivant | `lecture/Lecteur.kt` | `RepriseApresEchecTest` |
 | Fondu, minuteur, vitesse, tonalité, passage A/B | `lecture/ServiceLecture.kt`, `BoucleAB.kt` | `ParolesTest`, `FileAttenteTest`, téléphone |
+| Fondu enchaîné, albums respectés | `lecture/Enchainement.kt`, `Enchaineur.kt` | `EnchainementTest`, `SessionAllerRetourTest`, tablette, téléphone |
 | Volume égalisé, forme d'onde | `analyse/` | `AnalyseSonTest` |
 | ALAC embarqué | `lecture/alac/` | `DecodeurAlacTest`, téléphone |
 | DAC USB, sortie 32 bits | `lecture/SortieMaterielle.kt` | affichage testé ; **pas essayé avec un DAC** |
@@ -29,7 +30,7 @@
 
 ## Ce que l'application ne fait pas
 
-Fondu **enchaîné** (le fondu actuel lève et éteint chaque morceau), bit-perfect Android 14, ReplayGain lu
+Bit-perfect Android 14, ReplayGain lu
 dans les étiquettes (le volume égalisé mesure lui-même), Chromecast, mise à jour automatique, WMA, DSD,
 APE. La modification d'étiquettes et la recherche de doublons sont écartées, voir
 [DECISIONS_LOG.md](DECISIONS_LOG.md).

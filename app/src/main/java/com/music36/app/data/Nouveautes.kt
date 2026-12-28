@@ -36,6 +36,20 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 53, nom = "6.3", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Fondu enchaîné : le titre suivant monte pendant que le précédent s'éteint, sur " +
+                        "1 à 12 secondes. Dans « Paramètres de l'application », puis « Lecture » ; " +
+                        "éteint par défaut."
+                ),
+                ajout(
+                    "« Respecter les albums » garde intact le passage entre deux plages qui se suivent " +
+                        "sur un même album : concerts et disques mixés restent sans coupure."
+                )
+            )
+        ),
+        Nouveaute(
             code = 52, nom = "6.2.1", date = "décembre 2026",
             lignes = listOf(
                 correction(

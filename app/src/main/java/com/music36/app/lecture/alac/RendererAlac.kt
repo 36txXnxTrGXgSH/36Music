@@ -155,7 +155,9 @@ class RendererAlac(
  * téléphones, y compris ceux dépourvus de décodeur système.
  */
 @UnstableApi
-class FabriqueRendus36(contexte: android.content.Context) :
+class FabriqueRendus36(
+    contexte: android.content.Context, private val ecoute: com.music36.app.lecture.Ecoute
+) :
     androidx.media3.exoplayer.DefaultRenderersFactory(contexte) {
 
     /** La sortie d'origine, que les animations peuvent écouter au passage. */
@@ -164,7 +166,7 @@ class FabriqueRendus36(contexte: android.content.Context) :
         sortieFlottante: Boolean,
         reglagesMateriels: Boolean
     ): AudioSink? = super.buildAudioSink(contexte, sortieFlottante, reglagesMateriels)
-        ?.let { com.music36.app.lecture.SortieEcoutee(it) }
+        ?.let { com.music36.app.lecture.SortieEcoutee(it, ecoute) }
 
     override fun buildAudioRenderers(
         contexte: android.content.Context,
