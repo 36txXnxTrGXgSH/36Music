@@ -59,7 +59,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 51 · versionName 6.2
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 52 · versionName 6.2.1
 
 ---
 

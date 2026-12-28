@@ -57,7 +57,8 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 2. **Comparer des documents, pas des URI** : le même fichier a plusieurs URI SAF (`cleDeFichier`).
 3. **La file affichée commence au morceau en cours**, celle du lecteur au début : convertir par
    `positionsVues`.
-4. **Le lecteur a près de 3 s d'avance** sur l'oreille : `EcouteSon` lit à la position entendue.
+4. **Le lecteur a 2 à 6 s d'avance** sur l'oreille, selon l'appareil : `EcouteSon` lit à la position
+   entendue et agrandit sa réserve au besoin. Ne jamais lui redonner une taille fixe.
 5. **Le déchargement audio (offload) prive l'application du son** : animations immobiles, effets muets.
 6. **`pointerInput(Unit)` fige ses fonctions** : `rememberUpdatedState`, sinon la molette commande
    l'ancien menu.

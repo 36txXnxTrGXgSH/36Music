@@ -34,7 +34,9 @@ flowchart LR
 
 ## Entendre ce qui sort
 
-`EcouteSon` garde environ quatre secondes de son décodé, sans rien modifier. Depuis la 6.2 :
+`EcouteSon` garde le son décodé jusqu'à ce qu'il soit entendu, sans rien modifier. media3 demande un
+tampon de 2 à 6 s selon l'appareil et la sortie (6 s relevées sans doute en Bluetooth) : la réserve part de quatre secondes et double au besoin, jusqu'à
+16 s environ (6.2.1 ; une taille fixe laissait les animations immobiles sur une tablette). Depuis la 6.2 :
 
 - tous les formats PCM sont lus (8, 16, 24, 32 bits et flottant) ; le 24 et le 32 bits étaient ignorés ;
 - deux **tronçons** se succèdent, pour qu'un changement de fréquence entre deux titres ne fige pas l'image ;

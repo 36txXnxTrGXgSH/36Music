@@ -36,6 +36,15 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 52, nom = "6.2.1", date = "décembre 2026",
+            lignes = listOf(
+                correction(
+                    "Sur certains téléphones et tablettes, les animations restaient immobiles alors " +
+                        "que la musique jouait. Elles suivent maintenant le son quel que soit l'appareil."
+                )
+            )
+        ),
+        Nouveaute(
             code = 51, nom = "6.2", date = "décembre 2026",
             lignes = listOf(
                 ajout(

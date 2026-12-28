@@ -18,14 +18,44 @@ import java.nio.ByteOrder
  * donc nécessaire.
  */
 object EcouteSon {
-    /** L'avance que le lecteur peut prendre, avec de la marge : près de trois secondes. */
+    /** Ce que l'on garde au départ : au moins quatre secondes. */
     private const val SECONDES = 4
+    /** Jamais plus : au-delà, c'est la position qui manque, pas la place. */
+    private const val SECONDES_AU_PLUS = 16
+    /** Le son déjà entendu que l'on garde encore : de quoi remplir une image, même en retard. */
+    private const val MARGE = 16_384
+    private const val INCONNUE = Long.MIN_VALUE
 
     /** Le son d'une même fréquence d'échantillonnage. */
     private class Troncon(val frequence: Int, val debutUs: Long) {
-        val anneau = FloatArray(Integer.highestOneBit(maxOf(frequence, 8_000) * SECONDES) * 2)
+        @Volatile var anneau = FloatArray(Integer.highestOneBit(maxOf(frequence, 8_000) * SECONDES) * 2)
+            private set
         @Volatile var ecrits = 0L
         @Volatile var finUs = debutUs
+
+        /**
+         * Fait de la place pour [trames] de plus sans effacer ce qui n'a pas encore été entendu.
+         *
+         * ⚠️ L'avance du lecteur dépend de l'appareil et de la sortie : 2 à 6 s selon le tampon
+         * que réclame Android. Une taille fixe, un peu trop courte, effaçait chaque son juste avant qu'il
+         * ne sorte : plus aucune animation ne bougeait, sur ces appareils-là seulement.
+         */
+        fun prevoir(trames: Int, entenduUs: Long) {
+            val enAttente = if (entenduUs == INCONNUE) ecrits
+            else ((finUs - entenduUs) * frequence / 1_000_000).coerceIn(0, ecrits)
+            val besoin = enAttente + trames + MARGE
+            val plafond = maxOf(frequence, 8_000).toLong() * SECONDES_AU_PLUS
+            var taille = anneau.size
+            while (taille < besoin && taille < plafond) taille *= 2
+            if (taille == anneau.size) return
+            val ancien = anneau
+            val neuf = FloatArray(taille)
+            for (p in maxOf(0, ecrits - ancien.size) until ecrits) {
+                neuf[(p and (taille - 1L)).toInt()] = ancien[(p and (ancien.size - 1L)).toInt()]
+            }
+            // Posé d'un coup, et plein : l'écran peut lire pendant ce temps.
+            anneau = neuf
+        }
     }
 
     @Volatile private var courant: Troncon? = null
@@ -40,7 +70,7 @@ object EcouteSon {
     @Volatile var echantillonnage = 0
         private set
 
-    @Volatile private var positionUs = 0L
+    @Volatile private var positionUs = INCONNUE
     @Volatile private var positionA = 0L
     @Volatile private var avance = false
 
@@ -49,6 +79,9 @@ object EcouteSon {
     /** Une animation est choisie : on garde le son même écran éteint, pour la retrouver en marche. */
     @Volatile private var garde = false
     val actif: Boolean get() = lecteurs > 0 || garde
+
+    /** Combien d'échantillons la réserve peut tenir. */
+    internal val tenueEnMemoire: Int get() = courant?.anneau?.size ?: 0
 
     @Synchronized fun commencer() {
         lecteurs++
@@ -71,10 +104,11 @@ object EcouteSon {
             precedent = courant
             courant = it
         }
-        val anneau = sortie.anneau
-        val masque = anneau.size - 1L
         val vue = donnees.duplicate().order(ByteOrder.nativeOrder())
         val trames = vue.remaining() / octets / canaux
+        sortie.prevoir(trames, positionUs)
+        val anneau = sortie.anneau
+        val masque = anneau.size - 1L
         var place = sortie.ecrits
         when (encodage) {
             C.ENCODING_PCM_16BIT -> {
@@ -138,37 +172,42 @@ object EcouteSon {
     internal fun vider() {
         courant = null
         precedent = null
+        // Après une recherche, la position d'avant ne dit plus rien du son qui arrive.
+        positionUs = INCONNUE
     }
 
     /**
      * Copie dans [cible] les derniers échantillons **entendus**, pas les derniers décodés : le
-     * lecteur prend jusqu'à trois secondes d'avance, et l'image serait en avance d'autant.
+     * lecteur prend plusieurs secondes d'avance, et l'image serait en avance d'autant.
      *
      * Rend `false`, et du silence, quand il n'y a rien à montrer.
      */
     fun fenetre(cible: FloatArray): Boolean {
+        val situee = positionUs
         val depuis = (SystemClock.elapsedRealtimeNanos() - positionA) / 1_000
-        val ici = positionUs + if (avance) depuis.coerceIn(0, 100_000) else 0
+        val ici = situee + if (avance) depuis.coerceIn(0, 100_000) else 0
         val neuf = courant
         val source = precedent?.takeIf { neuf != null && ici < neuf.debutUs } ?: neuf
-        if (source == null || source.ecrits == 0L) {
+        if (situee == INCONNUE || source == null || source.ecrits == 0L) {
             cible.fill(0f)
             return false
         }
         val f = source.frequence
         val total = source.ecrits
+        // Lu après le compte : ce tableau contient au moins ces échantillons-là.
+        val anneau = source.anneau
         val fin = total - (source.finUs - ici) * f / 1_000_000
         val debut = fin - cible.size
-        if (fin > total + f / 4 || fin <= 0 || debut < total - source.anneau.size) {
+        if (fin > total + f / 4 || fin <= 0 || debut < total - anneau.size) {
             cible.fill(0f)
             return false
         }
         echantillonnage = f
-        val masque = source.anneau.size - 1L
+        val masque = anneau.size - 1L
         for (i in cible.indices) {
             val p = debut + i
             // Avant le début ou après la fin : du silence, pas un reste d'un autre passage.
-            cible[i] = if (p in 0 until total) source.anneau[(p and masque).toInt()] else 0f
+            cible[i] = if (p in 0 until total) anneau[(p and masque).toInt()] else 0f
         }
         return true
     }

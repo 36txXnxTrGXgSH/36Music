@@ -20,7 +20,7 @@ que la sauvegarde d'Android limite à 25 Mo.
 ## Entendre ce qui sort (`lecture/EcouteSon.kt`)
 
 `SortieEcoutee` enveloppe la sortie d'ExoPlayer et recopie le PCM au passage, sans le modifier ni
-demander le micro. Le lecteur prend **près de trois secondes d'avance** : on écoute donc dès que la vue
+demander le micro. Le lecteur prend **deux à six secondes d'avance** : on écoute donc dès que la vue
 Rétro est visible, sinon une animation s'ouvre sur du vide. Tant qu'une animation est choisie, la copie continue en fond : au
 retour, elle repart aussitôt.
 

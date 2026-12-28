@@ -132,4 +132,67 @@ class EcouteSonTest {
             assertTrue(fenetre.all { it == 0f })
         }
     }
+
+    /**
+     * Joue comme un appareil qui garde [avanceS] secondes d'avance, et rend la part des images où
+     * l'animation avait du son à montrer une fois la lecture installée.
+     */
+    private fun partVivante(avanceS: Double, frequence: Int, secondes: Int = 40, departUs: Long = 0): Double {
+        val trames = frequence / 10
+        val bloc = sinus(C.ENCODING_PCM_16BIT, frequence, trames)
+        var ecrits = 0
+        var vues = 0
+        var vivantes = 0
+        for (dixieme in 0 until secondes * 10) {
+            while (ecrits < dixieme + avanceS * 10) {
+                EcouteSon.recevoir(bloc, C.ENCODING_PCM_16BIT, 2, frequence, departUs + ecrits * 100_000L)
+                ecrits++
+            }
+            EcouteSon.situer(departUs + dixieme * 100_000L)
+            if (dixieme < 5) continue
+            vues++
+            if (EcouteSon.fenetre(fenetre) && fenetre.max() > 0.4f) vivantes++
+        }
+        return vivantes / vues.toDouble()
+    }
+
+    /**
+     * ⚠️ Vécu sur une tablette : 6 s d'avance (264 600 échantillons) pour une réserve qui en gardait
+     * 262 144. Chaque son était effacé juste avant d'être entendu, et rien ne bougeait jamais.
+     */
+    @Test
+    fun `l'image suit le son quelle que soit l'avance de l'appareil`() {
+        for (frequence in listOf(8_000, 44_100, 48_000, 96_000, 192_000)) {
+            for (avance in listOf(0.3, 2.0, 5.5, 6.0, 6.5, 12.0)) {
+                EcouteSon.vider()
+                assertEquals("$avance s à $frequence Hz", 1.0, partVivante(avance, frequence, 20), 0.0)
+            }
+        }
+    }
+
+    @Test
+    fun `apres une recherche, la position d'avant ne compte plus`() {
+        EcouteSon.vider()
+        partVivante(6.0, 44_100, 10)
+        val avant = EcouteSon.tenueEnMemoire
+        // Une heure plus loin, puis retour au début : la réserve ne doit pas enfler pour autant.
+        EcouteSon.vider()
+        assertEquals(1.0, partVivante(6.0, 44_100, 10, departUs = 3_600_000_000), 0.0)
+        assertEquals(avant, EcouteSon.tenueEnMemoire)
+        EcouteSon.vider()
+        assertEquals(1.0, partVivante(6.0, 44_100, 10), 0.0)
+        assertEquals(avant, EcouteSon.tenueEnMemoire)
+    }
+
+    @Test
+    fun `la reserve ne grandit que si l'appareil l'exige`() {
+        EcouteSon.vider()
+        partVivante(2.0, 44_100, 60)
+        assertTrue("${EcouteSon.tenueEnMemoire}", EcouteSon.tenueEnMemoire <= 44_100 * 6)
+        // Une position qui ne vient jamais : la réserve s'arrête à son plafond.
+        EcouteSon.vider()
+        val bloc = sinus(C.ENCODING_PCM_16BIT, 44_100)
+        repeat(120) { EcouteSon.recevoir(bloc, C.ENCODING_PCM_16BIT, 2, 44_100, it * 1_000_000L) }
+        assertTrue("${EcouteSon.tenueEnMemoire}", EcouteSon.tenueEnMemoire <= 44_100 * 32)
+    }
 }
