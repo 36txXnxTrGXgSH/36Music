@@ -72,6 +72,10 @@
   }
   .telephone img { display: block; width: 100%; height: auto; border-radius: 26px; }
 
+  /* ---- vidéos */
+  .film { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 28px; background: #000; border: 1px solid var(--trait); border-radius: 16px; }
+  .film.court { max-width: 640px; margin-left: auto; margin-right: auto; }
+
   /* ---- sections */
   section { padding: 72px 0; border-bottom: 1px solid var(--trait); }
   section:nth-of-type(even) { background: var(--fond-2); }
@@ -153,6 +157,7 @@
       <p class="accroche"><strong>Aucune connexion internet&nbsp;:</strong> l'application n'a aucune permission réseau, Android lui interdit donc tout accès à internet.</p>
       <div class="boutons">
         <a class="bouton plein" href="https://github.com/36txXnxTrGXgSH/36Music/releases/latest">Télécharger l'APK</a>
+        <a class="bouton contour" href="#video">Voir la vidéo</a>
         <a class="bouton contour" href="https://github.com/36txXnxTrGXgSH/36Music">Voir le code source</a>
       </div>
       <ul class="pastilles">
@@ -169,6 +174,25 @@
 </header>
 
 <main>
+
+<section id="video">
+  <div class="page">
+    <h2>36Music en une minute</h2>
+    <p class="chapeau">La molette, le fondu enchaîné, les animations, les jeux et les habillages, filmés dans l'application.</p>
+    <video class="film" controls playsinline preload="none" width="1920" height="1080" poster="video/36music-principale.jpg" aria-label="Présentation de 36Music en vidéo, une minute">
+      <source src="video/36music-principale.mp4" type="video/mp4">
+      <track kind="captions" src="video/36music-principale.vtt" srclang="fr" label="Français">
+      <a href="video/36music-principale.mp4">Télécharger la vidéo (MP4)</a>
+    </video>
+    <p class="legende">1 min 02, avec le son et des sous-titres. Voix de synthèse, musique originale, morceaux et pochettes inventés.</p>
+    <h3 class="sous-titre">Pressé ? La version de 30 secondes</h3>
+    <video class="film court" controls playsinline preload="none" width="1920" height="1080" poster="video/36music-courte.jpg" aria-label="Présentation de 36Music en vidéo, trente secondes">
+      <source src="video/36music-courte.mp4" type="video/mp4">
+      <track kind="captions" src="video/36music-courte.vtt" srclang="fr" label="Français">
+      <a href="video/36music-courte.mp4">Télécharger la vidéo (MP4)</a>
+    </video>
+  </div>
+</section>
 
 <section id="molette">
   <div class="page fonction">
