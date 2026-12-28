@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.music36.app.data.FondLecteur
+import com.music36.app.data.VUE_PAROLES
 import com.music36.app.data.Piste
 import com.music36.app.lecture.SortieAudio
 import com.music36.app.ui.LocalActions
@@ -408,7 +411,18 @@ fun EcranRetro(
             }
 
             is ActionRetro.ChoisirFond ->
-                actions.depot.modifierReglages { it.copy(fondLecteurRetro = action.fond.ordinal) }
+                actions.depot.modifierReglages { it.avecFond(action.fond) }
+
+            is ActionRetro.ChoisirVue -> {
+                actions.depot.modifierReglages {
+                    if (action.vue == VUE_PAROLES) it.avecFond(FondLecteur.PAROLES)
+                    else it.avecAnimation(if (action.vue < 0) null else AnimationRetro.de(action.vue))
+                }
+                // Depuis le menu du bouton central, on revient voir le résultat dans le lecteur.
+                if (NiveauRetro.ActionsPiste in pile && NiveauRetro.Lecture in pile) {
+                    while (pile.size > 1 && pile.last() != NiveauRetro.Lecture) fermer()
+                }
+            }
 
             is ActionRetro.ChoisirCouleurFond ->
                 actions.depot.modifierReglages { it.copy(couleurFondRetro = action.index) }
@@ -859,12 +873,6 @@ fun EcranRetro(
             session?.tourner(sens)
             return
         }
-        if (ouvert == NiveauExtra.Animation) {
-            actions.depot.modifierReglages {
-                it.copy(animation = AnimationRetro.de(it.animation + sens).ordinal)
-            }
-            return
-        }
         if (ouvert == NiveauExtra.EcranParoles) {
             val paroles = actions.lecteur.paroles.value ?: return
             val depart = ligneChoisie ?: paroles.ligneA(actions.lecteur.positionExacte())
@@ -939,7 +947,7 @@ fun EcranRetro(
         // Depuis la lecture, le centre maintenu ouvre le menu du morceau : noter, paroles,
         // passage à répéter, tonalité — sans lâcher la molette.
         if (ouvert is NiveauExtra.Partie || ouvert is NiveauExtra.Arcade) return
-        if (ouvert == NiveauRetro.Lecture || ouvert == NiveauExtra.Animation) {
+        if (ouvert == NiveauRetro.Lecture) {
             if (actions.lecteur.etat.value.actif) ouvrir(NiveauRetro.ActionsPiste)
             return
         }
@@ -1016,7 +1024,7 @@ fun EcranRetro(
                 } else if (ouvert is NiveauExtra.Partie) {
                     if (session?.phase == PhaseJeu.FIN) relances++
                     else actions.lecteur.basculerLecture()
-                } else if (ouvert == NiveauRetro.Lecture || ouvert == NiveauExtra.Animation) {
+                } else if (ouvert == NiveauRetro.Lecture) {
                     actions.lecteur.basculerLecture()
                 } else {
                     val liste = filtrer(entreesPour(
@@ -1071,7 +1079,9 @@ fun EcranRetro(
         ) {
             Box(Modifier.fillMaxSize()) {
                 when {
-                    niveau == NiveauRetro.Lecture ->
+                    niveau == NiveauRetro.Lecture -> CompositionLocalProvider(
+                        LocalReliefPossible provides reliefPossible
+                    ) {
                         EcranLectureRetro(
                             volume = volumeAffiche,
                             volumeMax = volumeMax,
@@ -1086,11 +1096,12 @@ fun EcranRetro(
                             onAppartenance = {
                                 etat.piste?.let { ouvrir(NiveauRetro.Appartenance(it.uri)) }
                             },
-                            onParoles = { ouvrir(NiveauExtra.EcranParoles) }
+                            onParoles = { ouvrir(NiveauExtra.EcranParoles) },
+                            onVueSuivante = {
+                                actions.depot.modifierReglages { it.vueSuivante(reliefPossible) }
+                            }
                         )
-
-                    niveau == NiveauExtra.Animation ->
-                        EcranAnimationRetro(AnimationRetro.de(reglages.animation), etat)
+                    }
 
                     niveau is NiveauExtra.Partie -> session?.let { partie ->
                         EcranJeuRetro(
@@ -1283,7 +1294,7 @@ fun EcranRetro(
 
             // Hors de l'écran de lecture, le coin haut-droit porte le saut alphabétique.
             if (niveau != NiveauRetro.Lecture && niveau != NiveauExtra.EcranParoles &&
-                niveau != NiveauExtra.Animation && niveau !is NiveauExtra.Partie &&
+                niveau !is NiveauExtra.Partie &&
                 niveau !is NiveauExtra.Arcade
             ) {
                 BoutonCoinTexte(
@@ -1414,9 +1425,6 @@ fun EcranRetro(
         Spacer(Modifier.height(6.dp))
         Text(
             when {
-                niveau == NiveauExtra.Animation ->
-                    "Tournez pour changer d'animation · centre : pause · MENU pour revenir"
-
                 niveau is NiveauExtra.Arcade -> when (arcade?.etape) {
                     EtapeArcade.JEU, EtapeArcade.DECOMPTE ->
                         "Tournez pour déplacer la raquette · centre : lancer ou pause"
@@ -1425,6 +1433,10 @@ fun EcranRetro(
                     EtapeArcade.PAUSE -> "Centre pour reprendre · MENU quitte"
                     else -> "Tournez pour commencer · MENU quitte"
                 }
+
+                niveau is NiveauExtra.Partie && niveau.jeu.surRoute ->
+                    if (reglages.jeuAuxDoigts) "Glissez le doigt pour conduire · ⏮ recommence · MENU quitte"
+                    else "Tournez pour changer de voie · ⏮ recommence · MENU quitte"
 
                 niveau is NiveauExtra.Partie ->
                     if (reglages.jeuAuxDoigts) "Touchez en rythme · ⏮ recommence · MENU quitte"
@@ -1448,7 +1460,7 @@ fun EcranRetro(
                 mode == ModeMolette.TONALITE ->
                     "Tournez pour la tonalité, par demi-ton · centre pour lecture/pause"
 
-                else -> "Tournez pour le volume · centre : pause · centre maintenu : actions"
+                else -> "Volume · touchez l'écran : animations · centre maintenu : menu"
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

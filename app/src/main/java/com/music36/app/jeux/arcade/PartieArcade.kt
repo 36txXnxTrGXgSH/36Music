@@ -95,6 +95,8 @@ class PartieArcade(
     var duree = 0f
         private set
     private var dureeNiveau = 0f
+    /** Secondes de jeu depuis que la balle est partie. */
+    private var enVol = 0f
     private var scoreAuDebut = 0L
 
     var briques: List<Brique> = emptyList()
@@ -142,12 +144,17 @@ class PartieArcade(
         get() {
             val usure = (1f - 0.04f * (niveau - 1)).coerceAtLeast(0.72f)
             val aide = (if (options.assiste) 1.25f else 1f) * (if (large > 0f) 1.5f else 1f)
-            return (if (mode.rond) 0.44f else 112f) * usure * aide
+            return (if (mode.rond) 0.34f else 112f) * usure * aide
         }
 
-    /** Plus rapide de 5 % à chaque niveau. */
+    /**
+     * La balle part doucement et prend de la vitesse tant qu'on la garde en jeu : la perdre rend le
+     * départ lent. Chaque niveau ajoute 6 %.
+     */
     val vitesse: Float
-        get() = (if (mode.rond) 430f else 670f) * 1.05f.pow((niveau - 1).coerceAtMost(12)) *
+        get() = (if (mode.rond) 285f else 440f) *
+            (1f + ACCELERATION * (enVol / MONTEE).coerceAtMost(1f)) *
+            1.06f.pow((niveau - 1).coerceAtMost(12)) *
             (if (options.assiste) 0.88f else 1f) * (if (lente > 0f) 0.7f else 1f)
 
     init { monterLeNiveau() }
@@ -170,6 +177,7 @@ class PartieArcade(
     /** La balle revient au centre et attend la fin du décompte. */
     private fun preparerLaBalle(secondes: Float) {
         combo = 1
+        enVol = 0f
         chutes.clear()
         large = 0f
         lente = 0f
@@ -289,6 +297,7 @@ class PartieArcade(
         }
         duree += PAS
         dureeNiveau += PAS
+        enVol += PAS
         large = maxOf(0f, large - PAS)
         lente = maxOf(0f, lente - PAS)
         for (i in balles.indices.reversed()) {
@@ -308,7 +317,7 @@ class PartieArcade(
         // Un cran vaut un 96e de tour. L'accélération ne joue qu'au-delà d'un geste posé.
         val crans = d / DEGRES_PAR_CRAN
         val elan = if (options.assiste) 1f
-        else 1f + 0.8f * ((vitesseMolette - 200f) / 500f).coerceIn(0f, 1f)
+        else 1f + 0.5f * ((vitesseMolette - 250f) / 500f).coerceIn(0f, 1f)
         val s = options.sensibilite.coerceIn(0, 2)
         if (mode.rond) {
             cible += Math.toRadians((crans * CRAN_VORTEX[s] * elan).toDouble()).toFloat()
@@ -596,9 +605,12 @@ class PartieArcade(
         /** Quatre-vingt-seize crans fins par tour de molette. */
         const val DEGRES_PAR_CRAN = 3.75f
         /** Degrés de raquette par cran, selon la sensibilité. */
-        val CRAN_VORTEX = floatArrayOf(3.2f, 4.5f, 6f)
+        val CRAN_VORTEX = floatArrayOf(1.9f, 2.7f, 3.8f)
         /** Unités logiques par cran. */
-        val CRAN_BRIQUES = floatArrayOf(4.5f, 6.5f, 8f)
+        val CRAN_BRIQUES = floatArrayOf(3f, 4.3f, 6f)
+        /** Une minute et quart pour gagner la moitié de sa vitesse de départ. */
+        const val ACCELERATION = 0.5f
+        const val MONTEE = 75f
         private const val CHUTE_ROND = 150f
         private const val CHUTE_DROITE = 300f
         private const val AIDE = 0.17f

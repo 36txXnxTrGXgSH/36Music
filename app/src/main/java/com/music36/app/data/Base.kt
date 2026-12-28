@@ -202,7 +202,7 @@ interface NoteDao {
     entities = [Piste::class, Racine::class, Favori::class, Playlist::class,
         PlaylistPiste::class, Statistique::class, NotePiste::class],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class BaseMusique : RoomDatabase() {
     abstract fun pistes(): PisteDao

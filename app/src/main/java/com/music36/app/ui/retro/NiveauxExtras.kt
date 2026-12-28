@@ -8,6 +8,8 @@ import com.music36.app.data.OperateurRegle
 import com.music36.app.data.OrdreIntelligent
 import com.music36.app.data.Piste
 import com.music36.app.data.ReglageNumerique
+import com.music36.app.data.VUE_PAROLES
+import com.music36.app.data.VUE_POCHETTE
 import com.music36.app.data.Regle
 import com.music36.app.data.ReglesIntelligentes
 import com.music36.app.data.etoiles
@@ -42,8 +44,8 @@ sealed interface NiveauExtra : NiveauRetro {
     /** L'écran des paroles : sans liste, la molette y choisit une ligne. */
     data object EcranParoles : NiveauExtra { override val titre get() = "Paroles" }
 
-    /** Les animations : la molette passe de l'une à l'autre. */
-    data object Animation : NiveauExtra { override val titre get() = "Animations" }
+    /** L'animation du lecteur, à choisir dans une liste. */
+    data object Animations : NiveauExtra { override val titre get() = "Animations" }
 
     data object Jeux : NiveauExtra { override val titre get() = "Jeux" }
 
@@ -172,8 +174,34 @@ internal fun entreesExtras(
         }
 
         // Pas de liste : ces deux écrans se dessinent seuls.
-        NiveauExtra.EcranParoles, is NiveauExtra.PointDeBoucle, NiveauExtra.Animation,
+        NiveauExtra.EcranParoles, is NiveauExtra.PointDeBoucle,
         is NiveauExtra.Partie, is NiveauExtra.Arcade -> emptyList()
+
+        NiveauExtra.Animations -> {
+            val reglages = depot.etatReglages.value
+            val relief = reliefPossible(actions.app)
+            val enVue = reglages.animationEnVue(relief)
+            fun coche(oui: Boolean) = if (oui) "choisie" else null
+            buildList {
+                add(
+                    EntreeRetro(
+                        "Aucune", detail = "La pochette, comme avant",
+                        valeur = coche(enVue == null && !reglages.parolesEnVue)
+                    ) { agir(ActionRetro.ChoisirVue(VUE_POCHETTE)) }
+                )
+                AnimationRetro.disponibles(relief).forEach { a ->
+                    add(EntreeRetro(a.libelle, detail = a.detail, valeur = coche(a == enVue)) {
+                        agir(ActionRetro.ChoisirVue(a.ordinal))
+                    })
+                }
+                add(
+                    EntreeRetro(
+                        "Paroles", detail = "Le texte défile à la place de la pochette",
+                        valeur = coche(reglages.parolesEnVue)
+                    ) { agir(ActionRetro.ChoisirVue(VUE_PAROLES)) }
+                )
+            }
+        }
 
         NiveauExtra.ReglagesArcade -> reglagesArcade(actions, agir)
 
@@ -199,7 +227,10 @@ internal fun entreesExtras(
                 ) { ouvrir(NiveauExtra.ReglagesArcade) }
             )
             if (piste == null) add(
-                EntreeRetro("Pistes et Cibles", detail = "Lancez d'abord un titre : ils suivent sa musique") {}
+                EntreeRetro(
+                    "Pistes, Cibles et Glisse",
+                    detail = "Lancez d'abord un titre : ils suivent sa musique"
+                ) {}
             )
             else Jeu.entries.forEach { jeu ->
                 val record = actions.app.records.de(piste.uri, jeu, niveauJeu, !reglages.jeuAuxDoigts)
@@ -212,13 +243,13 @@ internal fun entreesExtras(
                     ) { ouvrir(NiveauExtra.Partie(jeu)) }
                 )
             }
-            add(EntreeRetro("Niveau", detail = "De Pistes et Cibles", valeur = niveauJeu.libelle) {
+            add(EntreeRetro("Niveau", detail = "Des jeux qui suivent la musique", valeur = niveauJeu.libelle) {
                 depot.modifierReglages { it.copy(niveauJeu = niveauJeu.suivant().ordinal) }
             })
             add(
                 EntreeRetro(
                     "Jouer avec",
-                    detail = if (reglages.jeuAuxDoigts) "Touchez l'écran en rythme"
+                    detail = if (reglages.jeuAuxDoigts) "Touchez l'écran"
                     else "Tournez pour vous placer, la note se joue seule",
                     valeur = if (reglages.jeuAuxDoigts) "les doigts" else "la molette"
                 ) { depot.modifierReglages { it.copy(jeuAuxDoigts = !it.jeuAuxDoigts) } }

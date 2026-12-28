@@ -106,6 +106,13 @@ data class EtatReglages(
     // --- Animations et jeux ---
     /** La dernière animation regardée : l'ordinal d'`AnimationRetro`. */
     val animation: Int = 0,
+    /**
+     * Ce que montre le lecteur : l'ordinal d'une `AnimationRetro`, [VUE_POCHETTE] ou [VUE_PAROLES].
+     *
+     * ⚠️ Un seul réglage pour les trois : l'écran, le menu du bouton central et les réglages lisent et
+     * écrivent la même valeur, et ne peuvent donc pas se contredire.
+     */
+    val vueLecteur: Int = VUE_POCHETTE,
     /** L'ordinal de `NiveauJeu`. */
     val niveauJeu: Int = 0,
     /** Les jeux se jouent à la molette, sauf demande contraire. */
@@ -199,6 +206,7 @@ class Reglages(private val contexte: Context) {
         routageUsb = p[Cles.routageUsb] ?: true,
         volumeEgalise = p[Cles.volumeEgalise] ?: false,
         animation = p[Cles.animation] ?: 0,
+        vueLecteur = p[Cles.vueLecteur] ?: VUE_POCHETTE,
         niveauJeu = p[Cles.niveauJeu] ?: 0,
         jeuAuxDoigts = p[Cles.jeuAuxDoigts] ?: false,
         decalageJeu = p[Cles.decalageJeu] ?: 0,
@@ -275,6 +283,7 @@ class Reglages(private val contexte: Context) {
             p[Cles.routageUsb] = nouveau.routageUsb
             p[Cles.volumeEgalise] = nouveau.volumeEgalise
             p[Cles.animation] = nouveau.animation
+            p[Cles.vueLecteur] = nouveau.vueLecteur
             p[Cles.niveauJeu] = nouveau.niveauJeu
             p[Cles.jeuAuxDoigts] = nouveau.jeuAuxDoigts
             p[Cles.decalageJeu] = nouveau.decalageJeu
@@ -341,6 +350,7 @@ class Reglages(private val contexte: Context) {
         val routageUsb = booleanPreferencesKey("routage_usb")
         val volumeEgalise = booleanPreferencesKey("volume_egalise")
         val animation = intPreferencesKey("animation_retro")
+        val vueLecteur = intPreferencesKey("vue_lecteur")
         val niveauJeu = intPreferencesKey("niveau_jeu")
         val jeuAuxDoigts = booleanPreferencesKey("jeu_aux_doigts")
         val decalageJeu = intPreferencesKey("decalage_jeu")

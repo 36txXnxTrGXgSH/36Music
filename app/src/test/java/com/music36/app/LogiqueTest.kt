@@ -189,6 +189,9 @@ class LogiqueTest {
         assertEquals(1997, Analyseur.analyserAnnee("1997"))
         assertEquals(2014, Analyseur.analyserAnnee("", "2014-03-11T00:00:00Z"))
         assertEquals(0, Analyseur.analyserAnnee("", ""))
+        // Un M4A sans date : Android rend l'origine des temps du format, pas une année.
+        assertEquals(0, Analyseur.analyserAnnee("", "19040101T000000.000Z"))
+        assertEquals(1904, Analyseur.analyserAnnee("1904"))
     }
 
     @Test
@@ -216,6 +219,23 @@ class LogiqueTest {
         assertEquals(2, resolues.size)
         // L'homonyme du dossier Live ne doit pas l'emporter.
         assertTrue(resolues[0].contains("Studio"))
+    }
+
+    @Test
+    fun `un m3u ecrit par un autre logiciel se lit aussi`() {
+        val pistes = listOf(
+            piste("a").copy(uri = "u:a", nomFichier = "Été 100%.mp3", dossier = "Musique/Live"),
+            piste("b").copy(uri = "u:b", nomFichier = "b+c.mp3", dossier = "Musique")
+        )
+        fun lire(texte: String) = M3u.resoudre(texte, pistes)
+        // Marque d'ordre des octets, fins de ligne Windows, antislashs, commentaires, lignes vides.
+        assertEquals(listOf("u:b"), lire("\uFEFFb+c.mp3"))
+        assertEquals(listOf("u:a", "u:b"), lire("#EXTM3U\r\n\r\n#EXTINF:3,x\r\nE:\\Live\\Été 100%.mp3\r\nb+c.mp3\r\n"))
+        // Adresses encodées ; un « % » ou un « + » du nom n'est pas un code.
+        assertEquals(listOf("u:a", "u:b"), lire("file:///m/%C3%89t%C3%A9%20100%25.mp3\nfile:///m/b+c.mp3"))
+        // Une ligne inconnue est sautée, sans emporter les autres.
+        assertEquals(listOf("u:b"), lire("absent.mp3\nhttp://radio/flux\nb+c.mp3"))
+        assertEquals(emptyList<String>(), lire(""))
     }
 
     @Test

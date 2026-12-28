@@ -78,6 +78,16 @@ lit sous la pochette — jauge de volume, jauge de vitesse, ou barre de progress
 dans la ligne d'aide sous la molette. Sans ce retour visible, on ne saurait pas ce que la
 prochaine rotation va faire.
 
+### Ce que montre l'écran (6.2)
+
+**Toucher la vue du lecteur** passe à la suivante : pochette, neuf animations, paroles. Le même choix se fait à
+la molette : centre maintenu → *Animation*, ou *Réglages de la vue Rétro* → *Animations*. Choisi depuis le
+menu du bouton central, il ramène au lecteur. `VueLecteur.kt` porte les règles, détaillées dans
+[ANIMATIONS-ET-JEUX.md](ANIMATIONS-ET-JEUX.md).
+
+Les lignes des menus ne répondent toujours pas au doigt, mais un **lecteur d'écran** peut les activer
+(`selected` et `onClick` dans `ListeRetro`).
+
 ## La molette (`Molette.kt`)
 
 **Un seul détecteur, écrit à la main** (`awaitEachGesture`), qui suit le doigt du poser au relever :
@@ -242,7 +252,7 @@ figure dans « Informations sur le fichier » — la légende se laisse ainsi ap
 
 Les couleurs suivent la règle du thème : on ne fixe pas un « or » une fois pour toutes, on vise
 une **luminance**, sinon l'or lisible sur fond sombre devient illisible sur fond clair.
-`QualiteCouleurTest` mesure les trois teintes contre le fond réel des lignes dans les dix-huit
+`QualiteCouleurTest` mesure les trois teintes contre le fond réel des lignes dans toutes les
 palettes et les trois modes, au seuil WCAG de 4,5:1.
 
 Un liseré de 3 dp à l'entame de la ligne reprend la même couleur : il garde la qualité visible

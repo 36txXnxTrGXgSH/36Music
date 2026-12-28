@@ -18,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -43,6 +44,8 @@ data class EtatAnalyse(
     val playlistsMisesAJour: Int = 0,
     /** Playlists retirées parce que leur fichier a disparu de l'appareil. */
     val playlistsRetirees: Int = 0,
+    /** Dossiers qui n'ont pas répondu : ce qu'ils contenaient est gardé tel quel. */
+    val inaccessibles: List<String> = emptyList(),
     val erreur: String? = null
 )
 
@@ -71,6 +74,9 @@ fun resumeAnalyse(etat: EtatAnalyse): String {
         }
         if (etat.illisibles > 0) {
             add("${etat.illisibles} fichier${pluriel(etat.illisibles)} gardé${pluriel(etat.illisibles)} malgré des étiquettes illisibles")
+        }
+        if (etat.inaccessibles.isNotEmpty()) {
+            add("Dossier inaccessible, titres gardés : ${etat.inaccessibles.joinToString(", ")}")
         }
     }
     return if (lignes.isEmpty()) "Aucune modification" else lignes.joinToString("\n")
@@ -127,14 +133,17 @@ class Analyseur(
             var ajoutees = 0
             var retirees = 0
             val playlistsTrouvees = mutableListOf<FichierTrouve>()
+            val inaccessibles = mutableListOf<String>()
 
             for (racine in racines) {
                 if (!autorisationValide(racine.uri)) {
                     Log.w(TAG, "Autorisation perdue sur ${racine.uri}")
+                    inaccessibles += racine.nom
                     continue
                 }
                 val trouves = mutableListOf<FichierTrouve>()
                 val imagesDeDossier = mutableMapOf<String, Uri>()
+                val muets = mutableMapOf<String, String>()
                 parcourir(
                     racineUri = Uri.parse(racine.uri),
                     documentId = DocumentsContract.getTreeDocumentId(Uri.parse(racine.uri)),
@@ -142,8 +151,10 @@ class Analyseur(
                     ignorerCaches = reglages.ignorerFichiersCaches,
                     audio = trouves,
                     playlists = playlistsTrouvees,
-                    images = imagesDeDossier
+                    images = imagesDeDossier,
+                    muets = muets
                 )
+                inaccessibles += muets.values
 
                 val connues = base.pistes().empreintes(racine.uri).associateBy { it.uri }
                 val aLire = trouves.filter { f ->
@@ -159,7 +170,15 @@ class Analyseur(
                 }
                 ajoutees += nouvelles.count { connues[it.uri] == null }
 
-                val disparues = connues.keys - trouves.map { it.uri.toString() }.toSet()
+                // ⚠️ Un dossier qui n'a pas répondu n'est pas un dossier vide : carte SD retirée ou pas
+                // encore montée. Ses titres restent, avec leur date d'ajout.
+                val disparues = (connues.keys - trouves.map { it.uri.toString() }.toSet())
+                    .filterNot { uri ->
+                        muets.isNotEmpty() && runCatching {
+                            val id = DocumentsContract.getDocumentId(Uri.parse(uri))
+                            muets.keys.any { estSous(id, it) }
+                        }.getOrDefault(true)
+                    }
                 if (disparues.isNotEmpty()) {
                     disparues.chunked(400).forEach { base.pistes().supprimer(it) }
                     retirees += disparues.size
@@ -184,6 +203,7 @@ class Analyseur(
                 playlistsAjoutees = bilanPlaylists.ajoutees,
                 playlistsMisesAJour = bilanPlaylists.misesAJour,
                 playlistsRetirees = bilanPlaylists.retirees,
+                inaccessibles = inaccessibles,
                 fichiersLus = _etat.value.fichiersLus,
                 fichiersVus = _etat.value.fichiersVus
             )
@@ -212,6 +232,8 @@ class Analyseur(
         audio: MutableList<FichierTrouve>,
         playlists: MutableList<FichierTrouve>,
         images: MutableMap<String, Uri>,
+        /** Les dossiers qui n'ont pas répondu : leur identifiant, et leur chemin lisible. */
+        muets: MutableMap<String, String>,
         profondeur: Int = 0
     ): Unit = withContext(Dispatchers.IO) {
         if (profondeur > PROFONDEUR_MAX) return@withContext
@@ -237,6 +259,7 @@ class Analyseur(
             Log.w(TAG, "Dossier illisible : $chemin", e)
         }
 
+        if (curseur == null) muets[documentId] = chemin
         curseur?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0) ?: continue
@@ -276,7 +299,7 @@ class Analyseur(
         // curseurs SAF ouverts d'un coup finit par épuiser le fournisseur de documents.
         for ((id, nom) in sousDossiers) {
             parcourir(
-                racineUri, id, "$chemin/$nom", ignorerCaches, audio, playlists, images,
+                racineUri, id, "$chemin/$nom", ignorerCaches, audio, playlists, images, muets,
                 profondeur + 1
             )
         }
@@ -309,7 +332,7 @@ class Analyseur(
                         illisibles.incrementAndGet()
                         sansMetadonnees(fichier, racine, connues[fichier.uri.toString()])
                     }
-                    _etat.value = _etat.value.copy(fichiersLus = _etat.value.fichiersLus + 1)
+                    _etat.update { it.copy(fichiersLus = it.fichiersLus + 1) }
                     piste
                 }
             }.awaitAll().filterNotNull()
@@ -664,7 +687,7 @@ class Analyseur(
      * Retire les playlists dont le fichier `.m3u` n'existe plus sur l'appareil.
      *
      * ⚠️ Deux conditions, et la seconde est indispensable : le fichier doit être **absent de
-     * l'analyse** et **illisible**. Sans la seconde, une playlist rangée dans un dossier qu'on
+     * l'analyse** et **illisible alors que son support répond** (voir [aDisparu]). Sans la seconde, une playlist rangée dans un dossier qu'on
      * ne surveille plus — donc jamais parcourue — disparaîtrait de l'application alors que son
      * fichier est toujours là. Les playlists créées dans l'application n'ont pas de source :
      * elles ne sont jamais concernées.
@@ -676,7 +699,7 @@ class Analyseur(
             .filter { it.source != null && it.source !in sourcesVues }
             .forEach { playlist ->
                 val source = playlist.source ?: return@forEach
-                if (existeEncore(Uri.parse(source))) return@forEach
+                if (!contexte.contentResolver.aDisparu(Uri.parse(source))) return@forEach
                 base.playlists().viderContenu(playlist.id)
                 base.playlists().supprimer(playlist.id)
                 retirees++
@@ -684,13 +707,6 @@ class Analyseur(
             }
         return retirees
     }
-
-    /** Le document existe-t-il encore ? Une requête vide vaut « non ». */
-    private fun existeEncore(uri: Uri): Boolean = runCatching {
-        contexte.contentResolver.query(
-            uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
-        )?.use { it.moveToFirst() } ?: false
-    }.getOrDefault(false)
 
     private fun autorisationValide(uri: String): Boolean =
         contexte.contentResolver.persistedUriPermissions.any {
@@ -794,6 +810,8 @@ class Analyseur(
 
         fun analyserAnnee(vararg valeurs: String): Int {
             for (valeur in valeurs) {
+                // ⚠️ L'origine des temps d'un MP4 : ce que rend Android quand le fichier ne dit rien.
+                if (valeur.startsWith("19040101")) continue
                 val trouve = Regex("(19|20)\\d{2}").find(valeur)?.value?.toIntOrNull()
                 if (trouve != null) return trouve
             }

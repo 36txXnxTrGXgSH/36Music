@@ -1,0 +1,34 @@
+# Fonctionnalités
+
+> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
+> Voir aussi : [TESTING.md](TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md)
+
+« Téléphone » : essayé à la main sur un motorola edge 60, Android 15.
+
+| Fonction | Code | Vérification |
+| --- | --- | --- |
+| Dossiers choisis, analyse incrémentale | `data/Analyseur.kt` | `AnalyseurTest`, `BaseTest` |
+| Carte SD absente : rien n'est effacé | `data/CheminSaf.kt` (`aDisparu`) | `AnalyseurTest` |
+| Recherche à jokers, tris | `data/RechercheEtTri.kt` | `RechercheEtTriTest`, `GrandeBibliothequeTest` |
+| Playlists, réécriture du `.m3u8`, export M3U/XSPF | `data/Depot.kt`, `M3u.kt`, `ExportPlaylist.kt` | `ReecriturePlaylistTest`, `ExportPlaylistTest`, `LogiqueTest` |
+| Playlists intelligentes, notes | `data/PlaylistsIntelligentes.kt` | `PlaylistsIntelligentesTest`, `DepotIntelligentTest` |
+| File, aléatoire, répétition, reprise | `lecture/Lecteur.kt` | `FileAttenteTest`, `SessionAllerRetourTest`, `RepriseSessionTest` |
+| Fichier illisible : on passe au suivant | `lecture/Lecteur.kt` | `RepriseApresEchecTest` |
+| Fondu, minuteur, vitesse, tonalité, passage A/B | `lecture/ServiceLecture.kt`, `BoucleAB.kt` | `ParolesTest`, `FileAttenteTest`, téléphone |
+| Volume égalisé, forme d'onde | `analyse/` | `AnalyseSonTest` |
+| ALAC embarqué | `lecture/alac/` | `DecodeurAlacTest`, téléphone |
+| DAC USB, sortie 32 bits | `lecture/SortieMaterielle.kt` | affichage testé ; **pas essayé avec un DAC** |
+| Égaliseur et effets | `lecture/Egaliseur.kt` | à la main |
+| Paroles `.lrc` et étiquettes | `data/Paroles.kt`, `lecture/ParolesEtiquetees.kt` | `ParolesTest`, téléphone |
+| Molette, menus, Cover Flow | `ui/retro/` | `MoletteTest`, `EcranRetroTest`, `CoverFlowTest` |
+| Vues du lecteur : pochette, 9 animations, paroles | `ui/retro/VueLecteur.kt`, `AnimationsRetro.kt`, `ReliefAnime.kt` | `VueLecteurTest`, `AnimationLecteurTest`, `EcouteSonTest`, téléphone |
+| Pistes, Cibles, Glisse, Esquive | `jeux/` | `JeuxTest`, `GlisseTest`, téléphone |
+| Vortex, Casse-briques, Bibliothèque | `jeux/arcade/` | `ArcadeTest`, `ArcadeEcranTest`, téléphone |
+| Couleurs, configurations enregistrées | `ui/Theme.kt`, `data/ConfigurationApparence.kt` | `ContrasteTest`, `ThemesCouleurTest`, `ConfigurationsRetroTest` |
+
+## Ce que l'application ne fait pas
+
+Fondu **enchaîné** (le fondu actuel lève et éteint chaque morceau), bit-perfect Android 14, ReplayGain lu
+dans les étiquettes (le volume égalisé mesure lui-même), Chromecast, mise à jour automatique, WMA, DSD,
+APE. La modification d'étiquettes et la recherche de doublons sont écartées, voir
+[DECISIONS_LOG.md](DECISIONS_LOG.md).

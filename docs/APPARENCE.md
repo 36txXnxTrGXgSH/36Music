@@ -24,9 +24,9 @@ Deux règles en découlent :
 
 Par sécurité, les textes et icônes notables du lecteur portent en plus leur teinte explicite.
 
-## Dix-huit palettes, trois familles, zéro couleur écrite à la main
+## Vingt et une palettes, quatre familles, zéro couleur écrite à la main
 
-`PaletteApplication` compte dix-huit entrées réparties en trois familles (`FamillePalette`) :
+`PaletteApplication` compte vingt et une entrées réparties en quatre familles (`FamillePalette`) :
 **Classique** (teintes sobres, fonds presque neutres), **Vif** (couleurs franches, fonds
 chaleureux) et **Néon** (accents électriques, fonds très colorés). La famille ne choisit pas les
 teintes mais le **caractère** : saturation des accents et des fonds.
@@ -34,7 +34,7 @@ teintes mais le **caractère** : saturation des accents et des fonds.
 Chaque palette ne déclare que **deux teintes** (principale et secondaire, en degrés). Tout le
 reste — fonds, conteneurs, contours, et surtout couleurs de texte — est calculé par `paletteDe`.
 
-⚠️ **Ne pas revenir à des schémas écrits à la main.** Dix-huit palettes × deux modes × une
+⚠️ **Ne pas revenir à des schémas écrits à la main.** Vingt et une palettes × deux modes × une
 vingtaine de couleurs, cela ferait sept cents constantes dont personne ne vérifierait les
 contrastes : c'est exactement ainsi qu'est né le défaut de lisibilité de la 1.0.
 
@@ -109,7 +109,7 @@ de contraste WCAG :
 | `onPrimary` / `primary` | 4,0 |
 
 Un écran mal contrasté ne fait échouer aucun test d'affichage : il faut mesurer les couleurs
-elles-mêmes. Les **dix-huit palettes** y passent dans les trois modes, soit cinquante-quatre jeux
+elles-mêmes. Les **vingt et une palettes** y passent dans les trois modes, soit soixante-trois jeux
 de couleurs vérifiés à chaque exécution ; ajouter une palette, c'est ajouter une ligne à l'enum et
 laisser le test juger. Le noir sur `#101418` du défaut d'origine y obtient 1,14 et serait refusé.
 

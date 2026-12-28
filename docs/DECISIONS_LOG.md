@@ -1,0 +1,31 @@
+# Journal des décisions
+
+> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
+> Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [AI_CONTEXT.md](AI_CONTEXT.md)
+
+| Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 28/12/2026 | Ne rien retirer quand un dossier ne répond pas | une carte SD retirée vidait la bibliothèque | perdre des données est pire qu'afficher un titre absent | demander confirmation à chaque retrait | un dossier vraiment supprimé reste listé tant qu'on ne le retire pas des dossiers surveillés | oui | en place |
+| 28/12/2026 | Une seule valeur, `vueLecteur`, pour ce que montre le lecteur | trois endroits pour en changer | ils ne peuvent plus se contredire | un état propre à l'écran | configurations au format `a2` | oui | en place |
+| 28/12/2026 | Pochette floutée sans animation | demande de l'utilisateur | image chargée illisible | superposer | la choisir éteint l'animation | oui | en place |
+| 28/12/2026 | Animations 3D en OpenGL ES 3 direct | pas de moteur 3D dans l'application | 200 lignes, aucun octet de plus ; retour à plat si refus | Filament, SceneView | code de nuanceurs à maintenir | oui | en place |
+| 28/12/2026 | Écran à 60 Hz pendant une animation, 30 images/s en économie d'énergie | 110 % d'un cœur à 120 Hz | moitié moins de travail, différence invisible ici | 30 images/s pour tous | seul l'écran de lecture animé est concerné | oui | en place |
+| 28/12/2026 | L'offload s'efface devant une animation | son décodé hors de l'application | sans lui, rien ne bouge | prévenir seulement | un peu plus d'énergie si les deux sont allumés | oui | en place |
+| 28/12/2026 | Raquettes et balles ralenties au départ | trop rapide dès le début | montée progressive sur 75 s | un réglage de vitesse | anciens scores conservés | oui | en place |
+| 28/12/2026 | Lignes des menus activables par un lecteur d'écran seulement | la molette ne se tourne pas avec TalkBack | accessible sans changer le geste | rendre les listes tactiles | aucun pour les autres | oui | en place |
+| 28/12/2026 | Schéma Room versionné | migrations écrites à la main | une référence pour chaque version | — | un fichier par version | oui | en place |
+| 12/2026 | Pas de modification d'étiquettes ni de recherche de doublons | reprise des idées de 36MusicPC | refus de l'utilisateur | — | — | oui | écarté |
+| 12/2026 | Mise à jour automatique remise à plus tard | exigerait la permission réseau | « aucune connexion » est une promesse | — | mise à jour à la main | oui | reporté |
+| 10/2026 | Vue Rétro imposée à l'installation | une sauvegarde restaurée ramenait l'autre interface | c'est l'identité de l'application | valeur par défaut seule | une écriture bloquante, une fois | oui | en place |
+| 10/2026 | Pas de permission réseau | lecteur de fichiers locaux | confiance vérifiable | télécharger pochettes et paroles | — | oui | en place |
+| 09/2026 | Décodeur ALAC embarqué | certains téléphones restent muets | lecture partout | extension FFmpeg de media3 | 800 lignes | oui | en place |
+| 09/2026 | SAF plutôt que MediaStore | ne lire que ce qui est désigné | aucune permission de stockage | MediaStore | parcours plus lent | difficile | en place |
+
+## AGENTS
+
+Mission du 28/12/2026 (fonctions 6.2, audit, documentation) : **aucun sous-agent**. L'audit lisait les
+fichiers que les correctifs modifiaient ; deux agents auraient travaillé sur des versions différentes. Un
+seul téléphone et un seul dossier de compilation interdisaient aussi de paralléliser les mesures.
+
+Si l'on en emploie : périmètres disjoints, lecture seule pour l'analyse, jamais deux écritures à la fois,
+aucune suppression.

@@ -1,5 +1,6 @@
 package com.music36.app.data
 
+import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.music36.app.data.EtatReglages
@@ -130,3 +131,40 @@ fun nomEnM3u8(nomFichier: String): String? {
 fun cleDeFichier(uri: String): String = runCatching {
     DocumentsContract.getDocumentId(Uri.parse(uri))
 }.getOrDefault(uri)
+
+/** Le document [documentId] est-il le dossier [dossierId], ou rangé quelque part dessous ? */
+fun estSous(documentId: String, dossierId: String): Boolean =
+    documentId == dossierId || documentId.startsWith("${dossierId.trimEnd('/')}/") ||
+        // La racine d'un volume s'écrit « 1A2B-3C4D: », sans barre.
+        (dossierId.endsWith(':') && documentId.startsWith(dossierId))
+
+/**
+ * Peut-on affirmer que ce document **n'existe plus** ?
+ *
+ * ⚠️ Un refus ne suffit pas. Une carte SD retirée, ou pas encore montée au démarrage du téléphone,
+ * répond exactement comme un fichier effacé : l'application en concluait que tout avait disparu, et
+ * retirait de la bibliothèque les titres et les playlists de la carte. On ne conclut donc que si le
+ * dossier choisi, lui, répond encore.
+ */
+fun ContentResolver.aDisparu(uri: Uri): Boolean {
+    fun repond(u: Uri) = runCatching {
+        query(u, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { it.moveToFirst() } ?: false
+    }.getOrDefault(false)
+    if (repond(uri)) return false
+    return runCatching {
+        val arbre = if (DocumentsContract.isTreeUri(uri)) uri else arbreAutorisePour(uri)
+        arbre != null && repond(
+            DocumentsContract.buildDocumentUriUsingTree(arbre, DocumentsContract.getTreeDocumentId(arbre))
+        )
+    }.getOrDefault(false)
+}
+
+/** Un dossier autorisé qui contient ce document : le seul témoin de la présence de son support. */
+private fun ContentResolver.arbreAutorisePour(uri: Uri): Uri? {
+    val id = DocumentsContract.getDocumentId(uri)
+    return persistedUriPermissions.map { it.uri }.firstOrNull {
+        it.authority == uri.authority && DocumentsContract.isTreeUri(it) &&
+            estSous(id, DocumentsContract.getTreeDocumentId(it))
+    }
+}

@@ -46,6 +46,17 @@ internal fun EcranParolesRetro(
     ligneChoisie: Int?,
     position: () -> Long
 ) {
+    Column(Modifier.fillMaxSize().testTag("paroles_retro")) {
+        BarreTitreRetro(titre, enLecture)
+        LignesDeParoles(paroles, ligneChoisie, position, Modifier.fillMaxSize())
+    }
+}
+
+/** Le texte lui-même : sur son écran, ou à la place de la pochette dans le lecteur. */
+@Composable
+internal fun LignesDeParoles(
+    paroles: Paroles?, ligneChoisie: Int?, position: () -> Long, modifier: Modifier
+) {
     var chantee by remember(paroles) { mutableIntStateOf(paroles?.ligneA(position()) ?: -1) }
     // ⚠️ Dix fois par seconde, et sur cet écran seulement : l'état de lecture n'est rafraîchi que
     // deux fois par seconde, ce qui ferait passer les lignes en retard.
@@ -56,8 +67,7 @@ internal fun EcranParolesRetro(
         }
     }
 
-    Column(Modifier.fillMaxSize().testTag("paroles_retro")) {
-        BarreTitreRetro(titre, enLecture)
+    Box(modifier.testTag("lignes_paroles")) {
         if (paroles == null) {
             Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                 Text(
@@ -68,7 +78,7 @@ internal fun EcranParolesRetro(
                     textAlign = TextAlign.Center
                 )
             }
-            return@Column
+            return@Box
         }
 
         val liste = rememberLazyListState()

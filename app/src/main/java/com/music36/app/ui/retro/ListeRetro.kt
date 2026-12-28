@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -270,6 +273,12 @@ internal fun ListeRetro(entrees: List<EntreeRetro>, selection: Int) {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        // ⚠️ Un lecteur d'écran ne sait pas tourner la molette : pour lui, et pour
+                        // lui seul, chaque ligne s'annonce et s'active. Le doigt n'y change rien.
+                        .semantics(mergeDescendants = true) {
+                            selected = choisie
+                            onClick { entree.action(); true }
+                        }
                         .background(
                             if (choisie) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceContainerLow

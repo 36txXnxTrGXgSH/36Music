@@ -59,7 +59,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 49 · versionName 6.0
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 51 · versionName 6.2
 
 ---
 
@@ -100,8 +100,10 @@ playlists de l'onglet *Playlists*.
   dans les fichiers audio.
 - **Passage répété (A/B)**, au dixième de seconde, et **tonalité** par demi-ton sans changer la vitesse.
 - **Volume égalisé**, éteint par défaut, et barre de lecture à la **vraie forme du morceau**.
-- **Six animations** (spectre, halo, ondes, vinyle, aiguilles, plateforme) et **deux jeux** bâtis sur
-  vos morceaux (Pistes, Cibles), à la molette ou aux doigts. Ni micro, ni réseau.
+- **Neuf animations** : spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume, paysage,
+  tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
+- **Trois jeux** bâtis sur vos morceaux (Pistes, Cibles, Glisse), à la molette ou aux doigts. Ni micro,
+  ni réseau.
 - **Trois jeux de balle** à la molette, avec ou sans musique : **Vortex** (la raquette tourne au bord
   d'un puits), **Casse-briques** et **Bibliothèque** (sur une image à vous si vous voulez). À plat ou
   en relief, 60 à 120 images par seconde, cinq bonus, combo jusqu'à ×8, entraînement.
@@ -304,7 +306,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 308 tests
+./gradlew testDebugUnitTest    # 373 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -363,15 +365,12 @@ app/src/main/java/com/music36/app/
                            EcranRetro (assemblage), CoverFlow
 ```
 
-Six notes détaillent les parties qui se paient cher si on les redécouvre :
-[docs/ANALYSE.md](docs/ANALYSE.md), [docs/LECTURE.md](docs/LECTURE.md),
-[docs/SORTIE-AUDIO.md](docs/SORTIE-AUDIO.md), [docs/APPARENCE.md](docs/APPARENCE.md),
-[docs/ANIMATIONS-ET-JEUX.md](docs/ANIMATIONS-ET-JEUX.md) et
-[docs/RETRO.md](docs/RETRO.md).
+Toute la documentation technique part de [docs/README.md](docs/README.md). Pour reprendre le projet,
+commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 308 tests, dont :
+`./gradlew testDebugUnitTest` — 373 tests, dont :
 
 - vingt et un qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

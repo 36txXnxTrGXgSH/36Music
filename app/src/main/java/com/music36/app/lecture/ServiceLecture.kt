@@ -274,10 +274,13 @@ class ServiceLecture : MediaSessionService() {
             (if (nouveaux.tonaliteSuitVitesse) nouveaux.vitesse else 1f) *
                 hauteurDe(nouveaux.tonalite)
         )
+        val animee = nouveaux.vueLecteur >= 0
+        EcouteSon.garder(animee)
         // Le déchargement vers le DSP est incompatible avec les effets audio : l'égaliseur, quand
-        // il est allumé, l'emporte.
+        // il est allumé, l'emporte. ⚠️ Et avec les animations : décodé hors de l'application, le son
+        // ne passe plus par elle, et l'image restait immobile.
         val mode = if (nouveaux.dechargementAudio && !nouveaux.egaliseurActif &&
-            nouveaux.tonalite == 0f
+            nouveaux.tonalite == 0f && !animee
         ) {
             TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
         } else {
@@ -592,6 +595,7 @@ class ServiceLecture : MediaSessionService() {
         enregistrerSession()
         portee.cancel()
         application36.egaliseur.detacher()
+        EcouteSon.garder(false)
         session?.run {
             player.release()
             release()

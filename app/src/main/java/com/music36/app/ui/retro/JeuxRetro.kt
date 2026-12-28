@@ -50,6 +50,10 @@ import com.music36.app.jeux.Jugement
 import com.music36.app.jeux.NiveauJeu
 import com.music36.app.jeux.PLACES
 import com.music36.app.jeux.PartieCibles
+import com.music36.app.jeux.PartieGlisse
+import com.music36.app.jeux.VOIES
+import com.music36.app.jeux.routeGlisse
+import com.music36.app.data.pluriel
 import com.music36.app.jeux.PartiePistes
 import com.music36.app.jeux.nombreDePistes
 import com.music36.app.jeux.parcoursCibles
@@ -86,7 +90,12 @@ internal class SessionJeu(
         private set
     var cibles: PartieCibles? = null
         private set
-    val feuille: Feuille? get() = pistes?.feuille ?: cibles?.feuille
+    var glisse: PartieGlisse? = null
+        private set
+    val feuille: Feuille? get() = pistes?.feuille ?: cibles?.feuille ?: glisse?.feuille
+    /** La route de Glisse : ses éclats, et la musique qui fait son décor. */
+    var route: RouteGlisse? = null
+        private set
 
     /** La piste où se tient la main, et le cran où pointe le viseur. */
     var main = 0
@@ -113,8 +122,14 @@ internal class SessionJeu(
                 main = n / 2
             }
             Jeu.CIBLES -> cibles = PartieCibles(parcoursCibles(carte, niveau, molette), niveau, molette)
+            Jeu.GLISSE, Jeu.ESQUIVE -> {
+                val esquive = jeu == Jeu.ESQUIVE
+                glisse = PartieGlisse(routeGlisse(carte, niveau, esquive, molette), niveau, esquive)
+                route = RouteGlisse(carte)
+            }
         }
-        phase = if ((pistes?.notes?.size ?: cibles?.cibles?.size ?: 0) < 8) PhaseJeu.IMPOSSIBLE
+        val aJouer = pistes?.notes?.size ?: cibles?.cibles?.size ?: glisse?.blocs?.size ?: 0
+        phase = if (aJouer < 8) PhaseJeu.IMPOSSIBLE
         else PhaseJeu.JEU
     }
 
@@ -130,6 +145,14 @@ internal class SessionJeu(
                 }
             }
             Jeu.CIBLES -> viseur = Math.floorMod(viseur + sens, PLACES)
+            Jeu.GLISSE, Jeu.ESQUIVE -> {
+                // Revenir en arrière compte aussitôt : le cran déjà fait dans l'autre sens s'oublie.
+                crans = if (crans * sens < 0) sens else crans + sens
+                if (abs(crans) >= CRANS_PAR_PISTE) {
+                    glisse?.decaler(sens)
+                    crans = 0
+                }
+            }
         }
     }
 
@@ -143,8 +166,19 @@ internal class SessionJeu(
         ms = horloge.toLong()
         pistes?.let { p -> p.avancer(ms, main, appuyees.values.toSet()).forEach(::noter) }
         cibles?.let { c -> c.avancer(ms, viseur).forEach(::noter) }
+        glisse?.let { g ->
+            g.conduire(dt)
+            route?.avancer(g, ms, dt)
+            serie = g.feuille.serie
+            vie = g.feuille.vie
+            if (g.perdue) {
+                perdu = true
+                finir()
+            }
+        }
         feuille?.let { if (it.score != score) score = it.score }
         val fin = pistes?.takeIf { it.terminee }?.fin ?: cibles?.takeIf { it.terminee }?.fin
+            ?: glisse?.takeIf { it.terminee }?.fin
         if (fin != null && ms > fin + 900) finir()
     }
 
@@ -162,6 +196,12 @@ internal class SessionJeu(
                 hypot(o.x - place.x, o.y - place.y) <= zone.rayon * 1.25f
             }?.let(::noter)
         }
+        glisse?.viser((place.x / terrain.width * VOIES).toInt())
+    }
+
+    /** Sur la route, le doigt posé conduit sans se relever. */
+    fun glisser(place: Offset, terrain: IntSize) {
+        if (phase == PhaseJeu.JEU && !molette) glisse?.viser((place.x / terrain.width * VOIES).toInt())
     }
 
     fun lever(id: PointerId) { appuyees.remove(id) }
@@ -249,7 +289,7 @@ internal fun EcranJeuRetro(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (session.niveau != NiveauJeu.FACILE) {
+        if (if (session.jeu.surRoute) session.jeu == Jeu.ESQUIVE else session.niveau != NiveauJeu.FACILE) {
             LinearProgressIndicator(
                 progress = { session.vie },
                 color = if (session.vie > 0.34f) couleurs.vif else couleurs.rate,
@@ -265,7 +305,8 @@ internal fun EcranJeuRetro(
                         val e = awaitPointerEvent()
                         e.changes.forEach {
                             if (it.changedToDown()) session.poser(it.id, it.position, size)
-                            else if (!it.pressed) session.lever(it.id)
+                            else if (it.pressed) session.glisser(it.position, size)
+                            else session.lever(it.id)
                         }
                     } while (e.changes.any { it.pressed })
                 }
@@ -277,6 +318,9 @@ internal fun EcranJeuRetro(
                     image.longValue
                     session.pistes?.let { dessinerPistes(session, it, couleurs) }
                     session.cibles?.let { dessinerCibles(session, it, couleurs) }
+                    session.glisse?.let { g ->
+                        session.route?.dessiner(this, g, session.ms, session.niveau, couleurs)
+                    }
                 }
             }
             val message = when {
@@ -287,6 +331,18 @@ internal fun EcranJeuRetro(
                 else -> null
             }
             if (message != null) Annonce { Text(message, textAlign = TextAlign.Center) }
+            if (session.phase == PhaseJeu.JEU) session.route?.annonce?.let { mot ->
+                Text(
+                    mot, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                        .background(
+                            Color.Black.copy(alpha = 0.45f),
+                            androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
             if (session.phase == PhaseJeu.FIN) Resultat(session)
         }
     }
@@ -320,9 +376,15 @@ private fun Resultat(session: SessionJeu) {
                 "%,d points".format(java.util.Locale.FRANCE, f.score),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
             )
-            Text("Précision ${(f.precision * 100).toInt()} % · ${f.meilleure} d'affilée")
             Text(
-                Jugement.entries.joinToString(" · ") { "${it.libelle} ${f.comptes[it.ordinal]}" },
+                (if (session.jeu.surRoute) "${(f.precision * 100).toInt()} % d'une belle partie"
+                else "Précision ${(f.precision * 100).toInt()} %") + " · ${f.meilleure} d'affilée"
+            )
+            Text(
+                session.glisse?.let { g ->
+                    if (g.esquive) "${g.reussis} rangées passées · ${g.debords} choc${pluriel(g.debords)}"
+                    else "${g.reussis} blocs assemblés · ${g.debords} débordement${pluriel(g.debords)}"
+                } ?: Jugement.entries.joinToString(" · ") { "${it.libelle} ${f.comptes[it.ordinal]}" },
                 style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center
             )
             Text(

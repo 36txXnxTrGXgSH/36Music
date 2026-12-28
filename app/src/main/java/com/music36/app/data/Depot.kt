@@ -629,7 +629,8 @@ class Depot(
         val menage = deciderLeMenage(
             playlists = toutes,
             nombreDePistes = { id -> liens[id]?.size ?: 0 },
-            fichierExiste = { source -> fichierExiste(Uri.parse(source)) },
+            // Dans le doute — carte retirée, dossier muet —, la playlist reste.
+            fichierExiste = { source -> !contexte.contentResolver.aDisparu(Uri.parse(source)) },
             cleDuFichier = ::cleDeFichier
         )
 

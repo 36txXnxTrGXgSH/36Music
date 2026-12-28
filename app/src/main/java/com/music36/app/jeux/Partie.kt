@@ -3,10 +3,15 @@ package com.music36.app.jeux
 import com.music36.app.analyse.Attaque
 import com.music36.app.analyse.CarteMorceau
 
-/** Les deux jeux. Chacun se joue à la molette ou aux doigts. */
+/** Les jeux nés du morceau. Chacun se joue à la molette ou aux doigts. */
 enum class Jeu(val libelle: String, val detail: String) {
     PISTES("Pistes", "Les notes défilent : soyez sur la bonne piste"),
-    CIBLES("Cibles", "Des cercles se referment en musique : visez juste")
+    CIBLES("Cibles", "Des cercles se referment en musique : visez juste"),
+    GLISSE("Glisse", "Une route née du morceau : assemblez trois couleurs"),
+    ESQUIVE("Glisse · Esquive", "La même route : évitez tous les blocs");
+
+    /** Vrai pour les deux jeux qui se conduisent sur la route. */
+    val surRoute: Boolean get() = this == GLISSE || this == ESQUIVE
 }
 
 enum class NiveauJeu(val libelle: String) {
@@ -53,13 +58,32 @@ class Feuille {
 
     fun ajouter(points: Int) { score += points.toLong() * multiplicateur }
 
+    // Glisse ne juge pas chaque geste : il compte des points, et les compare à une bonne partie.
+    /** Le score d'une partie bien jouée, ou `null` pour un jeu qui juge chaque note. */
+    var etalon: Long? = null
+
+    fun gagner(points: Long) { score += points }
+
+    fun allonger() {
+        serie++
+        meilleure = maxOf(meilleure, serie)
+    }
+
+    fun casser() { serie = 0 }
+
+    fun regler(vie: Float) { this.vie = vie.coerceIn(0f, 1f) }
+
     val precision: Float
-        get() = if (total == 0) 0f else
+        get() = etalon?.let { (score / it.coerceAtLeast(1).toFloat()).coerceAtMost(1f) }
+            ?: if (total == 0) 0f else
             (comptes[0] + comptes[1] / 3f + comptes[2] / 6f) / total
 
     val etoiles: Int
-        get() = if (total == 0) 0
-        else listOf(0.4f, 0.6f, 0.75f, 0.88f, 0.96f).count { precision >= it }
+        get() = when {
+            etalon != null -> listOf(0.15f, 0.3f, 0.5f, 0.7f, 0.9f).count { precision >= it }
+            total == 0 -> 0
+            else -> listOf(0.4f, 0.6f, 0.75f, 0.88f, 0.96f).count { precision >= it }
+        }
 }
 
 /** Un geste jugé, pour que l'écran puisse le montrer. */

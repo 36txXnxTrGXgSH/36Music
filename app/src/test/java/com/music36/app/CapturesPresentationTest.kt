@@ -39,6 +39,12 @@ import com.music36.app.ui.retro.AnimationRetro
 import com.music36.app.ui.retro.NiveauExtra
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.music36.app.data.Racine
+import com.music36.app.data.FondLecteur
+import com.music36.app.lecture.EcouteSon
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
 import com.music36.app.data.StyleBarre
 import com.music36.app.data.StyleInterface
 import com.music36.app.data.StyleMolette
@@ -478,18 +484,45 @@ class CapturesPresentationTest {
         enregistrerEnMouvement("14-paroles", 60)
     }
 
-    @Test
-    fun `15 animation`() {
-        runBlocking { app.depot.modifierReglages { it.copy(animation = AnimationRetro.VINYLE.ordinal) } }
+    /** Un accord et une grosse caisse, donnés aux animations comme le ferait le lecteur. */
+    private fun faireSonner() {
+        EcouteSon.vider()
+        EcouteSon.commencer()
+        val f = 44_100
+        val son = ByteBuffer.allocate(f * 2).order(ByteOrder.nativeOrder())
+        for (i in 0 until f) {
+            val t = i / f.toDouble()
+            var v = 0.42 * sin(2 * PI * 62 * t)
+            for ((k, n) in listOf(196, 294, 392, 587, 880, 1_320, 2_350, 4_100, 7_300).withIndex()) {
+                v += 0.20 / (1 + k * 0.32) * sin(2 * PI * n * t + k)
+            }
+            son.putShort((v.coerceIn(-1.0, 1.0) * 32_000).toInt().toShort())
+        }
+        son.flip()
+        EcouteSon.recevoir(son, C.ENCODING_PCM_16BIT, 1, f, 0)
+        EcouteSon.situer(600_000)
+    }
+
+    private fun animer(nom: String, animation: AnimationRetro, fond: FondLecteur) {
+        faireSonner()
         val etat = enLecture("Lumière d'août")
+        poserLaCarte(etat.piste!!)
         regle.mainClock.autoAdvance = false
         publier("_etat", etat)
         afficher(
-            EtatReglages(style = StyleInterface.RETRO, animation = AnimationRetro.VINYLE.ordinal),
-            lecture = etat
-        ) { EcranRetro(NiveauExtra.Animation) }
-        enregistrerEnMouvement("15-animation", 90)
+            EtatReglages(
+                style = StyleInterface.RETRO, vueLecteur = animation.ordinal, fondLecteurRetro = fond.ordinal
+            ), lecture = etat
+        ) { EcranRetro(NiveauRetro.Lecture) }
+        enregistrerEnMouvement(nom, 90)
+        EcouteSon.arreter()
     }
+
+    @Test
+    fun `15 animation`() = animer("15-animation", AnimationRetro.VINYLE, FondLecteur.DEFAUT)
+
+    @Test
+    fun `20 spectre et pochette`() = animer("20-spectre", AnimationRetro.SPECTRE, FondLecteur.COULEUR)
 
     @Test
     fun `16 jeu Pistes`() {
@@ -505,6 +538,14 @@ class CapturesPresentationTest {
         poserLaCarte(etat.piste!!)
         afficherEnMouvement(etat, NiveauExtra.Partie(Jeu.CIBLES))
         enregistrerEnMouvement("17-cibles", 150, etat)
+    }
+
+    @Test
+    fun `21 jeu Glisse`() {
+        val etat = enLecture("Haute mer").copy(position = 0)
+        poserLaCarte(etat.piste!!)
+        afficherEnMouvement(etat, NiveauExtra.Partie(Jeu.GLISSE))
+        enregistrerEnMouvement("21-glisse", 700, etat)
     }
 
     private fun jouerAuxBriques(nom: String, mode: ModeArcade, images: Int) {

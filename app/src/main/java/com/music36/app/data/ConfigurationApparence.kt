@@ -7,7 +7,7 @@ const val NOMBRE_CONFIGURATIONS = 3
  * L'apparence de la vue molette, mise de côté pour être rappelée d'un geste.
  *
  * Ce sont **tous** les réglages de « Réglages de la vue Rétro » qui touchent à l'aspect : fond du
- * lecteur, molette (style, couleur, effet), thème, ambiance et teinte, liseré, barre de
+ * lecteur et son animation, molette (style, couleur, effet), thème, ambiance et teinte, liseré, barre de
  * progression. Rien d'autre — la bibliothèque, la lecture ou l'égaliseur n'ont rien à faire
  * dans une configuration de couleurs, et les y mettre ferait changer le son en changeant de
  * thème.
@@ -24,6 +24,7 @@ data class ConfigurationApparence(
     val dynamiqueRetro: Boolean,
     val lisereLecteur: Boolean,
     val styleBarre: Int,
+    val vueLecteur: Int = VUE_POCHETTE,
     /** Quand elle a été enregistrée, en millisecondes. N'entre pas dans la comparaison. */
     val enregistreeLe: Long = 0L
 ) {
@@ -39,7 +40,8 @@ data class ConfigurationApparence(
         teinteRetro = teinteRetro,
         dynamiqueRetro = dynamiqueRetro,
         lisereLecteur = lisereLecteur,
-        styleBarre = styleBarre
+        styleBarre = styleBarre,
+        vueLecteur = vueLecteur
     )
 
     /** Vrai si l'apparence en cours est exactement celle-ci, date d'enregistrement mise à part. */
@@ -57,11 +59,13 @@ data class ConfigurationApparence(
         fondLecteurRetro, couleurFondRetro, styleMolette, couleurMolette, effetMolette,
         themeRetro, themeCouleurRetro, teinteRetro.toString(),
         if (dynamiqueRetro) 1 else 0, if (lisereLecteur) 1 else 0, styleBarre,
-        enregistreeLe
+        enregistreeLe, vueLecteur
     ).joinToString("|")
 
     companion object {
-        private const val FORMAT = "a1"
+        private const val FORMAT = "a2"
+        /** Avant la 6.2 : treize valeurs, sans l'animation. */
+        private const val FORMAT_ANCIEN = "a1"
 
         /** L'apparence en cours, prête à être mise de côté. */
         fun depuis(reglages: EtatReglages, maintenant: Long): ConfigurationApparence =
@@ -77,6 +81,7 @@ data class ConfigurationApparence(
                 dynamiqueRetro = reglages.dynamiqueRetro,
                 lisereLecteur = reglages.lisereLecteur,
                 styleBarre = reglages.styleBarre,
+                vueLecteur = reglages.vueLecteur,
                 enregistreeLe = maintenant
             )
 
@@ -88,7 +93,7 @@ data class ConfigurationApparence(
          */
         fun lire(texte: String): ConfigurationApparence? {
             val v = texte.split('|')
-            if (v.size != 13 || v[0] != FORMAT) return null
+            if (!(v.size == 14 && v[0] == FORMAT || v.size == 13 && v[0] == FORMAT_ANCIEN)) return null
             return runCatching {
                 ConfigurationApparence(
                     fondLecteurRetro = v[1].toInt(),
@@ -102,7 +107,8 @@ data class ConfigurationApparence(
                     dynamiqueRetro = v[9] == "1",
                     lisereLecteur = v[10] == "1",
                     styleBarre = v[11].toInt(),
-                    enregistreeLe = v[12].toLong()
+                    enregistreeLe = v[12].toLong(),
+                    vueLecteur = v.getOrNull(13)?.toInt() ?: VUE_POCHETTE
                 )
             }.getOrNull()
         }

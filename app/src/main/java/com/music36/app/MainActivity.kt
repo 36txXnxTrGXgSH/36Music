@@ -70,7 +70,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        ouvrirFichierDemande(intent)
+        // ⚠️ Une activité recréée (taille de police, langue) reçoit la même demande : la rejouer
+        // relancerait le fichier depuis le début.
+        if (savedInstanceState == null) ouvrirFichierDemande(intent)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -721,16 +721,25 @@ fun messageRangement(resultats: List<Pair<String, ResultatAjout>>): String {
     }
 }
 
+/** [EtatReglages.vueLecteur] : la pochette seule, sans animation. */
+const val VUE_POCHETTE = -1
+
+/** [EtatReglages.vueLecteur] : les paroles à la place de la pochette. */
+const val VUE_PAROLES = -2
+
 /**
- * Ce qui s'affiche derrière la pochette, sur l'écran de lecture de la vue molette.
+ * Le fond de l'écran de lecture de la vue molette.
  *
- * ⚠️ Seulement derrière la pochette : le reste de l'écran garde le fond du thème, sinon le titre,
- * l'artiste et la barre de progression deviendraient illisibles sur certaines images.
+ * ⚠️ Enregistré par son rang, ici et dans les configurations mises de côté : toute nouvelle valeur
+ * s'ajoute **à la fin**.
  */
 enum class FondLecteur(val libelle: String, val description: String) {
-    DEFAUT("Par défaut", "Le fond du thème, sans image"),
-    POCHETTE_FLOUE("Pochette floutée", "L'image de l'album, agrandie et adoucie"),
-    COULEUR("Couleur unie", "Une teinte au choix, ci-dessous")
+    DEFAUT("Par défaut", "Le fond du thème, avec l'animation s'il y en a une"),
+    POCHETTE_FLOUE("Pochette floutée", "L'image de l'album, adoucie, sans animation"),
+    COULEUR("Couleur unie", "Une teinte au choix, avec l'animation s'il y en a une"),
+    ANIMATION_SEULE("Uniquement animations", "L'animation en grand, sans la pochette"),
+    /** Jamais enregistré : c'est une [EtatReglages.vueLecteur]. Le fond d'avant revient après elle. */
+    PAROLES("Paroles", "Le texte défile à la place de la pochette")
 }
 
 /** Une teinte de fond, nommée pour être choisie à la molette. */

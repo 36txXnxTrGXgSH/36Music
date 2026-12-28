@@ -408,7 +408,9 @@ class Lecteur(
         indexParUri()
         val chronologie = c.currentTimeline
         val melange = c.shuffleModeEnabled
-        val courantIndex = c.currentMediaItemIndex
+        // ⚠️ File vide : media3 répond 0, pas « aucun ». Pris au mot, le premier titre passait pour
+        // écouté dès que la session était reprise plus loin.
+        val courantIndex = if (c.mediaItemCount == 0) -1 else c.currentMediaItemIndex
         suivreLHistorique(courantIndex)
 
         // ⚠️ On ne refait la file que lorsqu'elle peut avoir changé — pas à chaque battement de
@@ -646,7 +648,9 @@ class Lecteur(
         choixUtilisateur = true
         val c = controleur ?: return
         if (c.mediaItemCount == 0) return jouer(pistes)
-        c.addMediaItems(c.currentMediaItemIndex + 1, pistes.map(::element))
+        val ici = c.currentMediaItemIndex + 1
+        historique = historique.map { if (it >= ici) it + pistes.size else it }
+        c.addMediaItems(ici, pistes.map(::element))
     }
 
     fun ajouterALaFile(pistes: List<Piste>) {
@@ -656,14 +660,32 @@ class Lecteur(
         c.addMediaItems(pistes.map(::element))
     }
 
-    fun retirerDeLaFile(index: Int) {
+    /**
+     * [rang] est une place dans la file **telle qu'affichée**, comme pour [allerALIndex].
+     *
+     * ⚠️ L'écran part du morceau en cours, le lecteur du début de la liste : pris pour une position du
+     * lecteur, le rang retirait un titre déjà passé à la place de celui qu'on désignait.
+     */
+    fun retirerDeLaFile(rang: Int) {
         val c = controleur ?: return
-        if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+        val position = positionsVues.getOrNull(rang) ?: return
+        if (position !in 0 until c.mediaItemCount) return
+        // ⚠️ Avant de toucher à la file : le lecteur prévient aussitôt, et l'historique, tenu en
+        // positions, désignerait déjà d'autres titres.
+        historique = historique.mapNotNull { positionApresRetrait(it, position) }
+        indexVu = positionApresRetrait(indexVu, position) ?: -1
+        c.removeMediaItem(position)
     }
 
+    /** [de] et [vers] sont des places dans la file **telle qu'affichée**. */
     fun deplacerDansLaFile(de: Int, vers: Int) {
         val c = controleur ?: return
-        if (de in 0 until c.mediaItemCount && vers in 0 until c.mediaItemCount) c.moveMediaItem(de, vers)
+        val depart = positionsVues.getOrNull(de) ?: return
+        val arrivee = positionsVues.getOrNull(vers) ?: return
+        if (depart !in 0 until c.mediaItemCount || arrivee !in 0 until c.mediaItemCount) return
+        historique = historique.map { positionApresDeplacement(it, depart, arrivee) }
+        indexVu = positionApresDeplacement(indexVu, depart, arrivee)
+        c.moveMediaItem(depart, arrivee)
     }
 
     fun viderLaFile() {
@@ -696,11 +718,19 @@ class Lecteur(
         annulerMinuteur()
         _minuteurFinDePiste.value = true
         controleur?.repeatMode = Player.REPEAT_MODE_OFF
-        val c = controleur ?: return
-        val restant = (c.duration - c.currentPosition).coerceAtLeast(0)
-        _minuteur.value = System.currentTimeMillis() + restant
+        val titre = controleur?.currentMediaItem?.mediaId ?: return
         tacheMinuteur = portee.launch {
-            delay(restant)
+            // ⚠️ Recalculé en chemin : avancer dans le titre, le mettre en pause ou changer la vitesse
+            // déplace sa fin, et un délai fixé au départ coupait au milieu du morceau suivant.
+            while (true) {
+                val c = controleur ?: break
+                if (c.currentMediaItem?.mediaId != titre) break
+                val restant = resteAEcouter(c.duration, c.currentPosition, c.playbackParameters.speed)
+                    ?: 1_000L
+                _minuteur.value = System.currentTimeMillis() + restant
+                if (restant <= 30 && c.isPlaying) break
+                delay(if (c.isPlaying) restant.coerceIn(20, 1_000) else 1_000)
+            }
             controleur?.pause()
             _minuteur.value = null
             _minuteurFinDePiste.value = false
@@ -813,6 +843,22 @@ fun doitReprendre(
     fileMemorisee.isNotBlank() &&
     !choixUtilisateur &&
     elementsDansLaFile == 0
+
+/** Où se retrouve la position [p] une fois l'élément [retire] parti ; `null` si c'est lui. */
+fun positionApresRetrait(p: Int, retire: Int): Int? =
+    if (p == retire) null else if (p > retire) p - 1 else p
+
+/** Où se retrouve la position [p] une fois l'élément [de] posé en [vers]. */
+fun positionApresDeplacement(p: Int, de: Int, vers: Int): Int = when {
+    p == de -> vers
+    de < vers && p in de + 1..vers -> p - 1
+    vers < de && p in vers until de -> p + 1
+    else -> p
+}
+
+/** Le temps **réel** avant la fin d'un titre, ou `null` si sa durée est encore inconnue. */
+fun resteAEcouter(duree: Long, position: Long, vitesse: Float): Long? =
+    if (duree <= 0) null else ((duree - position).coerceAtLeast(0) / vitesse.coerceAtLeast(0.1f)).toLong()
 
 /** Ce qu'il convient de faire quand un morceau refuse de se lire. */
 enum class ActionEchec { SAUTER, REPOSER, ABANDONNER }

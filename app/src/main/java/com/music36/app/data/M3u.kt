@@ -14,13 +14,15 @@ object M3u {
         val parNom = pistes.groupBy { it.nomFichier.lowercase() }
         val resultat = mutableListOf<String>()
 
-        contenu.lineSequence()
+        // Certains logiciels ouvrent le fichier par une marque invisible, collée au premier chemin.
+        contenu.removePrefix("\uFEFF").lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
             .forEach { ligne ->
                 val chemin = ligne.replace('\\', '/')
                 val nom = chemin.substringAfterLast('/').lowercase()
-                val candidats = parNom[nom] ?: return@forEach
+                // Les chemins « file:///…/Mon%20titre.mp3 » sont écrits comme des adresses.
+                val candidats = parNom[nom] ?: parNom[decoderPourcents(nom)] ?: return@forEach
                 val choisie = if (candidats.size == 1) candidats.first()
                 else candidats.maxByOrNull { partieCommune(it.dossier, chemin.substringBeforeLast('/')) }
                     ?: candidats.first()
@@ -28,6 +30,11 @@ object M3u {
             }
         return resultat
     }
+
+    /** « %20 » devient une espace ; un « 100% » qui n'est pas un code reste tel quel. */
+    private fun decoderPourcents(texte: String): String = if ('%' !in texte) texte else runCatching {
+        java.net.URLDecoder.decode(texte.replace("+", "%2B"), "UTF-8").lowercase()
+    }.getOrDefault(texte)
 
     /** Nombre de segments communs, en partant de la fin des deux chemins. */
     fun partieCommune(a: String, b: String): Int {
@@ -58,7 +65,7 @@ object M3u {
         appendLine("#EXTM3U")
         appendLine("#PLAYLIST:$nom")
         for (piste in pistes) {
-            appendLine("#EXTINF:${piste.duree / 1000},${piste.artisteAffiche} - ${piste.titre}")
+            appendLine("#EXTINF:${piste.duree / 1000},${"${piste.artisteAffiche} - ${piste.titre}".replace('\n', ' ')}")
             appendLine(chemin(piste))
         }
     }

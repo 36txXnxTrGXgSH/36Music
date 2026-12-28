@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -14,12 +16,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -31,8 +36,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.analyse.Fft
@@ -40,6 +47,7 @@ import com.music36.app.lecture.EcouteSon
 import com.music36.app.lecture.EtatLecture
 import com.music36.app.ui.LocalActions
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -48,17 +56,41 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Les animations. Un cran de molette passe de l'une à l'autre. */
-enum class AnimationRetro(val libelle: String) {
-    SPECTRE("Spectre"),
-    HALO("Halo"),
-    ONDES("Ondes"),
-    VINYLE("Vinyle"),
-    AIGUILLES("Aiguilles"),
-    PLATEFORME("Plateforme");
+/** Où se tient la pochette quand elle accompagne une animation. */
+internal enum class PlacePochette {
+    /** Devant l'animation, au milieu. */
+    CENTRE,
+    /** Devant l'animation, en haut : le bas reste libre. */
+    CIEL,
+    /** Au-dessus de l'animation, qui garde le reste pour elle. */
+    DESSUS,
+    /** Elle fait partie du dessin. */
+    INTEGREE
+}
+
+/**
+ * Les animations du lecteur. Toucher l'écran passe de l'une à l'autre.
+ *
+ * ⚠️ Enregistrées par leur rang : toute nouvelle animation s'ajoute **à la fin**.
+ */
+enum class AnimationRetro(
+    val libelle: String, val detail: String, internal val pochette: PlacePochette,
+    /** Dessinée en volume par la carte graphique. */
+    val relief: Boolean = false
+) {
+    SPECTRE("Spectre", "Une barre par bande, des graves aux aigus", PlacePochette.CIEL),
+    HALO("Halo", "Le son rayonne autour de la pochette", PlacePochette.INTEGREE),
+    ONDES("Ondes", "La vibration elle-même", PlacePochette.CIEL),
+    VINYLE("Vinyle", "Le disque tourne, le bras avance", PlacePochette.INTEGREE),
+    AIGUILLES("Aiguilles", "Deux cadrans : graves et aigus", PlacePochette.DESSUS),
+    PLATEFORME("Plateforme", "Un coureur saute en mesure", PlacePochette.DESSUS),
+    PAYSAGE("Paysage 3D", "Un relief né du son, qui vient vers vous", PlacePochette.CIEL, true),
+    TUNNEL("Tunnel 3D", "On traverse la musique", PlacePochette.CENTRE, true),
+    COURONNE("Couronne 3D", "Des vagues partent du centre", PlacePochette.CIEL, true);
 
     companion object {
         fun de(index: Int) = entries[Math.floorMod(index, entries.size)]
+        fun disponibles(relief: Boolean) = if (relief) entries.toList() else entries.filter { !it.relief }
     }
 }
 
@@ -128,15 +160,19 @@ internal class MoteurAnimation {
  * consommation sans que l'œil gagne rien ici. Et quand rien ne bouge plus, elle s'arrête.
  */
 @Composable
-internal fun horlogeDImages(vararg cles: Any?, avancer: (Float) -> Boolean): LongState {
+internal fun horlogeDImages(
+    vararg cles: Any?, imagesParSeconde: Int = 60, avancer: (Float) -> Boolean
+): LongState {
+    // Deux millisecondes de marge : l'écran ne tombe jamais pile sur la cadence voulue.
+    val ecart = 1_000_000_000L / imagesParSeconde - 2_600_000L
     val image = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(*cles) {
+    LaunchedEffect(*cles, imagesParSeconde) {
         var avant = 0L
         var continuer = true
         while (continuer) {
             withFrameNanos { t ->
                 if (avant == 0L) avant = t - 16_000_000L
-                if (t - avant >= 14_000_000L) {
+                if (t - avant >= ecart) {
                     continuer = avancer(((t - avant) / 1e9f).coerceAtMost(0.1f))
                     avant = t
                     image.longValue = t
@@ -145,6 +181,50 @@ internal fun horlogeDImages(vararg cles: Any?, avancer: (Float) -> Boolean): Lon
         }
     }
     return image
+}
+
+/** L'économie d'énergie d'Android est allumée. */
+@Composable
+internal fun economieDEnergie(): Boolean {
+    val contexte = LocalContext.current
+    val energie = remember {
+        contexte.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    }
+    var economie by remember { mutableStateOf(energie.isPowerSaveMode) }
+    DisposableEffect(contexte) {
+        val ecoute = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
+                economie = energie.isPowerSaveMode
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            contexte, ecoute,
+            android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose { contexte.unregisterReceiver(ecoute) }
+    }
+    return economie
+}
+
+/**
+ * Demande un écran à soixante images par seconde tant qu'une animation est affichée.
+ *
+ * ⚠️ Sans cela un écran à 120 Hz se réveille deux fois pour chaque image dessinée : le processeur,
+ * la composition et la dalle travaillent pour rien.
+ */
+@Composable
+private fun EcranASoixante() {
+    val contexte = LocalContext.current
+    DisposableEffect(contexte) {
+        val fenetre = generateSequence(contexte) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()?.window
+        fun demander(images: Float) = fenetre?.run {
+            attributes = attributes.apply { preferredRefreshRate = images }
+        }
+        demander(60f)
+        onDispose { demander(0f) }
+    }
 }
 
 /** Garde l'écran allumé tant que cet écran est affiché et que [actif] est vrai. */
@@ -158,18 +238,22 @@ internal fun EcranAllume(actif: Boolean) {
     }
 }
 
+/**
+ * Une animation, seule ou avec la pochette, dans la place qu'on lui donne.
+ *
+ * ⚠️ L'écran s'éteint normalement : elle se regarde sur l'écran de lecture, où l'on reste des heures.
+ */
 @UnstableApi
 @Composable
-internal fun EcranAnimationRetro(genre: AnimationRetro, etat: EtatLecture) {
+internal fun VueAnimation(
+    genre: AnimationRetro, etat: EtatLecture, avecPochette: Boolean, fond: Color, modifier: Modifier,
+    /** Ce téléphone n'arrive pas à dessiner le relief. */
+    surReliefImpossible: () -> Unit
+) {
     val actions = LocalActions.current
     val moteur = remember { MoteurAnimation() }
     val piste = etat.piste
-
-    DisposableEffect(Unit) {
-        EcouteSon.commencer()
-        onDispose { EcouteSon.arreter() }
-    }
-    EcranAllume(etat.enLecture)
+    EcranASoixante()
 
     // Seule Plateforme a besoin de connaître le morceau d'avance.
     val carte by produceState<CarteMorceau?>(null, piste?.uri, genre) {
@@ -178,91 +262,159 @@ internal fun EcranAnimationRetro(genre: AnimationRetro, etat: EtatLecture) {
             value = actions.app.cartes.obtenir(piste)
         }
     }
-    val image = horlogeDImages(genre, etat.enLecture, piste?.uri, carte) { dt ->
+    val relief = remember(genre.relief) { if (genre.relief) SceneAnimation() else null }
+    val cadence = if (economieDEnergie()) 30 else 60
+    val image = horlogeDImages(genre, etat.enLecture, piste?.uri, carte, imagesParSeconde = cadence) { dt ->
         moteur.avancer(dt, etat.enLecture)
+        relief?.avancer(moteur, dt)
         etat.enLecture || !moteur.calme
     }
 
+    BoxWithConstraints(
+        modifier.testTag("animation_${genre.name.lowercase()}"), contentAlignment = Alignment.Center
+    ) {
+        val largeur = maxWidth
+        val hauteur = maxHeight
+        val pochette: @Composable (androidx.compose.ui.unit.Dp, Modifier) -> Unit = { cote, place ->
+            com.music36.app.ui.Pochette(
+                piste?.pochette, place.size(cote).testTag("pochette_animee"), coins = 8.dp
+            )
+        }
+        when (if (avecPochette) genre.pochette else PlacePochette.INTEGREE) {
+            PlacePochette.DESSUS -> Column(
+                Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                pochette(minOf(largeur, hauteur * 0.5f), Modifier)
+                Dessin(genre, moteur, relief, image, etat, carte, avecPochette, fond,
+                    Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), surReliefImpossible)
+            }
+            PlacePochette.INTEGREE -> Dessin(
+                genre, moteur, relief, image, etat, carte, avecPochette, fond,
+                Modifier.fillMaxSize(), surReliefImpossible
+            )
+            PlacePochette.CENTRE, PlacePochette.CIEL -> {
+                Dessin(genre, moteur, relief, image, etat, carte, avecPochette, fond,
+                    Modifier.fillMaxSize(), surReliefImpossible)
+                val centre = genre.pochette == PlacePochette.CENTRE
+                pochette(
+                    minOf(maxWidth, maxHeight) * if (centre) 0.44f else 0.54f,
+                    if (centre) Modifier else Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+@UnstableApi
+@Composable
+private fun Dessin(
+    genre: AnimationRetro, moteur: MoteurAnimation, relief: SceneAnimation?, image: LongState,
+    etat: EtatLecture, carte: CarteMorceau?, avecPochette: Boolean, plan: Color, modifier: Modifier,
+    surReliefImpossible: () -> Unit
+) {
+    val lecteur = LocalActions.current.lecteur
+    val piste = etat.piste
     val vif = MaterialTheme.colorScheme.primary
     val second = MaterialTheme.colorScheme.tertiary
     val fond = MaterialTheme.colorScheme.surfaceContainerHighest
     val encre = MaterialTheme.colorScheme.onSurface
 
-    Column(Modifier.fillMaxSize().testTag("animation_retro")) {
-        BarreTitreRetro("${genre.libelle} · ${piste?.titre ?: "Aucune lecture"}", etat.enLecture)
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val cote = minOf(maxWidth, maxHeight)
-            when (genre) {
-                AnimationRetro.SPECTRE -> Canvas(Modifier.fillMaxSize()) {
+    if (relief != null) {
+        VueReliefAnime(genre, relief, image, vif, second, plan, surReliefImpossible, modifier)
+        return
+    }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val cote = minOf(maxWidth, maxHeight)
+        when (genre) {
+            AnimationRetro.SPECTRE -> Canvas(Modifier.fillMaxSize()) {
+                image.longValue
+                dessinerSpectre(moteur, vif, second)
+            }
+
+            AnimationRetro.HALO -> {
+                Canvas(Modifier.fillMaxSize()) {
                     image.longValue
-                    dessinerSpectre(moteur, vif, second)
+                    dessinerHalo(moteur, vif, second, plein = !avecPochette)
                 }
-
-                AnimationRetro.HALO -> {
-                    Canvas(Modifier.fillMaxSize()) {
+                if (avecPochette) Box(
+                    Modifier.size(cote * 0.46f).graphicsLayer {
                         image.longValue
-                        dessinerHalo(moteur, vif, second)
-                    }
-                    Box(
-                        Modifier.size(cote * 0.46f).graphicsLayer {
-                            image.longValue
-                            val e = 1f + moteur.grave * 0.08f
-                            scaleX = e
-                            scaleY = e
-                        }.clip(CircleShape)
-                    ) { com.music36.app.ui.Pochette(piste?.pochette, Modifier.fillMaxSize()) }
-                }
+                        val e = 1f + moteur.grave * 0.08f
+                        scaleX = e
+                        scaleY = e
+                    }.clip(CircleShape)
+                ) { com.music36.app.ui.Pochette(piste?.pochette, Modifier.fillMaxSize()) }
+            }
 
-                AnimationRetro.ONDES -> Canvas(Modifier.fillMaxSize()) {
+            AnimationRetro.ONDES -> Canvas(Modifier.fillMaxSize()) {
+                image.longValue
+                // Sous la pochette quand elle est là, au milieu sinon.
+                dessinerOndes(moteur, vif, second, fond, if (avecPochette) 0.79f else 0.5f)
+            }
+
+            AnimationRetro.VINYLE -> {
+                // Le décor ne lit pas l'horloge : dessiné une fois, il ne coûte plus rien.
+                Canvas(Modifier.fillMaxSize().enTexture()) { dessinerDisque() }
+                Canvas(Modifier.fillMaxSize()) {
                     image.longValue
-                    dessinerOndes(moteur, vif, second, fond)
+                    dessinerRepere(moteur.angle, second)
                 }
-
-                AnimationRetro.VINYLE -> {
-                    // Le décor ne lit pas l'horloge : dessiné une fois, il ne coûte plus rien.
-                    Canvas(Modifier.fillMaxSize().enTexture()) { dessinerDisque() }
-                    Canvas(Modifier.fillMaxSize()) {
+                val rond = Modifier.size(cote * 0.34f)
+                    .graphicsLayer {
                         image.longValue
-                        dessinerRepere(moteur.angle, second)
+                        rotationZ = moteur.angle
+                        compositingStrategy = CompositingStrategy.Offscreen
                     }
-                    Box(
-                        Modifier.size(cote * 0.34f)
-                            .graphicsLayer {
-                                image.longValue
-                                rotationZ = moteur.angle
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
-                            .clip(CircleShape)
-                    ) { com.music36.app.ui.Pochette(piste?.pochette, Modifier.fillMaxSize()) }
-                    Canvas(Modifier.fillMaxSize()) {
-                        image.longValue
-                        val duree = etat.duree.coerceAtLeast(1)
-                        dessinerBras((etat.position.toFloat() / duree).coerceIn(0f, 1f), encre)
-                    }
+                    .clip(CircleShape)
+                if (avecPochette) Box(rond) {
+                    com.music36.app.ui.Pochette(piste?.pochette, Modifier.fillMaxSize())
+                } else Canvas(rond) {
+                    drawCircle(vif)
+                    drawCircle(second, size.width * 0.36f, style = Stroke(size.width * 0.05f))
+                    drawRect(encre.copy(alpha = 0.6f), Offset(size.width * 0.3f, size.height * 0.2f),
+                        Size(size.width * 0.4f, size.height * 0.05f))
                 }
-
-                AnimationRetro.AIGUILLES -> {
-                    Canvas(Modifier.fillMaxSize().enTexture()) {
-                        val h = size.height / 2f
-                        dessinerCadran(Offset(size.width / 2f, h * 0.92f), h, second, encre, fond)
-                        dessinerCadran(Offset(size.width / 2f, h * 1.92f), h, second, encre, fond)
-                    }
-                    Canvas(Modifier.fillMaxSize()) {
-                        image.longValue
-                        val h = size.height / 2f
-                        dessinerAiguille(Offset(size.width / 2f, h * 0.92f), h, moteur.grave, vif, encre)
-                        dessinerAiguille(Offset(size.width / 2f, h * 1.92f), h, moteur.aigu, vif, encre)
-                    }
-                }
-
-                AnimationRetro.PLATEFORME -> Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize()) {
                     image.longValue
-                    dessinerPlateforme(
-                        carte, actions.lecteur.positionExacte(), moteur, vif, second, fond, encre
-                    )
+                    val duree = etat.duree.coerceAtLeast(1)
+                    dessinerBras((etat.position.toFloat() / duree).coerceIn(0f, 1f), encre)
                 }
             }
+
+            AnimationRetro.AIGUILLES -> {
+                Canvas(Modifier.fillMaxSize().enTexture()) {
+                    cadrans { pied, zone -> dessinerCadran(pied, zone, second, encre, fond) }
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    image.longValue
+                    var graves = true
+                    cadrans { pied, zone ->
+                        dessinerAiguille(pied, zone, if (graves) moteur.grave else moteur.aigu, vif, encre)
+                        graves = false
+                    }
+                }
+            }
+
+            AnimationRetro.PLATEFORME -> Canvas(Modifier.fillMaxSize().clipToBounds()) {
+                image.longValue
+                dessinerPlateforme(carte, lecteur.positionExacte(), moteur, vif, second, fond, encre)
+            }
+
+            else -> Unit
         }
+    }
+}
+
+/** Les deux cadrans : côte à côte si la place est large, l'un sur l'autre sinon. */
+private inline fun DrawScope.cadrans(dessiner: DrawScope.(Offset, Size) -> Unit) {
+    if (size.width > size.height * 1.15f) {
+        val zone = Size(size.width / 2f, size.height)
+        dessiner(Offset(zone.width * 0.5f, zone.height * 0.86f), zone)
+        dessiner(Offset(zone.width * 1.5f, zone.height * 0.86f), zone)
+    } else {
+        val zone = Size(size.width, size.height / 2f)
+        dessiner(Offset(size.width / 2f, zone.height * 0.92f), zone)
+        dessiner(Offset(size.width / 2f, zone.height * 1.92f), zone)
     }
 }
 
@@ -281,10 +433,16 @@ private fun DrawScope.dessinerSpectre(m: MoteurAnimation, vif: Color, second: Co
     }
 }
 
-private fun DrawScope.dessinerHalo(m: MoteurAnimation, vif: Color, second: Color) {
+private fun DrawScope.dessinerHalo(m: MoteurAnimation, vif: Color, second: Color, plein: Boolean) {
     val cote = minOf(size.width, size.height)
     val interieur = cote * 0.27f
     val n = MoteurAnimation.BARRES
+    // Sans pochette, un astre bat à sa place.
+    if (plein) {
+        val r = cote * (0.17f + 0.07f * m.grave)
+        drawCircle(vif.copy(alpha = 0.18f), r * 1.35f)
+        drawCircle(lerp(vif, second, m.grave), r)
+    }
     // Les deux moitiés se répondent : graves en bas, aigus en haut.
     for (i in 0 until n * 2) {
         val b = if (i < n) i else 2 * n - 1 - i
@@ -308,10 +466,14 @@ private val pinceau = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_F
     strokeCap = android.graphics.Paint.Cap.ROUND
 }
 
-private fun DrawScope.dessinerOndes(m: MoteurAnimation, vif: Color, second: Color, fond: Color) {
-    val milieu = size.height / 2f
-    for (k in 1..3) {
-        drawLine(fond, Offset(0f, size.height * k / 4f), Offset(size.width, size.height * k / 4f), 1.5f)
+private fun DrawScope.dessinerOndes(
+    m: MoteurAnimation, vif: Color, second: Color, fond: Color, hauteur: Float
+) {
+    val milieu = size.height * hauteur
+    val ampleur = minOf(milieu, size.height - milieu)
+    for (k in -1..1) {
+        val y = milieu + k * ampleur / 2f
+        drawLine(fond, Offset(0f, y), Offset(size.width, y), 1.5f)
     }
     // Calé sur un passage à zéro en montant : la courbe tient en place au lieu de trembler.
     var debut = 0
@@ -325,7 +487,7 @@ private fun DrawScope.dessinerOndes(m: MoteurAnimation, vif: Color, second: Colo
         var s = 0
         for (i in 0 until POINTS_ONDE) {
             val x = size.width * i / (POINTS_ONDE - 1)
-            val y = milieu - m.onde[debut + i * 4] * milieu * (1.25f - couche * 0.3f)
+            val y = milieu - (m.onde[debut + i * 4] * (1.25f - couche * 0.3f)).coerceIn(-1f, 1f) * ampleur
             if (i > 0) {
                 segments[s++] = x0
                 segments[s++] = y0
@@ -378,9 +540,9 @@ private fun DrawScope.dessinerBras(avancement: Float, encre: Color) {
 }
 
 private fun DrawScope.dessinerCadran(
-    pied: Offset, hauteur: Float, second: Color, encre: Color, fond: Color
+    pied: Offset, zone: Size, second: Color, encre: Color, fond: Color
 ) {
-    val r = rayonCadran(hauteur)
+    val r = rayonCadran(zone)
     fun point(part: Float, rayon: Float) = pied + versCadran(part) * rayon
     val coin = pied - Offset(r, r)
     drawArc(fond, -140f, 70f, false, coin, Size(r * 2, r * 2), style = Stroke(r * 0.05f))
@@ -391,7 +553,7 @@ private fun DrawScope.dessinerCadran(
     }
 }
 
-private fun DrawScope.rayonCadran(hauteur: Float) = minOf(hauteur * 0.8f, size.width * 0.46f)
+private fun rayonCadran(zone: Size) = minOf(zone.height * 0.8f, zone.width * 0.46f)
 
 private fun versCadran(part: Float): Offset {
     val a = (-140f + 100f * part) * PI.toFloat() / 180f
@@ -399,9 +561,9 @@ private fun versCadran(part: Float): Offset {
 }
 
 private fun DrawScope.dessinerAiguille(
-    pied: Offset, hauteur: Float, valeur: Float, vif: Color, encre: Color
+    pied: Offset, zone: Size, valeur: Float, vif: Color, encre: Color
 ) {
-    val r = rayonCadran(hauteur)
+    val r = rayonCadran(zone)
     drawLine(vif, pied, pied + versCadran(valeur) * (r * 0.92f), strokeWidth = 7f, cap = StrokeCap.Round)
     drawCircle(encre, r * 0.05f, pied)
 }
@@ -441,7 +603,8 @@ private fun DrawScope.dessinerPlateforme(
     }
     val graine = carte?.graine ?: 36L
     val fort = (carte?.force(ms) ?: 0f) > 0.86f
-    val case = size.width / 7f
+    // Peu de hauteur, sous la pochette : des cases plus petites, que le saut reste dans l'image.
+    val case = minOf(size.width / 7f, size.height / 3.4f)
     val sol = size.height * 0.74f
     val heros = size.width * 0.28f
 
@@ -450,8 +613,8 @@ private fun DrawScope.dessinerPlateforme(
         val x = k * size.width / 4f - (avance * case * 0.25f) % (size.width / 4f)
         drawCircle(fond.copy(alpha = 0.6f), size.width * (0.2f + 0.02f * m.grave), Offset(x, sol + size.width * 0.06f))
     }
-    val premier = floor(avance - 2.5f).toInt()
-    for (i in premier..premier + 10) {
+    val premier = floor(avance - heros / case - 0.5f).toInt()
+    for (i in premier..premier + ceil(size.width / case).toInt() + 3) {
         val x = heros + (i - avance) * case - case / 2f
         val genre = caseDe(graine, i)
         if (genre != CaseSol.TROU) {

@@ -30,6 +30,8 @@ négociables :
 - Un dossier illisible est journalisé et sauté ; une racine dont l'autorisation a été révoquée est
   ignorée **sans supprimer ses pistes** — sinon un simple redémarrage après révocation viderait la
   bibliothèque.
+- ⚠️ **Un dossier qui ne répond pas n'est pas un dossier vide** (6.2). Carte SD retirée, ou pas encore montée
+  au lancement : ses titres et ses playlists restent. Voir [SCAN_AND_LIBRARY.md](SCAN_AND_LIBRARY.md).
 
 ## Ce qui n'est pas relu
 

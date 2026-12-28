@@ -202,6 +202,8 @@ sealed interface ActionRetro {
 
     /** Change ce qui s'affiche derrière la pochette, sur l'écran de lecture. */
     data class ChoisirFond(val fond: FondLecteur) : ActionRetro
+    /** L'animation du lecteur : son rang, `VUE_POCHETTE` ou `VUE_PAROLES`. */
+    data class ChoisirVue(val vue: Int) : ActionRetro
 
     /** Choisit la teinte, quand le fond est une couleur unie. */
     data class ChoisirCouleurFond(val index: Int) : ActionRetro

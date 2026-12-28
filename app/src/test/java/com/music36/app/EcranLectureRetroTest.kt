@@ -174,7 +174,7 @@ class EcranLectureRetroTest {
     @Test
     fun `le bouton avance-recul change ce que commande la molette`() {
         afficherLecture()
-        regle.onNodeWithText("Tournez pour le volume · centre : pause · centre maintenu : actions")
+        regle.onNodeWithText("Volume · touchez l'écran : animations · centre maintenu : menu")
             .assertExists()
 
         regle.onNodeWithTag("bouton_position").performClick()
@@ -185,7 +185,7 @@ class EcranLectureRetroTest {
         // Réappuyer rend la molette au volume : les modes sont des bascules, pas des allers simples.
         regle.onNodeWithTag("bouton_position").performClick()
         regle.waitForIdle()
-        regle.onNodeWithText("Tournez pour le volume · centre : pause · centre maintenu : actions")
+        regle.onNodeWithText("Volume · touchez l'écran : animations · centre maintenu : menu")
             .assertExists()
     }
 
@@ -211,7 +211,7 @@ class EcranLectureRetroTest {
         regle.onNodeWithText("d'origine").assertExists()
         regle.onNodeWithTag("bouton_vitesse").performClick()
         regle.waitForIdle()
-        regle.onNodeWithText("Tournez pour le volume", substring = true).assertExists()
+        regle.onNodeWithText("Volume ·", substring = true).assertExists()
     }
 
     @Test

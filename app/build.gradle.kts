@@ -34,8 +34,8 @@ android {
         applicationId = "com.music36.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "6.1"
+        versionCode = 51
+        versionName = "6.2"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -108,6 +108,11 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// Le schéma de chaque version de la base, gardé avec le code : c'est la référence d'une migration.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

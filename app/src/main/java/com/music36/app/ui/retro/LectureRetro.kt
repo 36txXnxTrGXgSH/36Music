@@ -79,6 +79,19 @@ import androidx.compose.ui.graphics.Color
 import com.music36.app.data.COULEURS_FOND
 import com.music36.app.data.EtatReglages
 import com.music36.app.data.FondLecteur
+import com.music36.app.data.Piste
+import com.music36.app.data.VUE_POCHETTE
+import com.music36.app.lecture.InfoSortie
+import com.music36.app.lecture.InfoSortieMaterielle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.delay
 import com.music36.app.ui.LocalReglages
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -192,7 +205,9 @@ internal fun EcranLectureRetro(
     onAjouterAPlaylist: () -> Unit = {},
     /** Ouvre la liste des playlists qui contiennent ce titre, et permet de l'en retirer. */
     onAppartenance: () -> Unit = {},
-    onParoles: () -> Unit = {}
+    onParoles: () -> Unit = {},
+    /** Toucher l'écran : pochette, animations, paroles, et l'on recommence. */
+    onVueSuivante: () -> Unit = {}
 ) {
     val actions = LocalActions.current
     val etat = LocalEtatLecture.current
@@ -321,113 +336,42 @@ internal fun EcranLectureRetro(
         // la barre et lui une bande vide de la couleur du thème que rien ne justifiait. Il
         // remplit maintenant le cadre entier ; les textes se posent dessus, protégés par le
         // voile que pose `FondDePochette`.
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            FondDePochette(piste.pochette, reglages)
+        val relief = LocalReliefPossible.current
+        val animation = reglages.animationEnVue(relief)
+        Box(
+            Modifier.fillMaxWidth().weight(1f).testTag("vue_lecteur").clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = "Changer d'animation", onClick = onVueSuivante
+            )
+        ) {
+            FondDePochette(piste.pochette, reglages, animation != null)
 
             Column(Modifier.fillMaxSize()) {
-                // ⚠️ Disposition en **colonne**, avec une pochette de taille calculée.
-                //
-                // La version précédente posait la pochette et les informations côte à
-                // côte, la pochette en `fillMaxHeight().aspectRatio(1f)` : sur un écran
-                // haut, elle réclamait une largeur égale à la hauteur disponible, dévorait
-                // toute la rangée et la colonne de texte se retrouvait à zéro pixel. On ne
-                // voyait plus que la pochette. Ici la place de chacun est décidée d'avance
-                // à partir des contraintes réelles.
-                BoxWithConstraints(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    // On donne à la pochette **toute** la place que les textes ne réclament
-                    // pas : sur un écran haut, une fraction de la hauteur laissait deux
-                    // grandes bandes vides.
-                    val cote = minOf(maxWidth, maxHeight - RESERVE_TEXTES).coerceAtLeast(96.dp)
-
-                    Column(
-                        Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            piste.titre,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            piste.artisteAffiche,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        EtoilesRetro(notes[piste.uri] ?: 0) { note ->
-                            portee.launch { actions.depot.noter(piste.uri, note) }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Pochette(piste.pochette, Modifier.size(cote), coins = 6.dp)
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            listOfNotNull(
-                                piste.album.takeIf { it.isNotBlank() },
-                                if (piste.annee > 0) piste.annee.toString() else null
-                            ).joinToString(" · ").ifBlank { "Album inconnu" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 3.dp)
+                when {
+                    animation != null -> VueAvecTitre(piste, Modifier.weight(1f)) {
+                        val seule = reglages.animationSeule
+                        VueAnimation(
+                            animation, etat, avecPochette = !seule,
+                            fond = fondUni(reglages), modifier = Modifier.fillMaxWidth().weight(1f)
                         ) {
-                            if (piste.hauteResolution) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    shape = RoundedCornerShape(3.dp)
-                                ) {
-                                    Text(
-                                        "Hi-Res",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 4.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(5.dp))
-                            }
-                            // La qualité décodée l'emporte sur les étiquettes du
-                            // fichier : c'est ce qui sort vraiment du décodeur.
-                            Text(
-                                sortieDecodee?.resume()?.takeIf { it.isNotBlank() }
-                                    ?: piste.qualite().ifBlank { "Qualité inconnue" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            // Le relief n'est pas passé : on revient à une animation à plat, une fois.
+                            actions.depot.modifierReglages { it.avecAnimation(AnimationRetro.SPECTRE) }
+                            actions.message("Ce téléphone n'arrive pas à dessiner cette animation")
                         }
-
-                        materiel?.let {
-                            Text(
-                                it.resume(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        if (!seule) AlbumEtQualite(piste, sortieDecodee, materiel)
                     }
+
+                    reglages.parolesEnVue -> VueAvecTitre(piste, Modifier.weight(1f)) {
+                        LignesDeParoles(
+                            paroles, null, actions.lecteur::positionExacte,
+                            Modifier.fillMaxWidth().weight(1f)
+                        )
+                    }
+
+                    else -> VuePochette(
+                        piste, notes[piste.uri] ?: 0, sortieDecodee, materiel,
+                        Modifier.weight(1f)
+                    ) { note -> portee.launch { actions.depot.noter(piste.uri, note) } }
                 }
 
                 // ⚠️ **Une seule barre, quelle que soit l'information.** Volume, vitesse
@@ -481,7 +425,162 @@ internal fun EcranLectureRetro(
                     }
                 }
             }
+            EtiquetteDeVue(
+                if (reglages.vueLecteur == VUE_POCHETTE) "Pochette" else reglages.nomDeLaVue(relief),
+                reglages.vueLecteur, Modifier.align(Alignment.Center)
+            )
         }
+    }
+}
+
+/** Vrai si ce téléphone sait dessiner les animations en volume. */
+internal val LocalReliefPossible = staticCompositionLocalOf { false }
+
+/** Le nom de la vue, le temps de le lire, quand on vient d'en changer. */
+@Composable
+private fun EtiquetteDeVue(nom: String, vue: Int, modifier: Modifier) {
+    var montree by remember { mutableIntStateOf(vue) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(vue) {
+        if (vue == montree) return@LaunchedEffect
+        montree = vue
+        visible = true
+        delay(1_300)
+        visible = false
+    }
+    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.9f),
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface
+        ) {
+            Text(
+                nom, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp).testTag("etiquette_vue")
+            )
+        }
+    }
+}
+
+@Composable
+private fun TitreEtArtiste(piste: Piste) {
+    Text(
+        piste.titre,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+    )
+    Text(
+        piste.artisteAffiche,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/** Le titre en tête, et toute la place pour ce qui suit : une animation, ou les paroles. */
+@Composable
+private fun VueAvecTitre(piste: Piste, modifier: Modifier, contenu: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        TitreEtArtiste(piste)
+        Spacer(Modifier.height(6.dp))
+        contenu()
+    }
+}
+
+/**
+ * La vue de toujours : étoiles, pochette, album et qualité.
+ *
+ * ⚠️ Disposition en **colonne**, avec une pochette de taille calculée. Côte à côte, la pochette en
+ * `aspectRatio(1f)` réclamait sur un écran haut toute la largeur, et le texte tombait à zéro pixel.
+ * Ici la place de chacun est décidée d'avance, à partir des contraintes réelles.
+ */
+@Composable
+private fun VuePochette(
+    piste: Piste, note: Int, sortieDecodee: InfoSortie?, materiel: InfoSortieMaterielle?,
+    modifier: Modifier, onNoter: (Int) -> Unit
+) {
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+        // On donne à la pochette **toute** la place que les textes ne réclament pas : sur un écran
+        // haut, une fraction de la hauteur laissait deux grandes bandes vides.
+        val cote = minOf(maxWidth, maxHeight - RESERVE_TEXTES).coerceAtLeast(96.dp)
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            TitreEtArtiste(piste)
+            EtoilesRetro(note, onNoter)
+            Spacer(Modifier.height(4.dp))
+            Pochette(piste.pochette, Modifier.size(cote), coins = 6.dp)
+            Spacer(Modifier.height(8.dp))
+            AlbumEtQualite(piste, sortieDecodee, materiel)
+        }
+    }
+}
+
+@Composable
+private fun AlbumEtQualite(piste: Piste, sortieDecodee: InfoSortie?, materiel: InfoSortieMaterielle?) {
+    Text(
+        listOfNotNull(
+            piste.album.takeIf { it.isNotBlank() },
+            if (piste.annee > 0) piste.annee.toString() else null
+        ).joinToString(" · ").ifBlank { "Album inconnu" },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 3.dp)
+    ) {
+        if (piste.hauteResolution) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(3.dp)
+            ) {
+                Text(
+                    "Hi-Res",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+            Spacer(Modifier.width(5.dp))
+        }
+        // La qualité décodée l'emporte sur les étiquettes du
+        // fichier : c'est ce qui sort vraiment du décodeur.
+        Text(
+            sortieDecodee?.resume()?.takeIf { it.isNotBlank() }
+                ?: piste.qualite().ifBlank { "Qualité inconnue" },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+
+    materiel?.let {
+        Text(
+            it.resume(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -769,12 +868,10 @@ private fun DrawScope.dessinerBarre(
  * couleur de l'album sans rien lui emprunter d'autre.
  */
 @Composable
-private fun FondDePochette(pochette: String?, reglages: EtatReglages) {
-    val fond = FondLecteur.entries.getOrElse(reglages.fondLecteurRetro) { FondLecteur.DEFAUT }
-    when (fond) {
-        FondLecteur.DEFAUT -> Unit
-
-        FondLecteur.POCHETTE_FLOUE -> if (pochette != null) {
+private fun FondDePochette(pochette: String?, reglages: EtatReglages, animee: Boolean) {
+    when (reglages.fondLecteur) {
+        // ⚠️ La pochette floutée ne se mêle à aucune animation : l'une ou l'autre.
+        FondLecteur.POCHETTE_FLOUE -> if (pochette != null && !animee) {
             Pochette(
                 pochette,
                 Modifier
@@ -794,9 +891,15 @@ private fun FondDePochette(pochette: String?, reglages: EtatReglages) {
             )
         }
 
-        FondLecteur.COULEUR -> {
-            val couleur = COULEURS_FOND.getOrElse(reglages.couleurFondRetro) { COULEURS_FOND.first() }
-            Box(Modifier.fillMaxSize().background(Color(couleur.argb)))
-        }
+        FondLecteur.COULEUR -> Box(Modifier.fillMaxSize().background(fondUni(reglages)))
+
+        else -> Unit
     }
 }
+
+/** La couleur derrière une animation : la teinte choisie, ou celle du thème. */
+@Composable
+private fun fondUni(reglages: EtatReglages): Color =
+    if (reglages.fondLecteur == FondLecteur.COULEUR) {
+        Color(COULEURS_FOND.getOrElse(reglages.couleurFondRetro) { COULEURS_FOND.first() }.argb)
+    } else MaterialTheme.colorScheme.surfaceContainerLow

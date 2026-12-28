@@ -12,6 +12,7 @@ import com.music36.app.data.plusEcoutes
 import com.music36.app.data.trier
 import com.music36.app.lecture.SortieAudio
 import com.music36.app.ui.ActionsUi
+import com.music36.app.ui.retro.arcade.reliefPossible
 import com.music36.app.data.pluriel
 import com.music36.app.data.FondLecteur
 import com.music36.app.data.COULEURS_FOND
@@ -215,9 +216,6 @@ internal fun entreesPour(
                         fleche = true
                     ) { ouvrir(NiveauRetro.FileAttente) }
                 )
-            }
-            if (etat.actif) {
-                add(EntreeRetro("Animations", fleche = true) { ouvrir(NiveauExtra.Animation) })
             }
             // Vortex et les casse-briques se jouent sans musique : l'entrée est toujours là.
             add(EntreeRetro("Jeux", fleche = true) { ouvrir(NiveauExtra.Jeux) })
@@ -1059,7 +1057,11 @@ internal fun entreesPour(
                     valeur = ReglageNumerique.TONALITE.texte(reglages.tonalite),
                     fleche = true
                 ) { ouvrir(NiveauRetro.ParamNombre(ReglageNumerique.TONALITE)) },
-                EntreeRetro("Animations", fleche = true) { ouvrir(NiveauExtra.Animation) },
+                EntreeRetro(
+                    "Animation",
+                    valeur = reglages.nomDeLaVue(reliefPossible(actions.app)),
+                    fleche = true
+                ) { ouvrir(NiveauExtra.Animations) },
                 EntreeRetro("Jouer avec ce titre", fleche = true) { ouvrir(NiveauExtra.Jeux) },
                 EntreeRetro("Lire ensuite") {
                     actions.lecteur.jouerEnsuite(listOf(piste))
@@ -1116,11 +1118,14 @@ internal fun entreesPour(
             ) { ouvrir(NiveauRetro.ConfigurationsRetro) },
             EntreeRetro(
                 "Fond du lecteur",
-                detail = FondLecteur.entries.getOrElse(reglages.fondLecteurRetro) {
-                    FondLecteur.DEFAUT
-                }.libelle,
+                detail = reglages.fondChoisi.libelle,
                 fleche = true
             ) { ouvrir(NiveauRetro.FondLecteurRetro) },
+            EntreeRetro(
+                "Animations",
+                detail = reglages.nomDeLaVue(reliefPossible(actions.app)),
+                fleche = true
+            ) { ouvrir(NiveauExtra.Animations) },
             EntreeRetro(
                 "Style molette",
                 detail = StyleMolette.entries.getOrElse(reglages.styleMolette) {
@@ -1255,19 +1260,17 @@ internal fun entreesPour(
             ?.map { ligne -> EntreeRetro(ligne.genre.libelle, detail = ligne.texte) {} }
             ?: listOf(EntreeRetro("Aucune note pour cette version") {})
 
-        // ⚠️ N'agit que sur l'arrière-plan **derrière la pochette**, jamais sur le reste de
-        // l'écran : le texte doit rester lisible quelle que soit l'image.
         NiveauRetro.FondLecteurRetro -> buildList {
             FondLecteur.entries.forEach { fond ->
                 add(
                     EntreeRetro(
                         libelle = fond.libelle,
                         detail = fond.description,
-                        valeur = if (fond.ordinal == reglages.fondLecteurRetro) "choisi" else null
+                        valeur = if (fond == reglages.fondChoisi) "choisi" else null
                     ) { agir(ActionRetro.ChoisirFond(fond)) }
                 )
             }
-            if (reglages.fondLecteurRetro == FondLecteur.COULEUR.ordinal) {
+            if (reglages.fondLecteur == FondLecteur.COULEUR) {
                 COULEURS_FOND.forEachIndexed { index, couleur ->
                     add(
                         EntreeRetro(

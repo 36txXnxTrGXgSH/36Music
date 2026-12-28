@@ -36,6 +36,43 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 51, nom = "6.2", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Touchez l'écran du lecteur pour changer de vue : pochette, animations, puis " +
+                        "paroles. Le même choix se fait en maintenant le bouton central, ou dans " +
+                        "« Réglages de la vue Rétro »."
+                ),
+                ajout("Trois animations en volume : Paysage, Tunnel et Couronne."),
+                ajout(
+                    "Deux fonds de plus pour le lecteur : « Uniquement animations » et « Paroles ». " +
+                        "La pochette floutée, elle, reste sans animation."
+                ),
+                ajout(
+                    "Glisse : pilotez à la molette sur une route née du morceau et assemblez trois " +
+                        "couleurs, ou évitez tous les blocs avec Glisse · Esquive."
+                ),
+                correction(
+                    "Une animation restait immobile avec certains fichiers (24 et 32 bits) et au " +
+                        "passage d'un titre à l'autre."
+                ),
+                correction(
+                    "Carte SD retirée ou pas encore prête : ses titres et ses playlists ne " +
+                        "disparaissent plus de la bibliothèque."
+                ),
+                correction(
+                    "File d'attente : retirer ou déplacer un titre agit bien sur celui que vous " +
+                        "touchez. Et l'arrêt « à la fin du morceau » suit vos avances et la vitesse."
+                ),
+                correction("Des fichiers M4A sans date n'affichent plus « 1904 »."),
+                amelioration(
+                    "Vortex et Casse-briques démarrent plus doucement et accélèrent en jouant. La " +
+                        "raquette de Vortex est plus courte, la molette moins nerveuse."
+                ),
+                amelioration("Les animations demandent nettement moins au processeur.")
+            )
+        ),
+        Nouveaute(
             code = 50, nom = "6.1", date = "décembre 2026",
             lignes = listOf(
                 ajout(

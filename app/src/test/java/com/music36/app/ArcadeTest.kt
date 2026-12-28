@@ -51,7 +51,8 @@ class ArcadeTest {
             val but = sortie(b) + visee
             val ecart = if (p.mode.rond) angleCourt(but - p.raquette) else but - p.raquette
             // Le geste qui comblerait l'écart, borné à un tour de molette par seconde.
-            val parDegre = if (p.mode.rond) Math.toRadians(4.5 / 3.75).toFloat() else 6.5f / 3.75f
+            val parDegre = if (p.mode.rond) Math.toRadians(PartieArcade.CRAN_VORTEX[1] / 3.75).toFloat()
+            else PartieArcade.CRAN_BRIQUES[1] / 3.75f
             p.tourner((ecart / parDegre * 0.25f).coerceIn(-360f * dt, 360f * dt))
         }
 
@@ -293,17 +294,59 @@ class ArcadeTest {
             return abs(p.raquette - avant)
         }
         // Dix crans lents.
-        assertEquals(45f, Math.toDegrees(course(ModeArcade.VORTEX, 0.75f, 50).toDouble()).toFloat(), 1f)
-        assertEquals(65f, course(ModeArcade.BRIQUES, 0.75f, 50), 1.5f)
+        assertEquals(27f, Math.toDegrees(course(ModeArcade.VORTEX, 0.75f, 50).toDouble()).toFloat(), 1f)
+        assertEquals(43f, course(ModeArcade.BRIQUES, 0.75f, 50), 1.5f)
         // Les mêmes, vite : la raquette va plus loin ; pas en pilotage assisté.
         assertTrue(course(ModeArcade.BRIQUES, 12.5f, 6) > course(ModeArcade.BRIQUES, 0.75f, 100) * 1.15f)
         assertEquals(
             course(ModeArcade.BRIQUES, 0.75f, 100, true), course(ModeArcade.BRIQUES, 12.5f, 6, true), 1.5f
         )
         for (s in 0..2) {
-            assertTrue(PartieArcade.CRAN_VORTEX[s] in 3f..6f)
-            assertTrue(PartieArcade.CRAN_BRIQUES[s] in 4f..8f)
+            assertTrue(PartieArcade.CRAN_VORTEX[s] in 1.5f..4f)
+            assertTrue(PartieArcade.CRAN_BRIQUES[s] in 2.5f..6f)
         }
+    }
+
+    @Test
+    fun `la balle part doucement et accelere tant qu'on la garde`() {
+        for (mode in ModeArcade.entries) {
+            val p = PartieArcade(mode, OptionsArcade(entrainement = true, bonus = false), 5)
+            p.centre()
+            val depart = p.vitesse
+            // Du fond du puits au bord, ou du haut à la raquette : le temps de réagir.
+            val secondes = (if (mode.rond) RAYON_RAQUETTE else HAUT_RAQUETTE) / depart
+            assertTrue("$mode : $secondes s", secondes > if (mode.rond) 1.6f else 2.4f)
+            val joueur = Joueur(p, 0.15f, 3)
+            var plus = depart
+            repeat(60 * 120) {
+                if (p.niveau > 1 || p.etape == EtapeArcade.NIVEAU_FINI) return@repeat
+                joueur.image(1f / 60f)
+                p.avancer(1f / 60f)
+                p.evenements.clear()
+                assertTrue("jamais de bond", p.vitesse < plus * 1.01f)
+                plus = maxOf(plus, p.vitesse)
+            }
+            assertTrue("$mode : $depart puis $plus", plus > depart * 1.2f)
+            assertTrue("$mode : $plus", plus <= depart * 1.501f)
+        }
+    }
+
+    @Test
+    fun `une balle perdue rend un depart lent`() {
+        val p = PartieArcade(ModeArcade.BRIQUES, OptionsArcade(entrainement = true, bonus = false), 5)
+        p.centre()
+        val depart = p.vitesse
+        var perdues = 0
+        repeat(60 * 60) {
+            if (p.etape == EtapeArcade.JEU) p.tourner(9f)
+            p.avancer(1f / 60f)
+            if (p.evenements.any { it.fait == Fait.PERDUE }) {
+                perdues++
+                assertEquals(depart, p.vitesse, 0.01f)
+            }
+            p.evenements.clear()
+        }
+        assertTrue(perdues > 2)
     }
 
     @Test

@@ -40,7 +40,7 @@ DefaultRenderersFactory(this)
 
 Une `MediaSession` republie sa file entière vers la session du **système** à chaque changement,
 et `MediaSessionLegacyStub.setQueue()` ne la tronque jamais — alors que media3 se donne par
-ailleurs 256 Ko de marge. Un `MediaItem` de ce projet pèse ~1 550 octets (`GrandeFileTest`) :
+ailleurs 256 Ko de marge. Un `MediaItem` de ce projet pèse ~1 550 octets :
 au-delà d'environ 168 titres, la transaction dépasse ce que le noyau accepte et la commande est
 perdue **en silence**, le `MediaController` l'ayant déjà appliquée chez lui. D'où, pendant
 plusieurs versions, un écran parfaitement juste devant un lecteur resté sur l'ancienne file.
@@ -124,7 +124,8 @@ suivait le tirage — c'est exactement ce que montrait l'écran « file d'attent
 `ordreDeLecture(chronologie, melange)` remonte le vrai parcours, de `getFirstWindowIndex` en
 `getNextWindowIndex`. `Lecteur` garde à côté la table `positionsVues`, qui ramène chaque ligne
 affichée à la position que le lecteur, lui, connaît : sans elle, toucher la troisième ligne d'une
-file mélangée lancerait le troisième titre de l'alphabet.
+file mélangée lancerait le troisième titre de l'alphabet. Depuis la 6.2, **retirer et déplacer** passent aussi
+par elle : ils agissaient jusque-là sur le rang du lecteur, donc sur un autre titre.
 
 ## Aléatoire et répétition
 
