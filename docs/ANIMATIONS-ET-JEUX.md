@@ -34,3 +34,35 @@ Rétro est visible, sinon une animation s'ouvre sur du vide. Écran éteint, rie
 
 À la molette, il suffit d'**être en place** au bon moment ; aux doigts, il faut toucher en rythme. La
 partition vient de l'empreinte du son : le même titre donne toujours la même partie.
+
+## Vortex, Casse-briques, Bibliothèque (`jeux/arcade/`, `ui/retro/arcade/`)
+
+- **Tout se compte en unités logiques** (1080 de large). La molette, la physique et les collisions
+  ignorent les pixels ; `Cadre` pose le terrain dans la place disponible.
+- **Physique à pas fixe** (1/120 s) et dessin interpolé : `PartieArcade` n'a ni horloge ni écran. Même
+  graine, mêmes gestes, même partie, à 30 comme à 120 images par seconde — un test le vérifie.
+- **Sous-pas** d'un demi-rayon de balle, et **une seule brique par coup, la plus proche** : à la
+  jointure de deux briques, le rebond partirait sinon dans le mauvais sens.
+- **La molette envoie des degrés, pas des crans** (`onAngle`). Un cran vaut 1/96 de tour : 4,5° dans
+  Vortex, 6,5 unités ailleurs, avec un élan au-delà de 200 °/s et un lissage de 35 ms. L'écran
+  d'entraînement affiche ce que le doigt envoie et l'écrit dans le journal (`36Music/Molette`).
+- ⚠️ En pleine partie, un pouce qui se pose et se relève ferait « suivant » ou MENU. MENU **suspend**
+  donc d'abord, et ⏮ ⏯ ⏭ n'agissent qu'en pause.
+- **La difficulté se mesure** : `ArcadeTest` fait jouer un joueur simulé, au doigt limité à un tour par
+  seconde et à la visée imparfaite. Un joueur moyen doit tenir quelques minutes.
+
+### Le relief
+
+- Un cylindre de rayon 1 vu dans l'axe, à la profondeur `540 / r`, se projette **exactement** au rayon
+  logique `r`. Le puits en volume tombe donc sur le jeu à plat, et la physique n'en sait rien.
+- La partie avance sur le fil principal et remplit `SceneRelief` ; le fil d'OpenGL la recopie sous
+  verrou. Une seule passe de volumes (briques instanciées), puis halo léger et vignette.
+- **Repli à plat** si OpenGL ES 3 manque, si l'appareil a peu de mémoire, si un nuanceur est refusé, ou
+  si l'on reste sous 40 images par seconde après avoir baissé la finesse aux trois quarts (`Allure`).
+
+Mesuré sur un motorola edge 60 en pleine partie, tous fils compris : environ 70 % d'un cœur quand le
+doigt tourne, 100 à 115 % quand il est levé, à plat (120 images par seconde) comme en relief (105).
+Zéro en pause et une fois le niveau fini.
+
+⚠️ Le pourcentage **monte** quand on ne touche plus l'écran : le système baisse alors la fréquence du
+processeur, et le même travail prend plus longtemps. Ne comparer que des mesures faites pareil.

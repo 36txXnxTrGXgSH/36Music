@@ -112,6 +112,17 @@ data class EtatReglages(
     val jeuAuxDoigts: Boolean = false,
     /** Retard du son sur l'image, en millisecondes : une enceinte Bluetooth en a. */
     val decalageJeu: Int = 0,
+    // Les jeux de balle : Vortex, Casse-briques et Bibliothèque.
+    /** Le relief : la même partie, dessinée en volume. */
+    val arcade3d: Boolean = false,
+    /** L'ordinal de `PaletteArcade`. */
+    val arcadePalette: Int = 0,
+    val arcadeBonus: Boolean = true,
+    val arcadeAssiste: Boolean = false,
+    val arcadeEntrainement: Boolean = false,
+    /** 0 douce, 1 normale, 2 vive. */
+    val arcadeSensibilite: Int = 1,
+    val arcadeBruitages: Boolean = true,
     // --- Égaliseur ---
     val egaliseurActif: Boolean = false,
     val egaliseurPreset: Int = -1,
@@ -191,6 +202,13 @@ class Reglages(private val contexte: Context) {
         niveauJeu = p[Cles.niveauJeu] ?: 0,
         jeuAuxDoigts = p[Cles.jeuAuxDoigts] ?: false,
         decalageJeu = p[Cles.decalageJeu] ?: 0,
+        arcade3d = p[Cles.arcade3d] ?: false,
+        arcadePalette = p[Cles.arcadePalette] ?: 0,
+        arcadeBonus = p[Cles.arcadeBonus] ?: true,
+        arcadeAssiste = p[Cles.arcadeAssiste] ?: false,
+        arcadeEntrainement = p[Cles.arcadeEntrainement] ?: false,
+        arcadeSensibilite = p[Cles.arcadeSensibilite] ?: 1,
+        arcadeBruitages = p[Cles.arcadeBruitages] ?: true,
         egaliseurActif = p[Cles.egaliseurActif] ?: false,
         egaliseurPreset = p[Cles.egaliseurPreset] ?: -1,
         egaliseurBandes = p[Cles.egaliseurBandes] ?: "",
@@ -260,6 +278,13 @@ class Reglages(private val contexte: Context) {
             p[Cles.niveauJeu] = nouveau.niveauJeu
             p[Cles.jeuAuxDoigts] = nouveau.jeuAuxDoigts
             p[Cles.decalageJeu] = nouveau.decalageJeu
+            p[Cles.arcade3d] = nouveau.arcade3d
+            p[Cles.arcadePalette] = nouveau.arcadePalette
+            p[Cles.arcadeBonus] = nouveau.arcadeBonus
+            p[Cles.arcadeAssiste] = nouveau.arcadeAssiste
+            p[Cles.arcadeEntrainement] = nouveau.arcadeEntrainement
+            p[Cles.arcadeSensibilite] = nouveau.arcadeSensibilite
+            p[Cles.arcadeBruitages] = nouveau.arcadeBruitages
             p[Cles.egaliseurActif] = nouveau.egaliseurActif
             p[Cles.egaliseurPreset] = nouveau.egaliseurPreset
             p[Cles.egaliseurBandes] = nouveau.egaliseurBandes
@@ -319,6 +344,13 @@ class Reglages(private val contexte: Context) {
         val niveauJeu = intPreferencesKey("niveau_jeu")
         val jeuAuxDoigts = booleanPreferencesKey("jeu_aux_doigts")
         val decalageJeu = intPreferencesKey("decalage_jeu")
+        val arcade3d = booleanPreferencesKey("arcade_3d")
+        val arcadePalette = intPreferencesKey("arcade_palette")
+        val arcadeBonus = booleanPreferencesKey("arcade_bonus")
+        val arcadeAssiste = booleanPreferencesKey("arcade_assiste")
+        val arcadeEntrainement = booleanPreferencesKey("arcade_entrainement")
+        val arcadeSensibilite = intPreferencesKey("arcade_sensibilite")
+        val arcadeBruitages = booleanPreferencesKey("arcade_bruitages")
         val egaliseurActif = booleanPreferencesKey("egaliseur_actif")
         val egaliseurPreset = intPreferencesKey("egaliseur_preset")
         val egaliseurBandes = stringPreferencesKey("egaliseur_bandes")

@@ -85,6 +85,8 @@ fun Molette(
     onZone: (ZoneMolette) -> Unit,
     /** Appui maintenu au centre : ouvre le menu d'actions de la ligne sélectionnée. */
     onAppuiLong: () -> Unit = {},
+    /** Chaque mouvement du doigt sur l'anneau, en degrés : plus fin qu'un cran, pour les jeux. */
+    onAngle: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val vue = LocalView.current
@@ -134,6 +136,7 @@ fun Molette(
     val cranCourant by rememberUpdatedState(onCran)
     val zoneCourante by rememberUpdatedState(onZone)
     val appuiLongCourant by rememberUpdatedState(onAppuiLong)
+    val angleCourant by rememberUpdatedState(onAngle)
     val teinteChoisie = COULEURS_MOLETTE.getOrNull(reglages.couleurMolette)
         ?.takeIf { reglages.couleurMolette > 0 }
         ?.let { Color(it.argb) }
@@ -231,6 +234,7 @@ fun Molette(
                             while (delta < -Math.PI) delta += (2 * Math.PI).toFloat()
                             angle = actuel
                             accumule += delta
+                            if (delta != 0f) angleCourant(Math.toDegrees(delta.toDouble()).toFloat())
                             while (abs(accumule) >= PAS_ANGLE) {
                                 val sens = sign(accumule).toInt()
                                 accumule -= sens * PAS_ANGLE

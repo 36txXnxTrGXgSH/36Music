@@ -1,6 +1,8 @@
 package com.music36.app.jeux
 
 import android.content.Context
+import com.music36.app.jeux.arcade.ModeArcade
+import com.music36.app.jeux.arcade.PartieArcade
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,11 +33,38 @@ class Records(contexte: Context, private val portee: CoroutineScope) {
         uri: String, jeu: Jeu, niveau: NiveauJeu, molette: Boolean, feuille: Feuille
     ): Boolean {
         if (feuille.score <= (de(uri, jeu, niveau, molette)?.score ?: 0L)) return false
-        _tous.value += cle(uri, jeu, niveau, molette) to
+        retenir(
+            cle(uri, jeu, niveau, molette),
             Record(feuille.score, feuille.precision, feuille.meilleure, feuille.etoiles)
+        )
+        return true
+    }
+
+    /**
+     * Les jeux de balle : aucun titre en cause. `serie` y garde le meilleur combo, `etoiles` le
+     * niveau atteint.
+     */
+    fun deArcade(mode: ModeArcade, assiste: Boolean): Record? = _tous.value[cleArcade(mode, assiste)]
+
+    fun proposerArcade(partie: PartieArcade): Boolean {
+        val options = partie.options
+        // À l'entraînement, on ne perd jamais : un score n'y veut rien dire.
+        if (options.entrainement) return false
+        if (partie.score <= (deArcade(partie.mode, options.assiste)?.score ?: 0L)) return false
+        retenir(
+            cleArcade(partie.mode, options.assiste),
+            Record(partie.score, 0f, partie.meilleurCombo, partie.niveau)
+        )
+        return true
+    }
+
+    private fun cleArcade(mode: ModeArcade, assiste: Boolean) =
+        "ARCADE|${mode.name}|${if (assiste) "assiste" else "normal"}"
+
+    private fun retenir(cle: String, record: Record) {
+        _tous.value += cle to record
         val copie = _tous.value
         portee.launch(Dispatchers.IO) { ecrire(copie) }
-        return true
     }
 
     private fun cle(uri: String, jeu: Jeu, niveau: NiveauJeu, molette: Boolean) =

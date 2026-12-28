@@ -279,6 +279,10 @@ sealed interface ActionRetro {
         val operateur: com.music36.app.data.OperateurRegle
     ) : ActionRetro
 
+    /** L'image derrière le jeu « Bibliothèque » : la vôtre, ou celle d'origine. */
+    data object ChoisirFondDeJeu : ActionRetro
+    data object RetirerFondDeJeu : ActionRetro
+
     data class RenommerPlaylist(val id: Long, val nom: String) : ActionRetro
 
 }

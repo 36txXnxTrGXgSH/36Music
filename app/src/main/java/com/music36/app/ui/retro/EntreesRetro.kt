@@ -218,8 +218,9 @@ internal fun entreesPour(
             }
             if (etat.actif) {
                 add(EntreeRetro("Animations", fleche = true) { ouvrir(NiveauExtra.Animation) })
-                add(EntreeRetro("Jeux", fleche = true) { ouvrir(NiveauExtra.Jeux) })
             }
+            // Vortex et les casse-briques se jouent sans musique : l'entrée est toujours là.
+            add(EntreeRetro("Jeux", fleche = true) { ouvrir(NiveauExtra.Jeux) })
             add(EntreeRetro("Lecture aléatoire", valeur = "${pistes.size} titres") {
                 jouer(pistes, 0, true)
             })

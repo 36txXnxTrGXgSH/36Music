@@ -19,6 +19,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
@@ -31,6 +34,7 @@ import com.music36.app.data.LigneParoles
 import com.music36.app.data.Paroles
 import com.music36.app.data.Piste
 import com.music36.app.jeux.Jeu
+import com.music36.app.jeux.arcade.ModeArcade
 import com.music36.app.ui.retro.AnimationRetro
 import com.music36.app.ui.retro.NiveauExtra
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -502,6 +506,25 @@ class CapturesPresentationTest {
         afficherEnMouvement(etat, NiveauExtra.Partie(Jeu.CIBLES))
         enregistrerEnMouvement("17-cibles", 150, etat)
     }
+
+    private fun jouerAuxBriques(nom: String, mode: ModeArcade, images: Int) {
+        afficherEnMouvement(enLecture("Haute mer"), NiveauExtra.Arcade(mode))
+        repeat(12) {
+            regle.mainClock.advanceTimeByFrame()
+            Thread.sleep(20)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        regle.onNodeWithTag("molette").performTouchInput {
+            swipe(Offset(centerX + width * 0.36f, centerY), Offset(centerX, centerY + width * 0.36f), 150)
+        }
+        enregistrerEnMouvement(nom, images)
+    }
+
+    @Test
+    fun `18 Vortex`() = jouerAuxBriques("18-vortex", ModeArcade.VORTEX, 470)
+
+    @Test
+    fun `19 Bibliothèque`() = jouerAuxBriques("19-bibliotheque", ModeArcade.BIBLIOTHEQUE, 470)
 
     private companion object {
         const val RACINE = "content://com.android.externalstorage.documents/tree/0000-0000%3AMusique"

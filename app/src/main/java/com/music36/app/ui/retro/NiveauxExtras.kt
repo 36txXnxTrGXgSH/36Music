@@ -18,7 +18,11 @@ import com.music36.app.data.Tri
 import com.music36.app.data.valeursProposees
 import com.music36.app.jeux.Jeu
 import com.music36.app.jeux.NiveauJeu
+import com.music36.app.jeux.arcade.ModeArcade
 import com.music36.app.ui.ActionsUi
+import com.music36.app.ui.retro.arcade.FondBibliotheque
+import com.music36.app.ui.retro.arcade.PaletteArcade
+import com.music36.app.ui.retro.arcade.reliefPossible
 
 /**
  * Les niveaux arrivés avec la 5.5 : notes, paroles, boucle A/B et playlists intelligentes.
@@ -45,6 +49,10 @@ sealed interface NiveauExtra : NiveauRetro {
 
     /** Une partie en cours sur le morceau écouté. */
     data class Partie(val jeu: Jeu) : NiveauExtra { override val titre get() = jeu.libelle }
+
+    /** Un jeu de balle : lui se joue avec ou sans musique. */
+    data class Arcade(val mode: ModeArcade) : NiveauExtra { override val titre get() = mode.libelle }
+    data object ReglagesArcade : NiveauExtra { override val titre get() = "Vortex et briques" }
 
     data object Boucle : NiveauExtra { override val titre get() = "Boucle A/B" }
 
@@ -165,13 +173,34 @@ internal fun entreesExtras(
 
         // Pas de liste : ces deux écrans se dessinent seuls.
         NiveauExtra.EcranParoles, is NiveauExtra.PointDeBoucle, NiveauExtra.Animation,
-        is NiveauExtra.Partie -> emptyList()
+        is NiveauExtra.Partie, is NiveauExtra.Arcade -> emptyList()
+
+        NiveauExtra.ReglagesArcade -> reglagesArcade(actions, agir)
 
         NiveauExtra.Jeux -> buildList {
             val reglages = depot.etatReglages.value
             val niveauJeu = NiveauJeu.entries.getOrElse(reglages.niveauJeu) { NiveauJeu.FACILE }
             val piste = etat.piste
-            if (piste == null) add(EntreeRetro("Lancez d'abord un titre") {})
+            ModeArcade.entries.forEach { mode ->
+                val record = actions.app.records.deArcade(mode, reglages.arcadeAssiste)
+                add(
+                    EntreeRetro(
+                        mode.libelle, detail = mode.detail,
+                        valeur = record?.let { "%,d".format(java.util.Locale.FRANCE, it.score) },
+                        fleche = true
+                    ) { ouvrir(NiveauExtra.Arcade(mode)) }
+                )
+            }
+            add(
+                EntreeRetro(
+                    "Réglages de ces trois jeux",
+                    detail = "Relief, couleurs, bonus, entraînement",
+                    fleche = true
+                ) { ouvrir(NiveauExtra.ReglagesArcade) }
+            )
+            if (piste == null) add(
+                EntreeRetro("Pistes et Cibles", detail = "Lancez d'abord un titre : ils suivent sa musique") {}
+            )
             else Jeu.entries.forEach { jeu ->
                 val record = actions.app.records.de(piste.uri, jeu, niveauJeu, !reglages.jeuAuxDoigts)
                 add(
@@ -183,7 +212,7 @@ internal fun entreesExtras(
                     ) { ouvrir(NiveauExtra.Partie(jeu)) }
                 )
             }
-            add(EntreeRetro("Niveau", valeur = niveauJeu.libelle) {
+            add(EntreeRetro("Niveau", detail = "De Pistes et Cibles", valeur = niveauJeu.libelle) {
                 depot.modifierReglages { it.copy(niveauJeu = niveauJeu.suivant().ordinal) }
             })
             add(
@@ -397,6 +426,61 @@ internal fun entreesExtras(
                 }
             }
         }
+    }
+}
+
+/** Les réglages de Vortex, du Casse-briques et de Bibliothèque. */
+@UnstableApi
+private fun reglagesArcade(actions: ActionsUi, agir: (ActionRetro) -> Unit): List<EntreeRetro> {
+    val r = actions.depot.etatReglages.value
+    fun ouiNon(b: Boolean) = if (b) "oui" else "non"
+    fun regler(bloc: (com.music36.app.data.EtatReglages) -> com.music36.app.data.EtatReglages) =
+        actions.depot.modifierReglages(bloc)
+    return buildList {
+        val possible = reliefPossible(actions.app)
+        add(
+            EntreeRetro(
+                "Dessin",
+                detail = if (possible) "Le jeu est le même, seule l'image change"
+                else "Ce téléphone ne sait pas dessiner le relief",
+                valeur = if (r.arcade3d && possible) "en relief" else "à plat"
+            ) { if (possible) regler { it.copy(arcade3d = !it.arcade3d) } }
+        )
+        add(EntreeRetro("Couleurs", valeur = PaletteArcade.de(r.arcadePalette).libelle) {
+            regler { it.copy(arcadePalette = PaletteArcade.de(it.arcadePalette + 1).ordinal) }
+        })
+        add(
+            EntreeRetro(
+                "Vitesse de la raquette",
+                valeur = listOf("douce", "normale", "vive")[r.arcadeSensibilite.coerceIn(0, 2)]
+            ) { regler { it.copy(arcadeSensibilite = (it.arcadeSensibilite + 1) % 3) } }
+        )
+        add(
+            EntreeRetro(
+                "Pilotage assisté", detail = "Raquette plus large, balle plus lente, sans élan",
+                valeur = ouiNon(r.arcadeAssiste)
+            ) { regler { it.copy(arcadeAssiste = !it.arcadeAssiste) } }
+        )
+        add(
+            EntreeRetro(
+                "Entraînement", detail = "Aucune vie perdue, aucun score gardé",
+                valeur = ouiNon(r.arcadeEntrainement)
+            ) { regler { it.copy(arcadeEntrainement = !it.arcadeEntrainement) } }
+        )
+        add(EntreeRetro("Bonus à attraper", valeur = ouiNon(r.arcadeBonus)) {
+            regler { it.copy(arcadeBonus = !it.arcadeBonus) }
+        })
+        add(EntreeRetro("Bruitages", detail = "Par-dessus la musique", valeur = ouiNon(r.arcadeBruitages)) {
+            regler { it.copy(arcadeBruitages = !it.arcadeBruitages) }
+        })
+        val sienne = FondBibliotheque.fichier(actions.app).exists()
+        add(
+            EntreeRetro(
+                "Image de Bibliothèque", detail = "Une photo du téléphone, derrière les livres",
+                valeur = if (sienne) "la vôtre" else "d'origine", fleche = true
+            ) { agir(ActionRetro.ChoisirFondDeJeu) }
+        )
+        if (sienne) add(EntreeRetro("Reprendre l'image d'origine") { agir(ActionRetro.RetirerFondDeJeu) })
     }
 }
 

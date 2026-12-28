@@ -102,6 +102,9 @@ playlists de l'onglet *Playlists*.
 - **Volume égalisé**, éteint par défaut, et barre de lecture à la **vraie forme du morceau**.
 - **Six animations** (spectre, halo, ondes, vinyle, aiguilles, plateforme) et **deux jeux** bâtis sur
   vos morceaux (Pistes, Cibles), à la molette ou aux doigts. Ni micro, ni réseau.
+- **Trois jeux de balle** à la molette, avec ou sans musique : **Vortex** (la raquette tourne au bord
+  d'un puits), **Casse-briques** et **Bibliothèque** (sur une image à vous si vous voulez). À plat ou
+  en relief, 60 à 120 images par seconde, cinq bonus, combo jusqu'à ×8, entraînement.
 
 ### La barre du haut
 
@@ -301,7 +304,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 285 tests
+./gradlew testDebugUnitTest    # 308 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -368,12 +371,15 @@ Six notes détaillent les parties qui se paient cher si on les redécouvre :
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 285 tests, dont :
+`./gradlew testDebugUnitTest` — 308 tests, dont :
 
 - vingt et un qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,
   appui central, retour MENU, validation de la bonne entrée, boutons de l'écran de lecture,
   descente jusqu'à Cover Flow et ouverture d'un album) ;
+- ceux qui **jouent** des centaines de parties de Vortex et de Casse-briques avec un joueur simulé :
+  rien n'est traversé, la même partie donne le même score à 30 comme à 120 images par seconde, et sa
+  durée reste raisonnable ;
 - ceux qui **mesurent le contraste** de chaque palette et de chaque ambiance en clair, sombre et
   AMOLED — le seul filet contre le défaut de lisibilité de la 1.0, qu'aucun test d'affichage
   n'aurait attrapé.

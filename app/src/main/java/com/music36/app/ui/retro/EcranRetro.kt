@@ -57,6 +57,7 @@ import com.music36.app.data.messageDeplacement
 import com.music36.app.data.messageEffacement
 import com.music36.app.data.messageRangement
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.ui.graphics.Color
@@ -99,6 +100,29 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.KeyboardType
 import com.music36.app.data.avertissementReecriture
+import com.music36.app.jeux.arcade.Bruitages
+import com.music36.app.jeux.arcade.EtapeArcade
+import com.music36.app.jeux.arcade.OptionsArcade
+import com.music36.app.jeux.arcade.PartieArcade
+import com.music36.app.ui.retro.arcade.EcranArcadeRetro
+import com.music36.app.ui.retro.arcade.FondBibliotheque
+import com.music36.app.ui.retro.arcade.PaletteArcade
+import com.music36.app.ui.retro.arcade.SessionArcade
+import com.music36.app.ui.retro.arcade.reliefPossible
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
 
 /**
  * L'interface « molette », dans l'esprit des baladeurs à molette d'autrefois.
@@ -174,6 +198,11 @@ fun EcranRetro(
     // La partie en cours, quand on joue. Relancer en fabrique une neuve.
     var session by remember { mutableStateOf<SessionJeu?>(null) }
     var relances by remember { mutableIntStateOf(0) }
+    // Vortex, Casse-briques ou Bibliothèque.
+    var arcade by remember { mutableStateOf<SessionArcade?>(null) }
+    val reliefPossible = remember { reliefPossible(contexte) }
+    // Lu par l'écran des réglages : le fichier de l'image, lui, ne prévient pas quand il change.
+    var fondDeJeu by remember { mutableIntStateOf(0) }
     val dernierFiltre = remember { MemoRetro() }
     val infosEgaliseur by actions.app.egaliseur.infos.collectAsStateWithLifecycle()
     var momentLettre by remember { mutableLongStateOf(0L) }
@@ -299,6 +328,17 @@ fun EcranRetro(
                     ?: "Playlist importée"
             )
             actions.message("Playlist importée")
+        }
+    }
+
+    val choixFondDeJeu = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { fichier ->
+        if (fichier == null) return@rememberLauncherForActivityResult
+        portee.launch {
+            val lue = withContext(Dispatchers.IO) { FondBibliotheque.choisir(contexte, fichier) }
+            fondDeJeu++
+            actions.message(if (lue) "Image choisie" else "Cette image n'a pas pu être lue")
         }
     }
 
@@ -520,6 +560,13 @@ fun EcranRetro(
                 )
             }
 
+            is ActionRetro.ChoisirFondDeJeu -> choixFondDeJeu.launch(arrayOf("image/*"))
+
+            is ActionRetro.RetirerFondDeJeu -> {
+                FondBibliotheque.retirer(contexte)
+                fondDeJeu++
+            }
+
             is ActionRetro.RenommerPlaylist -> saisie = SaisieRetro(
                 titre = "Nom de la playlist", depart = action.nom
             ) { nom -> portee.launch { actions.depot.renommerPlaylist(action.id, nom) } }
@@ -661,6 +708,7 @@ fun EcranRetro(
         }
     }
 
+    fondDeJeu
     val entrees = filtrer(entreesPour(
         niveau, actions, etat, ::ouvrir, ::fermer, ::jouer,
         choixPlaylists = choixPlaylists.toSet(), agir = ::agir, memo = memo,
@@ -677,7 +725,10 @@ fun EcranRetro(
     }
 
     BackHandler(enabled = recherche != null) { recherche = null }
-    BackHandler(enabled = recherche == null && pile.size > 1) { pile.removeAt(pile.lastIndex) }
+    BackHandler(enabled = recherche == null && pile.size > 1) {
+        // En pleine partie, le premier retour ne fait que suspendre.
+        if (arcade?.menu() != false) pile.removeAt(pile.lastIndex)
+    }
 
     // La barre de couleurs s'ouvre sur la teinte en cours quand on y revient, et sur celle que
     // l'ambiance propose quand on la découvre.
@@ -706,7 +757,10 @@ fun EcranRetro(
     // tend l'oreille dès que l'écran est visible, sans quoi elles s'ouvriraient sur du vide.
     LifecycleStartEffect(Unit) {
         EcouteSon.commencer()
-        onStopOrDispose { EcouteSon.arreter() }
+        onStopOrDispose {
+            EcouteSon.arreter()
+            arcade?.pause()
+        }
     }
 
     LaunchedEffect(etat.piste?.uri) {
@@ -735,6 +789,30 @@ fun EcranRetro(
         neuve.preparer(carte)
         if (!actions.lecteur.etat.value.enLecture) actions.lecteur.basculerLecture()
     }
+    LaunchedEffect(niveau) {
+        val ouvert = niveau as? NiveauExtra.Arcade ?: return@LaunchedEffect
+        val r = actions.depot.etatReglages.value
+        val sons = if (!r.arcadeBruitages) null
+        else withContext(Dispatchers.IO) { runCatching { Bruitages(contexte) }.getOrNull() }
+        val partie = PartieArcade(
+            ouvert.mode,
+            OptionsArcade(
+                r.arcadeBonus, r.arcadeAssiste, r.arcadeEntrainement, r.arcadeSensibilite
+            ),
+            graine = System.nanoTime()
+        )
+        try {
+            arcade = SessionArcade(
+                partie, { fait, combo -> sons?.jouer(fait, combo) }, actions.app.records::proposerArcade
+            )
+            awaitCancellation()
+        } finally {
+            // Quitter en cours de route garde le score s'il est bon.
+            actions.app.records.proposerArcade(partie)
+            arcade = null
+            sons?.fermer()
+        }
+    }
     LaunchedEffect(session, session?.phase) {
         val finie = session?.takeIf { it.phase == PhaseJeu.FIN } ?: return@LaunchedEffect
         val feuille = finie.feuille ?: return@LaunchedEffect
@@ -761,6 +839,8 @@ fun EcranRetro(
 
     fun tourner(sens: Int) {
         val ouvert = pile.last()
+        // Ces jeux suivent le doigt, pas les crans : voir `onAngle`.
+        if (ouvert is NiveauExtra.Arcade) return
         // La barre de couleurs : la molette y déplace la teinte, et rien d'autre.
         if (ouvert is NiveauRetro.TeintePaletteRetro) {
             val depart = teinteApercu ?: ouvert.theme.teinteParDefaut
@@ -858,7 +938,7 @@ fun EcranRetro(
         if (ouvert is NiveauRetro.Confirmation) return
         // Depuis la lecture, le centre maintenu ouvre le menu du morceau : noter, paroles,
         // passage à répéter, tonalité — sans lâcher la molette.
-        if (ouvert is NiveauExtra.Partie) return
+        if (ouvert is NiveauExtra.Partie || ouvert is NiveauExtra.Arcade) return
         if (ouvert == NiveauRetro.Lecture || ouvert == NiveauExtra.Animation) {
             if (actions.lecteur.etat.value.actif) ouvrir(NiveauRetro.ActionsPiste)
             return
@@ -875,6 +955,20 @@ fun EcranRetro(
 
     fun appuyer(zone: ZoneMolette) {
         val ouvert = pile.last()
+        val jeu = arcade
+        if (ouvert is NiveauExtra.Arcade && jeu != null) {
+            // ⚠️ Un pouce qui se pose et se relève pendant la partie ne doit ni changer de titre,
+            // ni quitter le jeu : MENU suspend d'abord, et les autres attendent la pause.
+            val enJeu = jeu.etape == EtapeArcade.JEU || jeu.etape == EtapeArcade.DECOMPTE
+            when (zone) {
+                ZoneMolette.CENTRE -> jeu.centre()
+                ZoneMolette.MENU -> if (jeu.menu()) fermer()
+                ZoneMolette.PRECEDENT -> if (!enJeu) actions.lecteur.precedent()
+                ZoneMolette.SUIVANT -> if (!enJeu) actions.lecteur.suivant()
+                ZoneMolette.LECTURE -> if (!enJeu) actions.lecteur.basculerLecture()
+            }
+            return
+        }
         when (zone) {
             // ⚠️ MENU ferme d'abord la recherche : on revient au menu entier, pas au précédent.
             ZoneMolette.MENU -> when {
@@ -944,19 +1038,25 @@ fun EcranRetro(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.systemBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    // Une vraie molette — souris, bouton rotatif — vaut un cran par pas, dans les menus comme en jeu.
+    val tournerCourant by rememberUpdatedState(::tourner)
+    val moletteReelle = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val evenement = awaitPointerEvent(PointerEventPass.Initial)
+                if (evenement.type != PointerEventType.Scroll) continue
+                val pas = evenement.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat()
+                evenement.changes.forEach { it.consume() }
+                if (pas == 0f) continue
+                arcade?.tourner(pas * DEGRES_PAR_PAS) ?: tournerCourant(if (pas > 0) 1 else -1)
+            }
+        }
+    }
+
+    // L'écran et les commandes : l'un sur l'autre en portrait, côte à côte en paysage.
+    val ecran: @Composable (Modifier) -> Unit = { place ->
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .weight(1f)
+            modifier = place
                 // Le liseré du cadre se retire d'un réglage : sur un thème sombre, certains
                 // préfèrent que rien ne souligne les bords.
                 .border(
@@ -1000,6 +1100,20 @@ fun EcranRetro(
                             position = {
                                 actions.lecteur.positionExacte() -
                                     actions.depot.etatReglages.value.decalageJeu
+                            }
+                        )
+                    }
+
+                    niveau is NiveauExtra.Arcade -> arcade?.let { jeu ->
+                        EcranArcadeRetro(
+                            session = jeu,
+                            palette = PaletteArcade.de(reglages.arcadePalette),
+                            relief = reglages.arcade3d && reliefPossible,
+                            record = actions.app.records.deArcade(niveau.mode, reglages.arcadeAssiste),
+                            surReliefImpossible = {
+                                jeu.pause()
+                                actions.depot.modifierReglages { it.copy(arcade3d = false) }
+                                actions.message("Le relief en demande trop à ce téléphone : retour à plat")
                             }
                         )
                     }
@@ -1138,25 +1252,27 @@ fun EcranRetro(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+    }
 
+    val commandes: @Composable () -> Unit = {
         // Les quatre boutons occupent les coins que la molette laisse libres : avance/recul et
         // vitesse en haut, aléatoire et répétition en bas.
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // Bornée ici : sur une tablette, la molette prendrait la moitié de l'écran.
+        Box(Modifier.widthIn(max = 520.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Molette(
                 enLecture = etat.enLecture,
                 onCran = ::tourner,
                 onZone = ::appuyer,
                 onAppuiLong = ::appuiLong,
+                onAngle = { arcade?.tourner(it) },
                 modifier = Modifier
                     .testTag("molette")
                     .fillMaxWidth(0.70f)
-                    .widthIn(max = 300.dp)
             )
 
             // Le coin haut-gauche ramène à la lecture en cours, de n'importe quel niveau :
             // remonter la pile menu par menu pour revoir la pochette était une corvée.
-            if (niveau != NiveauRetro.Lecture && etat.actif) {
+            if (niveau != NiveauRetro.Lecture && niveau !is NiveauExtra.Arcade && etat.actif) {
                 BoutonCoin(
                     icone = Icons.Rounded.MusicNote,
                     description = "Revenir à la lecture en cours",
@@ -1167,7 +1283,8 @@ fun EcranRetro(
 
             // Hors de l'écran de lecture, le coin haut-droit porte le saut alphabétique.
             if (niveau != NiveauRetro.Lecture && niveau != NiveauExtra.EcranParoles &&
-                niveau != NiveauExtra.Animation && niveau !is NiveauExtra.Partie
+                niveau != NiveauExtra.Animation && niveau !is NiveauExtra.Partie &&
+                niveau !is NiveauExtra.Arcade
             ) {
                 BoutonCoinTexte(
                     libelle = "ABC",
@@ -1300,6 +1417,15 @@ fun EcranRetro(
                 niveau == NiveauExtra.Animation ->
                     "Tournez pour changer d'animation · centre : pause · MENU pour revenir"
 
+                niveau is NiveauExtra.Arcade -> when (arcade?.etape) {
+                    EtapeArcade.JEU, EtapeArcade.DECOMPTE ->
+                        "Tournez pour déplacer la raquette · centre : lancer ou pause"
+                    EtapeArcade.NIVEAU_FINI, EtapeArcade.PERDU ->
+                        "Tournez pour choisir · centre pour valider · MENU quitte"
+                    EtapeArcade.PAUSE -> "Centre pour reprendre · MENU quitte"
+                    else -> "Tournez pour commencer · MENU quitte"
+                }
+
                 niveau is NiveauExtra.Partie ->
                     if (reglages.jeuAuxDoigts) "Touchez en rythme · ⏮ recommence · MENU quitte"
                     else "Tournez pour vous placer · ⏮ recommence · MENU quitte"
@@ -1325,10 +1451,39 @@ fun EcranRetro(
                 else -> "Tournez pour le volume · centre : pause · centre maintenu : actions"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
+
+    val configuration = LocalConfiguration.current
+    val racine = Modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        // Le poinçon passe sur le côté en paysage : les barres du système ne suffisent pas.
+        .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+        .padding(horizontal = 16.dp, vertical = 10.dp)
+        .then(moletteReelle)
+    if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        val large = (configuration.screenHeightDp * 0.86f).coerceIn(230f, 400f).dp
+        Row(racine, verticalAlignment = Alignment.CenterVertically) {
+            ecran(Modifier.weight(1f).fillMaxHeight())
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.width(large), horizontalAlignment = Alignment.CenterHorizontally) {
+                commandes()
+            }
+        }
+    } else {
+        Column(racine, horizontalAlignment = Alignment.CenterHorizontally) {
+            ecran(Modifier.fillMaxWidth().widthIn(max = 420.dp).weight(1f))
+            Spacer(Modifier.height(14.dp))
+            commandes()
+        }
+    }
 }
+
+/** Ce que vaut un pas d'une vraie molette, en degrés du doigt : un cran de la nôtre. */
+private const val DEGRES_PAR_PAS = 15f
 
 /** Une valeur à écrire au clavier, et ce qu'on en fait une fois validée. */
 private data class SaisieRetro(

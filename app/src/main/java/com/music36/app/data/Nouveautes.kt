@@ -36,6 +36,29 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 50, nom = "6.1", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Trois jeux de balle à la molette, avec ou sans musique : Vortex, où la raquette " +
+                        "tourne au bord d'un puits, Casse-briques et Bibliothèque. Menu « Jeux »."
+                ),
+                ajout(
+                    "Cinq bonus à attraper, un combo jusqu'à ×8, quatre jeux de couleurs, un pilotage " +
+                        "assisté et un entraînement sans vie perdue."
+                ),
+                ajout(
+                    "Les mêmes jeux en relief, à activer dans « Réglages de ces trois jeux ». Et votre " +
+                        "propre image derrière les livres de Bibliothèque."
+                ),
+                amelioration(
+                    "En paysage, l'écran et la molette se placent côte à côte."
+                ),
+                amelioration(
+                    "La molette d'une souris ou un bouton rotatif fait défiler les menus."
+                )
+            )
+        ),
+        Nouveaute(
             code = 49, nom = "6.0", date = "décembre 2026",
             lignes = listOf(
                 ajout(
