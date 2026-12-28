@@ -69,7 +69,11 @@ object Nouveautes {
                     "Vortex et Casse-briques démarrent plus doucement et accélèrent en jouant. La " +
                         "raquette de Vortex est plus courte, la molette moins nerveuse."
                 ),
-                amelioration("Les animations demandent nettement moins au processeur.")
+                amelioration("Les animations demandent nettement moins au processeur."),
+                amelioration(
+                    "Les autres applications installées ne peuvent plus lire votre file d'attente ni " +
+                        "commander la lecture. Casque, montre et écran verrouillé marchent comme avant."
+                )
             )
         ),
         Nouveaute(

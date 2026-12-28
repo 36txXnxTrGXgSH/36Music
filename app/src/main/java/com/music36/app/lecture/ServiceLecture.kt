@@ -162,6 +162,10 @@ class ServiceLecture : MediaSessionService() {
             session: MediaSession,
             controleur: MediaSession.ControllerInfo
         ): MediaSession.ConnectionResult {
+            if (!accesALaLecture(controleur.uid)) {
+                Log.w(TAG, "Connexion refusée : ${controleur.packageName} (${controleur.uid})")
+                return MediaSession.ConnectionResult.reject()
+            }
             val commandes = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
             if (!session.isMediaNotificationController(controleur)) {
                 return MediaSession.ConnectionResult.accept(

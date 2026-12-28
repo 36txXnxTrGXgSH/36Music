@@ -18,6 +18,7 @@
 | Volume égalisé, forme d'onde | `analyse/` | `AnalyseSonTest` |
 | ALAC embarqué | `lecture/alac/` | `DecodeurAlacTest`, téléphone |
 | DAC USB, sortie 32 bits | `lecture/SortieMaterielle.kt` | affichage testé ; **pas essayé avec un DAC** |
+| Lecture fermée aux autres applications | `lecture/AccesLecture.kt` | `AccesLectureTest`, téléphone |
 | Égaliseur et effets | `lecture/Egaliseur.kt` | à la main |
 | Paroles `.lrc` et étiquettes | `data/Paroles.kt`, `lecture/ParolesEtiquetees.kt` | `ParolesTest`, téléphone |
 | Molette, menus, Cover Flow | `ui/retro/` | `MoletteTest`, `EcranRetroTest`, `CoverFlowTest` |

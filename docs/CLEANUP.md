@@ -30,6 +30,6 @@ En place : cache de compilation, exécution parallèle, 3 Go pour le démon. À 
 
 ## Inventaire du 28/12/2026
 
-Rien d'inutile dans les fichiers versionnés, hormis la fonction jamais appelée `parSource` (`data/Base.kt`),
-`parFamille` (`data/Modeles.kt`) qui ne sert plus qu'à un test, l'alias `androidx-media3-ui` et l'image
-`06-coverflow.png` que la page n'affiche plus. Leur retrait attend un accord.
+Retirés avec l'accord de l'utilisateur : deux fonctions (`parSource`, `parFamille`), l'alias `androidx-media3-ui`,
+l'image `06-coverflow.png`, l'APK et l'AAB 5.4 restés à la racine. Rien d'autre d'inutile n'a été trouvé dans les
+fichiers versionnés.

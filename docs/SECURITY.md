@@ -26,13 +26,16 @@ aapt2 dump permissions app-release.apk
 | Composant | Exposé | Risque et état |
 | --- | --- | --- |
 | `MainActivity` | oui | ouvre un fichier audio à la demande d'une autre application ; il est seulement lu |
-| `ServiceLecture` | oui, exigé par la notification, les montres et Android Auto | **toute application installée peut commander la lecture et lire les titres de la file.** Accepté pour l'instant, P2 |
-| `MediaButtonReceiver` | oui | boutons du casque |
+| `ServiceLecture` | oui, exigé par la notification, les montres et Android Auto | n'importe quelle application peut s'y présenter ; `accesALaLecture` refuse celles qui n'ont pas déjà ce droit |
+| `MediaButtonReceiver` | oui | boutons du casque : une application peut au plus simuler un appui |
 | `FileProvider` | non | playlists partagées, une par une, `cacheDir/partage` seulement |
 
-Piste pour le service : dans `onConnect`, ne donner la file et les commandes qu'au système, à
-l'application elle-même et aux paquets autorisés à contrôler les médias. À essayer avec Android Auto avant
-de l'adopter.
+**Qui peut se connecter** (`lecture/AccesLecture.kt`, 6.2) : l'application, le système et le Bluetooth, les
+porteurs de `MEDIA_CONTENT_CONTROL` (écran verrouillé, voiture), et les applications à qui l'utilisateur a donné
+l'accès aux notifications (montre). On juge sur l'uid : le nom de paquet est fourni par celui qui appelle.
+
+Vérifié sur téléphone avec une application témoin sans permission : elle lisait le titre en cours, elle est
+désormais refusée ; notification et boutons du casque marchent. Pas essayé : Android Auto, montre.
 
 ## Données
 

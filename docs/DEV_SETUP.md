@@ -49,6 +49,7 @@ adb install -r app/build/outputs/apk/telephone/app-telephone.apk
 1. `versionCode`, `versionName`, entrée en tête de `data/Nouveautes.kt`.
 2. Toute la suite, puis l'essai sur téléphone de [TESTING.md](TESTING.md).
 3. Captures : `MUSIC36_CAPTURES=docs/images ./gradlew testDebugUnitTest --tests '*CapturesPresentationTest'`.
+   La page n'emploie pas `06-coverflow.png` : ne pas l'ajouter.
 4. Contrôle des secrets de [SECURITY.md](SECURITY.md).
 5. `assembleRelease`, puis publication de l'APK en « release » GitHub, jamais dans le dépôt.
 

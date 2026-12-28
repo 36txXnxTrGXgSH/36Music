@@ -317,12 +317,7 @@ enum class PaletteApplication(
     // --- Neutre : aucune couleur, seulement la lumière
     NEUTRE_BLANC("Blanc", FamillePalette.NEUTRE, 0f, 0f, clarteAccent = 1.6f),
     NEUTRE_GRIS("Gris", FamillePalette.NEUTRE, 0f, 0f),
-    NEUTRE_ANTHRACITE("Anthracite", FamillePalette.NEUTRE, 0f, 0f, clarteAccent = 0.62f);
-
-    companion object {
-        fun parFamille(famille: FamillePalette): List<PaletteApplication> =
-            entries.filter { it.famille == famille }
-    }
+    NEUTRE_ANTHRACITE("Anthracite", FamillePalette.NEUTRE, 0f, 0f, clarteAccent = 0.62f)
 }
 
 /** L'allure générale de l'application. */

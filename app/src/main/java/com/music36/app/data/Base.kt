@@ -97,9 +97,6 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlist_piste WHERE playlistId = :id ORDER BY position")
     suspend fun liens(id: Long): List<PlaylistPiste>
 
-    @Query("SELECT * FROM playlist WHERE source = :source LIMIT 1")
-    suspend fun parSource(source: String): Playlist?
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun creer(playlist: Playlist): Long
 

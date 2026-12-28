@@ -7,7 +7,7 @@
 ./gradlew testDebugUnitTest
 ```
 
-373 tests, dont 23 ignorés d'ordinaire : 21 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
+377 tests, dont 23 ignorés d'ordinaire : 21 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
 processus en parallèle, une à deux minutes.
 
 ## Ce qui est couvert

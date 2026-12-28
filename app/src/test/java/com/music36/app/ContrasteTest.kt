@@ -60,7 +60,7 @@ class ContrasteTest {
         assertTrue("21 palettes attendues, ${PaletteApplication.entries.size} trouvées",
             PaletteApplication.entries.size == 21)
         com.music36.app.data.FamillePalette.entries.forEach { famille ->
-            val siennes = PaletteApplication.parFamille(famille)
+            val siennes = PaletteApplication.entries.filter { it.famille == famille }
             assertTrue("${famille.libelle} : ${siennes.size} palettes", siennes.size >= 3)
         }
     }
@@ -69,7 +69,9 @@ class ContrasteTest {
     fun `les palettes neutres n'ont aucune couleur et restent lisibles`() {
         // ⚠️ Saturation nulle : leur accent ne doit être qu'une valeur de gris, et les trois
         // doivent malgré tout se distinguer — sans quoi en proposer trois n'a pas de sens.
-        val neutres = PaletteApplication.parFamille(com.music36.app.data.FamillePalette.NEUTRE)
+        val neutres = PaletteApplication.entries.filter {
+            it.famille == com.music36.app.data.FamillePalette.NEUTRE
+        }
         listOf(false, true).forEach { sombre ->
             val accents = neutres.map { paletteDe(it, sombre).primary }
             accents.forEach { couleur ->

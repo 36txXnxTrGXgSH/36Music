@@ -306,7 +306,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 373 tests
+./gradlew testDebugUnitTest    # 377 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -370,7 +370,7 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 373 tests, dont :
+`./gradlew testDebugUnitTest` — 377 tests, dont :
 
 - vingt et un qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

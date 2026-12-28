@@ -115,6 +115,9 @@ puisque le rappel par défaut exige une URI. Ici l'identifiant **est** l'URI du 
 `resoudre()` la remet simplement en place. Les éléments sans URI ni identifiant sont écartés :
 sinon la session rejetterait la file entière pour un seul élément vide.
 
+Depuis la 6.2, `onConnect` commence par écarter les applications ordinaires (`accesALaLecture`), voir
+[SECURITY.md](SECURITY.md).
+
 ## La file affichée est l'ordre de lecture
 
 ⚠️ Activer l'aléatoire **ne réordonne pas** la file d'ExoPlayer : il change la façon dont elle

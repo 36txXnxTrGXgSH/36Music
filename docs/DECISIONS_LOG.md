@@ -5,6 +5,7 @@
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 28/12/2026 | Fermer la session de lecture aux applications ordinaires | toute application installée lisait le titre en cours | vie privée | tout laisser ouvert ; se fier au nom de paquet, falsifiable | une montre ou un outil relié doit avoir l'accès aux notifications | oui | en place |
 | 28/12/2026 | Ne rien retirer quand un dossier ne répond pas | une carte SD retirée vidait la bibliothèque | perdre des données est pire qu'afficher un titre absent | demander confirmation à chaque retrait | un dossier vraiment supprimé reste listé tant qu'on ne le retire pas des dossiers surveillés | oui | en place |
 | 28/12/2026 | Une seule valeur, `vueLecteur`, pour ce que montre le lecteur | trois endroits pour en changer | ils ne peuvent plus se contredire | un état propre à l'écran | configurations au format `a2` | oui | en place |
 | 28/12/2026 | Pochette floutée sans animation | demande de l'utilisateur | image chargée illisible | superposer | la choisir éteint l'animation | oui | en place |
