@@ -8,7 +8,7 @@
 Lecteur de musique **local** pour Android, piloté par une **molette cliquable** (la « vue Rétro »,
 interface par défaut). Il lit les dossiers que l'utilisateur désigne (SAF), sans compte, sans permission
 réseau, sans permission de stockage. Il cherche à ne rien abîmer du son. Il n'existe qu'en français.
-Projet personnel, dépôt public, sans licence.
+Projet personnel, dépôt public, licence propriétaire ([LICENSING.md](LICENSING.md)).
 
 ## Pile
 

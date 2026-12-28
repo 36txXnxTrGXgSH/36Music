@@ -400,3 +400,9 @@ pastille à chaque ligne.
 La fenêtre ne s'ouvre jamais sur une installation neuve : `firstInstallTime` et `lastUpdateTime`
 y sont égaux, et dérouler un journal des versions à quelqu'un qui découvre l'application ne lui
 apprendrait rien. On la retrouve à tout moment dans **Réglages → À propos → Nouveautés**.
+
+## Licence
+
+**Logiciel propriétaire, tous droits réservés** : voir [LICENSE](LICENSE). L'utilisation personnelle et
+gratuite des versions publiées est autorisée ; modifier, redistribuer ou vendre l'application ou son code
+demande l'accord écrit de l'auteur. Les composants tiers gardent leurs licences : [NOTICE.md](NOTICE.md).
