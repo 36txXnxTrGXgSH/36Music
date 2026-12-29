@@ -55,6 +55,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 
 /** Où se tient la pochette quand elle accompagne une animation. */
 internal enum class PlacePochette {
@@ -86,11 +87,15 @@ enum class AnimationRetro(
     PLATEFORME("Plateforme", "Un coureur saute en mesure", PlacePochette.DESSUS),
     PAYSAGE("Paysage 3D", "Un relief né du son, qui vient vers vous", PlacePochette.CIEL, true),
     TUNNEL("Tunnel 3D", "On traverse la musique", PlacePochette.CENTRE, true),
-    COURONNE("Couronne 3D", "Des vagues partent du centre", PlacePochette.CIEL, true);
+    COURONNE("Couronne 3D", "Des vagues partent du centre", PlacePochette.CIEL, true),
+    /** Celles de 36MusicPC : laquelle, c'est `EtatReglages.visuel` qui le dit. */
+    VISUEL("Grandes animations", "Scènes, 3D, diaporama, époques et jeux", PlacePochette.INTEGREE, true);
 
     companion object {
         fun de(index: Int) = entries[Math.floorMod(index, entries.size)]
         fun disponibles(relief: Boolean) = if (relief) entries.toList() else entries.filter { !it.relief }
+        /** Celles qui se choisissent une à une dans le menu. */
+        fun petites(relief: Boolean) = disponibles(relief) - VISUEL
     }
 }
 
@@ -169,7 +174,11 @@ internal fun horlogeDImages(
     LaunchedEffect(*cles, imagesParSeconde) {
         var avant = 0L
         var continuer = true
+        // Sous cinquante images par seconde, on dort entre deux : attendre chaque battement de l'écran
+        // réveillait le fil principal jusqu'à 120 fois par seconde pour rien.
+        val sommeil = if (imagesParSeconde < 50) 1_000L / imagesParSeconde - 14L else 0L
         while (continuer) {
+            if (sommeil > 0L && avant != 0L) delay(sommeil)
             withFrameNanos { t ->
                 if (avant == 0L) avant = t - 16_000_000L
                 if (t - avant >= ecart) {
@@ -214,7 +223,7 @@ internal fun economieDEnergie(): Boolean {
  * la composition et la dalle travaillent pour rien.
  */
 @Composable
-private fun EcranASoixante() {
+internal fun EcranASoixante() {
     val contexte = LocalContext.current
     DisposableEffect(contexte) {
         val fenetre = generateSequence(contexte) { (it as? android.content.ContextWrapper)?.baseContext }

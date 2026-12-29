@@ -93,11 +93,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.delay
 import com.music36.app.ui.LocalReglages
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -106,6 +101,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import com.music36.app.data.StyleBarre
 
 /**
@@ -350,14 +347,18 @@ internal fun EcranLectureRetro(
                 when {
                     animation != null -> VueAvecTitre(piste, Modifier.weight(1f)) {
                         val seule = reglages.animationSeule
-                        VueAnimation(
-                            animation, etat, avecPochette = !seule,
-                            fond = fondUni(reglages), modifier = Modifier.fillMaxWidth().weight(1f)
-                        ) {
-                            // Le relief n'est pas passé : on revient à une animation à plat, une fois.
+                        // Le relief n'est pas passé : on revient à une animation à plat, une fois.
+                        val impossible = {
                             actions.depot.modifierReglages { it.avecAnimation(AnimationRetro.SPECTRE) }
                             actions.message("Ce téléphone n'arrive pas à dessiner cette animation")
                         }
+                        if (animation == AnimationRetro.VISUEL) VueVisuels(
+                            reglages.demandeVisuelle, etat, paroles, Modifier.fillMaxWidth().weight(1f),
+                            impossible
+                        ) else VueAnimation(
+                            animation, etat, avecPochette = !seule, fond = fondUni(reglages),
+                            modifier = Modifier.fillMaxWidth().weight(1f), surReliefImpossible = impossible
+                        )
                         if (!seule) AlbumEtQualite(piste, sortieDecodee, materiel)
                     }
 
@@ -427,7 +428,9 @@ internal fun EcranLectureRetro(
             }
             EtiquetteDeVue(
                 if (reglages.vueLecteur == VUE_POCHETTE) "Pochette" else reglages.nomDeLaVue(relief),
-                reglages.vueLecteur, Modifier.align(Alignment.Center)
+                if (animation == AnimationRetro.VISUEL) reglages.demandeVisuelle.texte
+                else reglages.vueLecteur.toString(),
+                Modifier.align(Alignment.Center)
             )
         }
     }
@@ -438,8 +441,8 @@ internal val LocalReliefPossible = staticCompositionLocalOf { false }
 
 /** Le nom de la vue, le temps de le lire, quand on vient d'en changer. */
 @Composable
-private fun EtiquetteDeVue(nom: String, vue: Int, modifier: Modifier) {
-    var montree by remember { mutableIntStateOf(vue) }
+private fun EtiquetteDeVue(nom: String, vue: String, modifier: Modifier) {
+    var montree by remember { mutableStateOf(vue) }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(vue) {
         if (vue == montree) return@LaunchedEffect
@@ -639,19 +642,18 @@ internal fun BarreRetro(
     val reste = MaterialTheme.colorScheme.surfaceContainerHighest
     val borne = MaterialTheme.colorScheme.tertiary
 
-    // La vague n'avance que si elle est demandée : une animation perpétuelle pour un style qu'on
-    // n'a pas choisi coûterait une image à chaque battement, pour rien.
-    val phase = if (style == StyleBarre.ONDULE) {
-        val transition = rememberInfiniteTransition(label = "onde")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
-            label = "phase"
-        ).value
-    } else {
-        0f
-    }
+    // La vague n'avance que si elle est demandée, et pendant la lecture seulement.
+    // ⚠️ Sa phase se lit **dans le dessin** : lue plus haut, elle faisait recomposer toute la barre à chaque
+    // image, jusqu'à 120 fois par seconde, et occupait un cœur même en pause.
+    val phase = remember { floatArrayOf(0f) }
+    val vague = remember { Vague() }
+    val image = if (style == StyleBarre.ONDULE) {
+        val enLecture = LocalEtatLecture.current.enLecture
+        horlogeDImages(enLecture, imagesParSeconde = 30) { dt ->
+            phase[0] = (phase[0] + dt / 1.4f * TOUR_DE_VAGUE) % TOUR_DE_VAGUE
+            enLecture
+        }
+    } else null
 
     // Calculé une fois par morceau et par largeur, jamais pendant le dessin.
     var nombre by remember { mutableIntStateOf(0) }
@@ -665,7 +667,10 @@ internal fun BarreRetro(
     ) {
         if (style == StyleBarre.FORME_ONDE && batons != null && batons.isNotEmpty()) {
             dessinerOnde(batons, progression.coerceIn(0f, 1f), avance, reste)
-        } else dessinerBarre(style, progression.coerceIn(0f, 1f), avance, reste, phase)
+        } else {
+            image?.longValue
+            dessinerBarre(style, progression.coerceIn(0f, 1f), avance, reste, phase[0], vague)
+        }
         reperes.forEach { part ->
             val x = (size.width * part).coerceIn(2f, size.width - 2f)
             drawLine(borne, Offset(x, 0f), Offset(x, size.height), strokeWidth = 5f)
@@ -709,6 +714,29 @@ internal fun BarreRetro(
     }
 }
 
+/** La vague entière, un tour de plus que la barre. Refaite seulement si la barre change de taille. */
+private class Vague {
+    private val trace = Path()
+    private var taille = Size.Zero
+
+    fun pour(largeur: Float, milieu: Float, amplitude: Float): Path {
+        val voulue = Size(largeur, milieu)
+        if (taille == voulue) return trace
+        taille = voulue
+        trace.reset()
+        trace.moveTo(0f, milieu)
+        var x = 0f
+        while (x <= largeur + TOUR_DE_VAGUE * PENTE_VAGUE) {
+            trace.lineTo(x, milieu + amplitude * kotlin.math.sin(x / PENTE_VAGUE))
+            x += 2f
+        }
+        return trace
+    }
+}
+
+private const val PENTE_VAGUE = 11f
+private const val TOUR_DE_VAGUE = (2 * Math.PI).toFloat()
+
 /** Un bâton tous les sept pixels, comme le dessin d'attente. */
 private const val PAS_BATON = 7f
 
@@ -748,7 +776,8 @@ private fun DrawScope.dessinerBarre(
     progression: Float,
     avance: Color,
     reste: Color,
-    phase: Float
+    phase: Float,
+    vague: Vague
 ) {
     val largeur = size.width
     val milieu = size.height / 2f
@@ -784,19 +813,16 @@ private fun DrawScope.dessinerBarre(
                 cap = StrokeCap.Round
             )
             if (curseur > 1f) {
-                val trace = Path().apply { moveTo(0f, milieu) }
-                val amplitude = size.height * 0.34f
-                var x = 0f
-                while (x <= curseur) {
-                    val y = milieu + amplitude * kotlin.math.sin(x / 11f + phase)
-                    trace.lineTo(x, y)
-                    x += 2f
+                // ⚠️ Toujours le même tracé, que l'on fait glisser : redessiné à chaque image, il était
+                // recalculé par le processeur.
+                clipRect(left = -2f, right = curseur) {
+                    translate(left = -phase * PENTE_VAGUE) {
+                        drawPath(
+                            vague.pour(largeur, milieu, size.height * 0.34f), color = avance,
+                            style = Stroke(width = 4f, cap = StrokeCap.Round)
+                        )
+                    }
                 }
-                drawPath(
-                    trace,
-                    color = avance,
-                    style = Stroke(width = 4f, cap = StrokeCap.Round)
-                )
             }
             drawCircle(color = avance, radius = size.height * 0.22f, center = Offset(curseur, milieu))
         }

@@ -80,7 +80,8 @@ prochaine rotation va faire.
 
 ### Ce que montre l'écran (6.2)
 
-**Toucher la vue du lecteur** passe à la suivante : pochette, neuf animations, paroles. Le même choix se fait à
+**Toucher la vue du lecteur** passe à la suivante : pochette, neuf animations, une vue pour les
+grandes animations, paroles. Une fois l'une d'elles choisie, le toucher feuillette d'abord son rayon. Le même choix se fait à
 la molette : centre maintenu → *Animation*, ou *Réglages de la vue Rétro* → *Animations*. Choisi depuis le
 menu du bouton central, il ramène au lecteur. `VueLecteur.kt` porte les règles, détaillées dans
 [ANIMATIONS-ET-JEUX.md](ANIMATIONS-ET-JEUX.md).

@@ -196,7 +196,7 @@ class Ecoute {
         /** Jamais plus : au-delà, c'est la position qui manque, pas la place. */
         const val SECONDES_AU_PLUS = 16
         /** Le son déjà entendu que l'on garde encore : de quoi remplir une image, même en retard. */
-        const val MARGE = 16_384
+        const val MARGE = 49_152
         const val INCONNUE = Long.MIN_VALUE
     }
 }

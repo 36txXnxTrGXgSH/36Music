@@ -117,6 +117,13 @@ data class EtatReglages(
      * écrivent la même valeur, et ne peuvent donc pas se contredire.
      */
     val vueLecteur: Int = VUE_POCHETTE,
+    /** Laquelle des grandes animations : le texte d'une `Demande`. Vide : le choix automatique. */
+    val visuel: String = "",
+    /** Le dossier d'images du diaporama. Vide : les pochettes de la bibliothèque. */
+    val dossierDiaporama: String = "",
+    val diaporamaSecondes: Int = 8,
+    /** L'image change sur un temps fort, plutôt qu'à la montre. */
+    val diaporamaAuRythme: Boolean = true,
     /** L'ordinal de `NiveauJeu`. */
     val niveauJeu: Int = 0,
     /** Les jeux se jouent à la molette, sauf demande contraire. */
@@ -213,6 +220,10 @@ class Reglages(private val contexte: Context) {
         volumeEgalise = p[Cles.volumeEgalise] ?: false,
         animation = p[Cles.animation] ?: 0,
         vueLecteur = p[Cles.vueLecteur] ?: VUE_POCHETTE,
+        visuel = p[Cles.visuel] ?: "",
+        dossierDiaporama = p[Cles.dossierDiaporama] ?: "",
+        diaporamaSecondes = p[Cles.diaporamaSecondes] ?: 8,
+        diaporamaAuRythme = p[Cles.diaporamaAuRythme] ?: true,
         niveauJeu = p[Cles.niveauJeu] ?: 0,
         jeuAuxDoigts = p[Cles.jeuAuxDoigts] ?: false,
         decalageJeu = p[Cles.decalageJeu] ?: 0,
@@ -292,6 +303,10 @@ class Reglages(private val contexte: Context) {
             p[Cles.volumeEgalise] = nouveau.volumeEgalise
             p[Cles.animation] = nouveau.animation
             p[Cles.vueLecteur] = nouveau.vueLecteur
+            p[Cles.visuel] = nouveau.visuel
+            p[Cles.dossierDiaporama] = nouveau.dossierDiaporama
+            p[Cles.diaporamaSecondes] = nouveau.diaporamaSecondes
+            p[Cles.diaporamaAuRythme] = nouveau.diaporamaAuRythme
             p[Cles.niveauJeu] = nouveau.niveauJeu
             p[Cles.jeuAuxDoigts] = nouveau.jeuAuxDoigts
             p[Cles.decalageJeu] = nouveau.decalageJeu
@@ -361,6 +376,10 @@ class Reglages(private val contexte: Context) {
         val volumeEgalise = booleanPreferencesKey("volume_egalise")
         val animation = intPreferencesKey("animation_retro")
         val vueLecteur = intPreferencesKey("vue_lecteur")
+        val visuel = stringPreferencesKey("visuel")
+        val dossierDiaporama = stringPreferencesKey("dossier_diaporama")
+        val diaporamaSecondes = intPreferencesKey("diaporama_secondes")
+        val diaporamaAuRythme = booleanPreferencesKey("diaporama_au_rythme")
         val niveauJeu = intPreferencesKey("niveau_jeu")
         val jeuAuxDoigts = booleanPreferencesKey("jeu_aux_doigts")
         val decalageJeu = intPreferencesKey("decalage_jeu")

@@ -4,6 +4,7 @@ import com.music36.app.data.EtatReglages
 import com.music36.app.data.FondLecteur
 import com.music36.app.data.VUE_PAROLES
 import com.music36.app.data.VUE_POCHETTE
+import com.music36.app.visuels.Demande
 
 /*
  * Ce que montre l'écran de lecture : la pochette, une animation ou les paroles.
@@ -38,6 +39,15 @@ internal fun EtatReglages.vueSuivante(relief: Boolean): EtatReglages {
         VUE_POCHETTE -> avecAnimation(animations.first())
         // « Uniquement animations » n'a pas de pochette à montrer : on repasse à la première.
         VUE_PAROLES -> if (animationSeule) avecAnimation(animations.first()) else copy(vueLecteur = VUE_POCHETTE)
+        AnimationRetro.VISUEL.ordinal -> {
+            // On feuillette le rayon en cours, puis on passe à la suite. Le choix automatique change déjà
+            // tout seul : il compte pour une vue, sinon trente scènes sépareraient des paroles.
+            val ici = demandeVisuelle
+            val rayon = if (ici == Demande.Automatique) emptyList()
+            else Demande.duRayon(Demande.rayonDe(ici))
+            rayon.getOrNull(rayon.indexOfFirst { Demande.memeAnimation(it, ici) } + 1)
+                ?.let { avecVisuel(it) } ?: copy(vueLecteur = VUE_PAROLES)
+        }
         else -> animations.getOrNull(animations.indexOf(animationEnVue(relief)) + 1)
             ?.let { avecAnimation(it) } ?: copy(vueLecteur = VUE_PAROLES)
     }
@@ -49,6 +59,13 @@ internal fun EtatReglages.avecAnimation(animation: AnimationRetro?): EtatReglage
     animationSeule -> copy(vueLecteur = VUE_POCHETTE, fondLecteurRetro = FondLecteur.DEFAUT.ordinal)
     else -> copy(vueLecteur = VUE_POCHETTE)
 }
+
+/** Celle des grandes animations qui est choisie, à l'écran ou non. */
+internal val EtatReglages.demandeVisuelle: Demande get() = Demande.lire(visuel)
+
+/** Met une grande animation à l'écran. */
+internal fun EtatReglages.avecVisuel(d: Demande): EtatReglages =
+    avecAnimation(AnimationRetro.VISUEL).copy(visuel = d.texte)
 
 /** Choisit un fond, et la vue qui va avec : ce qu'on vient de choisir doit se voir aussitôt. */
 internal fun EtatReglages.avecFond(fond: FondLecteur): EtatReglages = when (fond) {
@@ -72,5 +89,9 @@ internal val EtatReglages.fondChoisi: FondLecteur
 /** En toutes lettres, pour les menus et pour l'étiquette qui passe quand on touche l'écran. */
 internal fun EtatReglages.nomDeLaVue(relief: Boolean): String = when {
     parolesEnVue -> "Paroles"
+    animationEnVue(relief) == AnimationRetro.VISUEL -> demandeVisuelle.let { d ->
+        if (d is Demande.Une && d.visuel.variantes.isNotEmpty()) "${d.nom}, ${d.nuance.lowercase()}"
+        else d.nom
+    }
     else -> animationEnVue(relief)?.libelle ?: "Aucune"
 }

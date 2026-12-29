@@ -5,6 +5,9 @@
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 29/12/2026 | Reprendre les shaders de 36MusicPC par traduction (naga) | demande de l'utilisateur : toutes ses animations | mêmes images des deux côtés, un seul original | tout réécrire ; Vulkan, absent de vieux appareils | 1,7 Mo de shaders ; Rust pour les régénérer seulement | oui | en place |
+| 29/12/2026 | Finesse choisie d'après les images en retard, animation par animation | appareils et animations très inégaux | aucune liste de modèles à tenir | un réglage de qualité | l'image peut s'affiner après quelques secondes | oui | en place |
+| 29/12/2026 | Fiche d'artiste et radio non portées | elles demandent Internet | « aucune connexion » est une promesse | — | — | oui | écarté |
 | 28/12/2026 | Fondu enchaîné par relais entre deux lecteurs | demande de l'utilisateur | aucun raccord au milieu d'un titre, chaque titre à sa fréquence | un renfort pour la fin du titre ; mélanger dans un seul lecteur, qui impose de tout rééchantillonner | deux décodages le temps du recouvrement ; l'offload s'efface | oui | en place |
 | 28/12/2026 | Fondu enchaîné éteint par défaut, et jamais entre deux plages d'un même album | le sans-blanc des concerts et disques mixés | c'est l'enchaînement voulu en studio | mêler partout | un réglage de plus | oui | en place |
 | 28/12/2026 | Fermer la session de lecture aux applications ordinaires | toute application installée lisait le titre en cours | vie privée | tout laisser ouvert ; se fier au nom de paquet, falsifiable | une montre ou un outil relié doit avoir l'accès aux notifications | oui | en place |

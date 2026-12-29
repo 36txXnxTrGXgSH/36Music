@@ -102,6 +102,8 @@ playlists de l'onglet *Playlists*.
 - **Volume égalisé**, éteint par défaut, et barre de lecture à la **vraie forme du morceau**.
 - **Neuf animations** : spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume, paysage,
   tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
+- **Les grandes animations** de 36MusicPC : 29 scènes, mondes en 3D, matières, années 70, 80 et 2000, plateforme,
+  et un **diaporama** à 45 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
 - **Trois jeux** bâtis sur vos morceaux (Pistes, Cibles, Glisse), à la molette ou aux doigts. Ni micro,
   ni réseau.
 - **Trois jeux de balle** à la molette, avec ou sans musique : **Vortex** (la raquette tourne au bord

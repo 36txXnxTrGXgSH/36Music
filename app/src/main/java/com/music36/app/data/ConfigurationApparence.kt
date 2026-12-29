@@ -25,6 +25,8 @@ data class ConfigurationApparence(
     val lisereLecteur: Boolean,
     val styleBarre: Int,
     val vueLecteur: Int = VUE_POCHETTE,
+    /** La grande animation choisie, telle qu'[EtatReglages.visuel] l'enregistre. */
+    val visuel: String = "",
     /** Quand elle a été enregistrée, en millisecondes. N'entre pas dans la comparaison. */
     val enregistreeLe: Long = 0L
 ) {
@@ -41,7 +43,8 @@ data class ConfigurationApparence(
         dynamiqueRetro = dynamiqueRetro,
         lisereLecteur = lisereLecteur,
         styleBarre = styleBarre,
-        vueLecteur = vueLecteur
+        vueLecteur = vueLecteur,
+        visuel = visuel
     )
 
     /** Vrai si l'apparence en cours est exactement celle-ci, date d'enregistrement mise à part. */
@@ -59,13 +62,16 @@ data class ConfigurationApparence(
         fondLecteurRetro, couleurFondRetro, styleMolette, couleurMolette, effetMolette,
         themeRetro, themeCouleurRetro, teinteRetro.toString(),
         if (dynamiqueRetro) 1 else 0, if (lisereLecteur) 1 else 0, styleBarre,
-        enregistreeLe, vueLecteur
+        enregistreeLe, vueLecteur, visuel
     ).joinToString("|")
 
     companion object {
-        private const val FORMAT = "a2"
-        /** Avant la 6.2 : treize valeurs, sans l'animation. */
-        private const val FORMAT_ANCIEN = "a1"
+        private const val FORMAT = "a3"
+        /**
+         * Les formats d'avant, et leur nombre de valeurs : jusqu'à la 6.1 sans l'animation, jusqu'à la
+         * 6.3 sans les grandes animations.
+         */
+        private val ANCIENS = mapOf("a1" to 13, "a2" to 14)
 
         /** L'apparence en cours, prête à être mise de côté. */
         fun depuis(reglages: EtatReglages, maintenant: Long): ConfigurationApparence =
@@ -82,6 +88,7 @@ data class ConfigurationApparence(
                 lisereLecteur = reglages.lisereLecteur,
                 styleBarre = reglages.styleBarre,
                 vueLecteur = reglages.vueLecteur,
+                visuel = reglages.visuel,
                 enregistreeLe = maintenant
             )
 
@@ -93,7 +100,7 @@ data class ConfigurationApparence(
          */
         fun lire(texte: String): ConfigurationApparence? {
             val v = texte.split('|')
-            if (!(v.size == 14 && v[0] == FORMAT || v.size == 13 && v[0] == FORMAT_ANCIEN)) return null
+            if (v.size != if (v[0] == FORMAT) 15 else ANCIENS[v[0]]) return null
             return runCatching {
                 ConfigurationApparence(
                     fondLecteurRetro = v[1].toInt(),
@@ -108,7 +115,8 @@ data class ConfigurationApparence(
                     lisereLecteur = v[10] == "1",
                     styleBarre = v[11].toInt(),
                     enregistreeLe = v[12].toLong(),
-                    vueLecteur = v.getOrNull(13)?.toInt() ?: VUE_POCHETTE
+                    vueLecteur = v.getOrNull(13)?.toInt() ?: VUE_POCHETTE,
+                    visuel = v.getOrNull(14).orEmpty()
                 )
             }.getOrNull()
         }

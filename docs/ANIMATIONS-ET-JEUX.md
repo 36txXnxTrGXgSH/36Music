@@ -30,7 +30,7 @@ déchargement audio, qui décode hors de l'application (il s'efface devant une a
 
 ## Choisir ce que montre le lecteur (`ui/retro/VueLecteur.kt`)
 
-Pochette, neuf animations, paroles : **une seule valeur**, `EtatReglages.vueLecteur`. L'écran touché, le menu
+Pochette, animations, paroles : **une seule valeur**, `EtatReglages.vueLecteur`. L'écran touché, le menu
 du bouton central et les réglages de la vue Rétro écrivent la même. Le fond décide de la place de la
 pochette ; « Pochette floutée » exclut l'animation, « Uniquement animations » retire la pochette.
 
@@ -45,6 +45,48 @@ pochette ; « Pochette floutée » exclut l'animation, « Uniquement animations 
 - ⚠️ Un `Path` qui change à chaque image est calculé par le processeur : « Ondes » occupait deux
   cœurs. Des segments (`drawLines`) passent par la puce graphique.
 - Les décors fixes (disque, cadrans) sont gardés en texture (`CompositingStrategy.Offscreen`).
+
+## Les grandes animations (`visuels/`, 7.0)
+
+Celles de 36MusicPC : matières, 3D, époques, plateforme, diaporama à 45 effets, et 29 scènes qui en mêlent
+plusieurs. Pour les réglages, elles forment **une seule** entrée, `AnimationRetro.VISUEL` ; laquelle, c'est
+`EtatReglages.visuel` qui le dit, en texte (`paysage:2`, `scene:Karaoké`, vide pour le choix automatique).
+
+| Fichier | Rôle |
+| --- | --- |
+| `Catalogue.kt`, `Scenes.kt` | ce qui existe, et comment les scènes se composent |
+| `Son.kt` | l'écoute : 64 bandes, temps, tempo, frappes, notes |
+| `Couches.kt`, `Climat.kt`, `Reperes.kt` | choix automatique, heure et météo, événements en rythme |
+| `Moteur.kt` | empile les couches et fond une scène dans la suivante |
+| `Monde.kt`, `Silhouette.kt`, `Images.kt`, `Diaporama.kt` | mondes 3D, contour du sujet, photos |
+| `Atelier.kt` | compile les shaders à part et garde le résultat dans `cacheDir/visuels` |
+| `Allure.kt` | finesse et cadence |
+| `ui/retro/VueVisuels.kt`, `DessinsAuDessus.kt` | l'écran, et ce que dessine le processeur |
+
+- **Un seul fil** : tout se passe sur celui d'OpenGL. L'écran écrit `Entree`, lit `Moteur.dessus`.
+- **Tous les appareils** : `Allure` choisit parmi six finesses, d'après les images en retard : elle descend
+  vite, essaie de remonter après quelques secondes sans reprendre une finesse déjà ratée, et suit la chaleur (`PowerManager`) et l'économie d'énergie. Un monde 3D
+  sans texture flottante, ou un shader refusé, laisse la place à sa version simple (`plusSimple`). Sans
+  OpenGL ES 3, ou si la mémoire de l'appareil est petite, les neuf animations d'origine restent seules proposées.
+- **Le diaporama** lit les pochettes de la bibliothèque, ou un dossier choisi par le sélecteur d'Android : aucune
+  permission.
+- **Les shaders** viennent de 36MusicPC par `scripts/shaders`. Ne pas les corriger à la main.
+- ⚠️ Pendant un fondu, deux diaporamas partagent leurs photos : aucune ne s'efface tant que l'un des deux la
+  tient (`ImagesEnTexture.trier`), sinon l'image se remplit de blocs.
+- **Ne sont pas portées** la fiche d'artiste et celle de la radio : elles demandent Internet.
+
+### Le banc d'essai (`app/src/essai`)
+
+La variante `essai` s'installe à côté de l'application (`com.music36.app.essai`) et dessine hors de l'écran, sur
+la vraie puce, au son d'une musique fabriquée :
+
+```bash
+./gradlew :app:assembleEssai && adb install -r app/build/outputs/apk/essai/app-essai.apk
+adb shell am instrument -w -r -e quoi shaders com.music36.app.essai/com.music36.app.essais.BancVisuels
+```
+
+`-e quoi` : `shaders` (tout compile-t-il ?), `images` (une capture par animation), `suite` (enchaînements),
+`vitesse` (durée d'une image). `-e seul paysage,scene` en choisit quelques-unes, `-e taille 1220x2200` la toile.
 
 ## Jouer (`jeux/`)
 

@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.music36.app.Music36App
@@ -144,7 +145,8 @@ fun EcranRacine(app: Music36App) {
     val paquet = remember(contexte) {
         contexte.packageManager.getPackageInfo(contexte.packageName, 0)
     }
-    val versionActuelle = remember(paquet) { paquet.longVersionCode.toInt() }
+    // ⚠️ `longVersionCode` n'existe pas avant Android 9 : l'application s'y fermait dès l'ouverture.
+    val versionActuelle = remember(paquet) { PackageInfoCompat.getLongVersionCode(paquet).toInt() }
 
     // ⚠️ On lit le réglage **à la source**, pas dans l'état exposé : celui-ci commence par la
     // valeur par défaut (zéro) avant que le disque ne réponde, et la fenêtre se serait ouverte

@@ -204,6 +204,10 @@ sealed interface ActionRetro {
     data class ChoisirFond(val fond: FondLecteur) : ActionRetro
     /** L'animation du lecteur : son rang, `VUE_POCHETTE` ou `VUE_PAROLES`. */
     data class ChoisirVue(val vue: Int) : ActionRetro
+    /** Une des grandes animations, par le texte de sa `Demande`. */
+    data class ChoisirVisuel(val texte: String) : ActionRetro
+    /** Demande le dossier d'images du diaporama. */
+    data object ChoisirDossierDImages : ActionRetro
 
     /** Choisit la teinte, quand le fond est une couleur unie. */
     data class ChoisirCouleurFond(val index: Int) : ActionRetro

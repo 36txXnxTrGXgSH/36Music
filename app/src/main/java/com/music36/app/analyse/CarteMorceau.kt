@@ -42,7 +42,16 @@ class CarteMorceau(
     val pasOnde: Int,
     /** Amplitude des graves, des médiums et des aigus : trois octets par point. */
     val onde: ByteArray,
-    val graine: Long
+    val graine: Long,
+    /** Instants des frappes, par sorte : [GROSSE_CAISSE], [CAISSE_CLAIRE]… */
+    val frappes: Array<IntArray> = Array(SORTES) { IntArray(0) },
+    /** Les frappes que suivent les animations, passage par passage. */
+    val auto: IntArray = IntArray(0),
+    /** Ce que chacune était : un rang de [Suivi]. */
+    val sources: ByteArray = ByteArray(0),
+    val passages: List<Passage> = emptyList(),
+    /** 0 à 11 en majeur à partir de do, 12 à 23 en mineur, −1 si inconnue. */
+    val tonalite: Int = -1
 ) {
     val points: Int get() = onde.size / 3
 
@@ -78,6 +87,19 @@ class CarteMorceau(
         }
         val haut = doux.max().coerceAtLeast(1e-6f)
         FloatArray(n) { (doux[it] / haut).coerceIn(0f, 1f) }
+    }
+
+    /**
+     * La frappe marquante entre deux instants : le premier drop, sinon la première frappe suivie.
+     * −1 s'il n'y en a pas.
+     */
+    fun accent(de: Int, a: Int): Int {
+        fun premier(liste: IntArray): Int {
+            val i = liste.binarySearch(de).let { if (it >= 0) it else -it - 1 }
+            return if (i < liste.size && liste[i] <= a) liste[i] else -1
+        }
+        val drop = premier(frappes[DROP])
+        return if (drop >= 0) drop else premier(auto)
     }
 
     /** Rang du dernier temps commencé à cet instant, ou −1. */
@@ -124,11 +146,19 @@ class CarteMorceau(
         }
         s.writeInt(pasOnde); s.writeInt(onde.size); s.write(onde)
         s.writeLong(graine)
+        for (liste in frappes) { s.writeInt(liste.size); liste.forEach(s::writeInt) }
+        s.writeInt(auto.size); auto.forEach(s::writeInt); s.write(sources)
+        s.writeByte(passages.size)
+        passages.forEach {
+            s.writeInt(it.debutMs); s.writeByte(it.humeur.ordinal)
+            s.writeByte(it.groupe); s.writeByte(it.niveau)
+        }
+        s.writeByte(tonalite)
     }
 
     companion object {
         /** À augmenter dès que l'analyse change : les anciennes cartes sont alors ignorées. */
-        const val VERSION = 1
+        const val VERSION = 2
         const val SILENCE = -120f
 
         /** `null` si le fichier vient d'une autre version ou est abîmé. */
@@ -148,11 +178,22 @@ class CarteMorceau(
                         s.readUnsignedByte(), s.readUnsignedShort()
                     )
                 }
+                var suivies = 0
                 val pas = s.readInt()
                 val onde = ByteArray(borne(s.readInt())).also(s::readFully)
                 CarteMorceau(
                     duree, lufs, crete, bpm, regularite, temps, premier, attaques, pas, onde,
-                    s.readLong()
+                    s.readLong(),
+                    Array(SORTES) { IntArray(borne(s.readInt())) { s.readInt() } },
+                    IntArray(borne(s.readInt())) { s.readInt() }.also { suivies = it.size },
+                    ByteArray(suivies).also(s::readFully),
+                    List(s.readUnsignedByte()) {
+                        Passage(
+                            s.readInt(), Humeur.entries[s.readUnsignedByte()],
+                            s.readUnsignedByte(), s.readUnsignedByte()
+                        )
+                    },
+                    s.readByte().toInt()
                 )
             }
         }.getOrNull()

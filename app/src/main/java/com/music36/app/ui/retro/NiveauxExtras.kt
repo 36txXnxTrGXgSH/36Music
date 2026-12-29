@@ -25,6 +25,9 @@ import com.music36.app.ui.ActionsUi
 import com.music36.app.ui.retro.arcade.FondBibliotheque
 import com.music36.app.ui.retro.arcade.PaletteArcade
 import com.music36.app.ui.retro.arcade.reliefPossible
+import com.music36.app.visuels.Demande
+import com.music36.app.visuels.Famille
+import com.music36.app.visuels.Visuel
 
 /**
  * Les niveaux arrivés avec la 5.5 : notes, paroles, boucle A/B et playlists intelligentes.
@@ -46,6 +49,11 @@ sealed interface NiveauExtra : NiveauRetro {
 
     /** L'animation du lecteur, à choisir dans une liste. */
     data object Animations : NiveauExtra { override val titre get() = "Animations" }
+
+    /** Un rayon des grandes animations. */
+    data class RayonVisuels(val famille: Famille) : NiveauExtra { override val titre get() = famille.nom }
+    data class Variantes(val visuel: Visuel) : NiveauExtra { override val titre get() = visuel.nom }
+    data object ReglagesDiaporama : NiveauExtra { override val titre get() = "Images du diaporama" }
 
     data object Jeux : NiveauExtra { override val titre get() = "Jeux" }
 
@@ -189,7 +197,19 @@ internal fun entreesExtras(
                         valeur = coche(enVue == null && !reglages.parolesEnVue)
                     ) { agir(ActionRetro.ChoisirVue(VUE_POCHETTE)) }
                 )
-                AnimationRetro.disponibles(relief).forEach { a ->
+                if (relief) {
+                    val rayon = Demande.rayonDe(reglages.demandeVisuelle)
+                    Famille.entries.forEach { f ->
+                        val ici = enVue == AnimationRetro.VISUEL && f == rayon
+                        add(
+                            EntreeRetro(
+                                f.nom, detail = f.detail, fleche = true,
+                                valeur = if (ici) reglages.demandeVisuelle.nom else null
+                            ) { ouvrir(NiveauExtra.RayonVisuels(f)) }
+                        )
+                    }
+                }
+                AnimationRetro.petites(relief).forEach { a ->
                     add(EntreeRetro(a.libelle, detail = a.detail, valeur = coche(a == enVue)) {
                         agir(ActionRetro.ChoisirVue(a.ordinal))
                     })
@@ -202,6 +222,9 @@ internal fun entreesExtras(
                 )
             }
         }
+
+        is NiveauExtra.RayonVisuels, is NiveauExtra.Variantes, NiveauExtra.ReglagesDiaporama ->
+            entreesVisuels(niveau, actions, ouvrir, agir)
 
         NiveauExtra.ReglagesArcade -> reglagesArcade(actions, agir)
 

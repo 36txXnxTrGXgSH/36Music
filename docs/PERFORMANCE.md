@@ -44,6 +44,28 @@ En pour cent d'un seul cœur : l'application, puis l'affichage du système (`sur
 
 **Les trois animations en volume coûtent moins que la plupart des autres** : la puce graphique fait le travail.
 
+### Les grandes animations (7.0)
+
+Relevé dans l'application, sur motorola edge 60 (Mali-G615), morceau en lecture, écran à 60 Hz.
+
+| Animation | Images par seconde | Un cœur occupé à |
+| --- | --- | --- |
+| Pochette, barre ondulée, avant la 7.0 | — | 95 %, et autant en pause |
+| Pochette, barre ondulée | — | 38 %, zéro en pause |
+| Tunnel, sculpture, nuée | 56 à 60 | 130 à 134 % |
+| Ville, maison, grille | 48 à 57 | 113 à 125 % |
+| Paysage, monde, objet | 30, choisi par l'application | 106 à 113 % |
+| Diaporama, vinyle, plateforme, visage | 60 | 145 à 155 % (avant l'allègement de la barre) |
+
+- Cinq minutes en « Automatique » : 27 °C du début à la fin, aucun plantage.
+- ⚠️ La barre ondulée lisait sa phase dans la composition, et recalculait sa courbe à chaque image. La phase se
+  lit maintenant dans le dessin, et la courbe, faite une fois, glisse.
+- Mémoire : 200 à 350 Mo pendant une grande animation, contre 190 à 210 Mo sur la pochette.
+- 88 shaders compilés en 16 s la toute première fois, à part et un par un ; ensuite relus du cache.
+- La plateforme et l'analyse du son tiennent dans 2 ms par image.
+- ⚠️ **Ne pas mesurer avec `glFinish`** à chaque image : la puce s'endort entre deux et paraît deux à cinq fois
+  plus lente. `Allure` se fie donc aux images en retard, et au chronomètre de la puce quand il existe (absent ici).
+
 ## Batterie
 
 Téléphone branché sur un port limité à 500 mA : la **différence** de courant de charge entre deux vues donne

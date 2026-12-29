@@ -1,0 +1,11 @@
+[package]
+name = "shaders36"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# Traduit les shaders de 36MusicPC (WGSL) pour Android (GLSL ES 3.00). Voir LISEZ-MOI.md.
+[dependencies]
+naga = { version = "30.0.2", default-features = false, features = ["wgsl-in", "glsl-out"] }
+
+[workspace]

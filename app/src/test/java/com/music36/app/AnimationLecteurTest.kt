@@ -31,6 +31,8 @@ import com.music36.app.ui.retro.AnimationRetro
 import com.music36.app.ui.retro.EcranRetro
 import com.music36.app.ui.retro.NiveauExtra
 import com.music36.app.ui.retro.NiveauRetro
+import com.music36.app.visuels.STYLES_DIAPORAMA
+import com.music36.app.visuels.Visuel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -168,6 +170,48 @@ class AnimationLecteurTest {
         attendre("la pochette floutée éteint l'animation") {
             app.depot.etatReglages.value.vueLecteur == VUE_POCHETTE
         }
+    }
+
+    @Test
+    fun `une pochette se lit par son adresse comme par son chemin`() {
+        val f = java.io.File(app.cacheDir, "été à deux.png")
+        f.outputStream().use {
+            android.graphics.Bitmap.createBitmap(40, 40, android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        val lecteur = com.music36.app.visuels.LecteurDImages(app, 512)
+        // ⚠️ L'analyse des dossiers enregistre `file://…`, pas un chemin.
+        assertTrue(lecteur.lire(android.net.Uri.fromFile(f).toString(), 512) != null)
+        assertTrue(lecteur.lire(f.path, 512) != null)
+        assertTrue(lecteur.lire(f.path + "x", 512) == null)
+        lecteur.fermer()
+    }
+
+    /** Sans carte graphique ici : on suit le choix jusqu'au réglage, pas jusqu'à l'image. */
+    @Test
+    fun `les grandes animations se choisissent de rayon en rayon`() {
+        val systeme = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        org.robolectric.Shadows.shadowOf(systeme)
+            .setDeviceConfigurationInfo(android.content.pm.ConfigurationInfo().apply { reqGlEsVersion = 0x30000 })
+        afficher(NiveauRetro.ReglagesRetro)
+        fun visuel() = app.depot.etatReglages.value.takeIf { it.vueLecteur == AnimationRetro.VISUEL.ordinal }?.visuel
+        choisir("Animations")
+        choisir("Animations 3D")
+        choisir("Paysage 3D")
+        choisir("Océan")
+        attendre("la variante est prise") { visuel() == "paysage:2" }
+    }
+
+    @Test
+    fun `le diaporama a son dossier, son rythme et ses quarante-cinq effets`() {
+        afficher(NiveauExtra.Variantes(Visuel.DIAPORAMA))
+        choisir(STYLES_DIAPORAMA[44])
+        attendre("l'effet est pris") { app.depot.etatReglages.value.visuel == "diaporama:44" }
+        choisir("Images à montrer")
+        choisir("Changer d'image")
+        attendre("à la montre") { !app.depot.etatReglages.value.diaporamaAuRythme }
+        choisir("Durée d'une image")
+        attendre("douze secondes") { app.depot.etatReglages.value.diaporamaSecondes == 12 }
     }
 
     @Test

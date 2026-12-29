@@ -20,6 +20,7 @@ processus en parallèle, une à deux minutes.
 | File et aléatoire | `FileAttenteTest`, `ListeDeLectureDansLaFileTest`, `SessionAllerRetourTest` | aucune place favorisée (khi²), aucun titre perdu, positions justes après retrait et déplacement |
 | Son | `EcouteSonTest`, `EnchainementTest`, `AnalyseSonTest`, `DecodeurAlacTest`, `Mp4Test` | huit encodages PCM, avance de 0,3 à 12 s, changement de fréquence, fondu enchaîné, mesure du volume |
 | Interface | `EcranRetroTest`, `EcranLectureRetroTest`, `AnimationLecteurTest`, `ParametresRetroTest`… | les vrais écrans, pilotés à la molette |
+| Grandes animations | `VisuelsTest`, `PlateformeTest`, banc d'essai | shaders présents, tempo, choix des scènes, caméra ; images et vitesse sur la vraie puce |
 | Jeux | `ArcadeTest`, `GlisseTest`, `JeuxTest` | un joueur simulé joue des centaines de parties |
 | Lisibilité | `ContrasteTest`, `ThemesCouleurTest` | contrastes de toutes les palettes |
 | Volume | `GrandeBibliothequeTest` | 50 000 titres, 10 000 lignes de M3U, index utilisés |

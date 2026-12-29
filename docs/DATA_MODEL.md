@@ -58,7 +58,8 @@ courant est écrit dans `app/schemas/` à chaque compilation et se versionne ave
 
 Un seul objet, `EtatReglages`, dans DataStore : apparence, lecture, son, jeux, et la session (file,
 position). `vueLecteur` vaut le rang de l'animation, `-1` pour la pochette, `-2` pour les paroles.
-`ConfigurationApparence` range l'apparence en texte : format `a2` depuis la 6.2, `a1` reste lisible.
+`ConfigurationApparence` range l'apparence en texte : format `a3` depuis la 7.0, `a1` et `a2` restent
+lisibles. `visuel` dit laquelle des grandes animations, en texte.
 
 ## Ce qui se reconstruit
 

@@ -1,6 +1,7 @@
 package com.music36.app
 
 import android.app.Application
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.media3.common.util.UnstableApi
 import com.music36.app.analyse.CartesMorceaux
 import com.music36.app.data.BaseMusique
@@ -52,7 +53,7 @@ class Music36App : Application() {
 
     /** Son numéro de construction. */
     val codeVersion: Int by lazy {
-        runCatching { packageManager.getPackageInfo(packageName, 0).longVersionCode.toInt() }
+        runCatching { PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)).toInt() }
             .getOrDefault(0)
     }
 

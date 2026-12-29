@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation
+        android:name="com.music36.app.essais.BancVisuels"
+        android:targetPackage="com.music36.app.essai" />
+</manifest>

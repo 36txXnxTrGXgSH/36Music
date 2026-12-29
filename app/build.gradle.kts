@@ -34,8 +34,8 @@ android {
         applicationId = "com.music36.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 53
-        versionName = "6.3"
+        versionCode = 54
+        versionName = "7.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -71,6 +71,16 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+        }
+        // Le banc d'essai des animations, sous un autre nom : il ne touche ni à l'application
+        // installée ni à ses données. Voir `docs/ANIMATIONS-ET-JEUX.md`.
+        create("essai") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".essai"
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
@@ -108,6 +118,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("essai")) { it.enableUnitTest = false }
 }
 
 // Le schéma de chaque version de la base, gardé avec le code : c'est la référence d'une migration.

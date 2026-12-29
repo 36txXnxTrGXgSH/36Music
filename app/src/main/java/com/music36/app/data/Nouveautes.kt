@@ -36,6 +36,32 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 54, nom = "7.0", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Les animations de 36MusicPC arrivent dans la vue Rétro : scènes composées, mondes en " +
+                        "3D, matières, années 70, 80 et 2000, jeu de plateforme. Dans « Réglages de la " +
+                        "vue Rétro », puis « Animations »."
+                ),
+                ajout(
+                    "Le diaporama anime vos pochettes, ou les images d'un dossier choisi, avec " +
+                        "45 effets qui suivent la musique."
+                ),
+                ajout(
+                    "« Automatique », en tête des scènes, choisit une image pour chaque passage du " +
+                        "morceau : calme, montée, refrain."
+                ),
+                ajout(
+                    "Touchez l'écran du lecteur pour feuilleter les animations du même rayon. La finesse " +
+                        "s'adapte seule à l'appareil, à la chaleur et à l'économie d'énergie."
+                ),
+                amelioration(
+                    "La barre de lecture ondulée sollicite bien moins le processeur, et se repose en pause."
+                ),
+                correction("Sur Android 8 et 8.1, l'application se fermait dès l'ouverture.")
+            )
+        ),
+        Nouveaute(
             code = 53, nom = "6.3", date = "décembre 2026",
             lignes = listOf(
                 ajout(

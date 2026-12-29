@@ -112,6 +112,7 @@ import com.music36.app.ui.retro.arcade.FondBibliotheque
 import com.music36.app.ui.retro.arcade.PaletteArcade
 import com.music36.app.ui.retro.arcade.SessionArcade
 import com.music36.app.ui.retro.arcade.reliefPossible
+import com.music36.app.visuels.Demande
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
@@ -345,6 +346,20 @@ fun EcranRetro(
         }
     }
 
+    val choixDossierDImages = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { dossier ->
+        if (dossier == null) return@rememberLauncherForActivityResult
+        // Lecture seule, et pour de bon : le diaporama retrouve ses images au prochain lancement.
+        val garde = runCatching {
+            contexte.contentResolver.takePersistableUriPermission(
+                dossier, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }.isSuccess
+        if (garde) actions.depot.modifierReglages { it.copy(dossierDiaporama = dossier.toString()) }
+        else actions.message("Ce dossier n'est pas accessible")
+    }
+
     val dossierExport = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { destination ->
@@ -423,6 +438,15 @@ fun EcranRetro(
                     while (pile.size > 1 && pile.last() != NiveauRetro.Lecture) fermer()
                 }
             }
+
+            is ActionRetro.ChoisirVisuel -> {
+                actions.depot.modifierReglages { it.avecVisuel(Demande.lire(action.texte)) }
+                if (NiveauRetro.ActionsPiste in pile && NiveauRetro.Lecture in pile) {
+                    while (pile.size > 1 && pile.last() != NiveauRetro.Lecture) fermer()
+                }
+            }
+
+            is ActionRetro.ChoisirDossierDImages -> choixDossierDImages.launch(null)
 
             is ActionRetro.ChoisirCouleurFond ->
                 actions.depot.modifierReglages { it.copy(couleurFondRetro = action.index) }

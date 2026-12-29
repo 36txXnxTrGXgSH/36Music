@@ -40,6 +40,12 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
     private val trames = ArrayList<FloatArray>()
     private val amplitudes = ListeFlottants()
 
+    // --- Notes : une fenêtre quatre fois plus longue, pour les séparer dans les graves ---
+    private val longue = Fft(LONGUE)
+    private val repartition = NotesDuSpectre(LONGUE, cadence)
+    private val notes = ArrayList<FloatArray>()
+    private var pousses = 0L
+
     /** [valeurs] : [trames] × canaux échantillons, entre −1 et 1. */
     fun ajouter(valeurs: FloatArray, trames: Int) {
         // Par tranches de 100 ms au plus : la mesure du niveau tombe toujours sur une fin de bloc.
@@ -83,13 +89,14 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
     }
 
     private fun pousser(v: Float) {
+        pousses++
         tampon[remplis++] = v
         if (remplis == tampon.size) vider()
     }
 
     private fun vider() {
         var debut = 0
-        while (remplis - debut >= FENETRE) {
+        while (remplis - debut >= LONGUE && trames.size < assez) {
             mesurer(debut)
             debut += PAS
         }
@@ -97,7 +104,14 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
         remplis -= debut
     }
 
+    /** Nombre de trames à ne pas dépasser : connu seulement à la fin. */
+    private var assez = Int.MAX_VALUE
+
     private fun mesurer(debut: Int) {
+        if (trames.size % 8 == 0) {
+            longue.calculer(tampon, debut)
+            notes.add(FloatArray(12).also { repartition.repartir(longue.puissance, it) })
+        }
         fft.calculer(tampon, debut)
         trames.add(FloatArray(BANDES) { b ->
             val e = fft.energie(cadence, LIMITES[b], LIMITES[b + 1]).coerceAtLeast(1e-10f)
@@ -110,7 +124,8 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
 
     /** `null` si le morceau est trop court ou muet. */
     fun terminer(): CarteMorceau? {
-        repeat(FENETRE) { pousser(0f) }
+        assez = (pousses / PAS).toInt() + 1
+        repeat(LONGUE) { pousser(0f) }
         vider()
         val fps = cadence / PAS
         val fort = (0 until amplitudes.taille).maxOfOrNull { amplitudes[it] } ?: 0f
@@ -129,18 +144,38 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
             s
         }
         val pas = maxOf(50, ((recus * 1_000 / echantillonnage) / POINTS_MAX).toInt() + 1)
+        val duree = (recus * 1_000 / echantillonnage).toInt()
+        val temps = IntArray(battements.size) { instant(battements[it]) }
+        val frappes = chercherLesFrappes(trames, fps)
+        for (k in frappes.indices) frappes[k] = IntArray(frappes[k].size) { instant(frappes[k][it]) }
+        val forces = FloatArray(trames.size) { t ->
+            var e = 0f
+            for (g in 0 until 3) e += amplitudes[t * 3 + g] * amplitudes[t * 3 + g]
+            e
+        }
+        val passages = decouper(trames, forces, notes, fps, temps, premier)
+        val (auto, sources) = choisirLeSuivi(
+            frappes, temps, regularite > 0.12f && temps.size > 8, passages, duree
+        )
+        val somme = FloatArray(12)
+        for (n in notes) for (i in 0 until 12) somme[i] += n[i]
         return CarteMorceau(
-            dureeMs = (recus * 1_000 / echantillonnage).toInt(),
+            dureeMs = duree,
             lufs = lufs(),
             crete = crete,
             bpm = bpm,
             regularite = regularite,
-            temps = IntArray(battements.size) { instant(battements[it]) },
+            temps = temps,
             premierTemps = premier,
             attaques = attaques(flux),
             pasOnde = pas,
             onde = onde(pas, fort),
-            graine = graine()
+            graine = graine(),
+            frappes = frappes,
+            auto = auto,
+            sources = sources,
+            passages = passages,
+            tonalite = tonaliteDe(somme)?.first ?: -1
         )
     }
 
@@ -244,6 +279,7 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
 
     private companion object {
         const val FENETRE = 1_024
+        const val LONGUE = 4_096
         const val PAS = 256
         const val RETARD = 2
         const val BANDES = 32

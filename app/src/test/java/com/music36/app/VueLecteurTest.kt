@@ -9,11 +9,15 @@ import com.music36.app.ui.retro.animationEnVue
 import com.music36.app.ui.retro.animationSeule
 import com.music36.app.ui.retro.avecAnimation
 import com.music36.app.ui.retro.avecFond
+import com.music36.app.ui.retro.avecVisuel
 import com.music36.app.ui.retro.fondChoisi
 import com.music36.app.ui.retro.fondLecteur
 import com.music36.app.ui.retro.nomDeLaVue
 import com.music36.app.ui.retro.parolesEnVue
 import com.music36.app.ui.retro.vueSuivante
+import com.music36.app.visuels.Demande
+import com.music36.app.visuels.Famille
+import com.music36.app.visuels.Visuel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,6 +100,20 @@ class VueLecteurTest {
     }
 
     @Test
+    fun `toucher feuillette le rayon d'une grande animation, puis passe aux paroles`() {
+        val depart = EtatReglages().avecVisuel(Demande.Une(Visuel.PAYSAGE, 2))
+        assertEquals("Paysage 3D, océan", depart.nomDeLaVue(true))
+        val rayon = Demande.duRayon(Famille.RELIEF).size
+        val vues = generateSequence(depart) { it.vueSuivante(true) }.take(rayon + 1).toList()
+        assertEquals("Ville 3D, tours de spectre", vues[1].nomDeLaVue(true))
+        assertTrue(vues.dropLast(1).all { it.vueLecteur == AnimationRetro.VISUEL.ordinal })
+        assertEquals(rayon, vues.dropLast(1).map { it.visuel }.distinct().size)
+        assertTrue(vues.last().parolesEnVue)
+        // Revenir plus tard : la dernière regardée est toujours là.
+        assertEquals(vues[rayon - 1].visuel, vues.last().visuel)
+    }
+
+    @Test
     fun `les rangs enregistres ne bougent pas`() {
         // Un rang déplacé changerait le choix de qui met à jour.
         assertEquals(
@@ -103,7 +121,8 @@ class VueLecteurTest {
             FondLecteur.entries.map { it.name }
         )
         assertEquals(
-            listOf("SPECTRE", "HALO", "ONDES", "VINYLE", "AIGUILLES", "PLATEFORME", "PAYSAGE", "TUNNEL", "COURONNE"),
+            listOf("SPECTRE", "HALO", "ONDES", "VINYLE", "AIGUILLES", "PLATEFORME", "PAYSAGE", "TUNNEL", "COURONNE",
+                "VISUEL"),
             AnimationRetro.entries.map { it.name }
         )
     }

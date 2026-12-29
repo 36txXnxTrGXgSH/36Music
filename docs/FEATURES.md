@@ -24,6 +24,7 @@
 | Paroles `.lrc` et étiquettes | `data/Paroles.kt`, `lecture/ParolesEtiquetees.kt` | `ParolesTest`, téléphone |
 | Molette, menus, Cover Flow | `ui/retro/` | `MoletteTest`, `EcranRetroTest`, `CoverFlowTest` |
 | Vues du lecteur : pochette, 9 animations, paroles | `ui/retro/VueLecteur.kt`, `AnimationsRetro.kt`, `ReliefAnime.kt` | `VueLecteurTest`, `AnimationLecteurTest`, `EcouteSonTest`, téléphone |
+| Grandes animations, scènes, diaporama | `visuels/`, `ui/retro/VueVisuels.kt`, `EntreesVisuels.kt` | `VisuelsTest`, `PlateformeTest`, `VueLecteurTest`, banc d'essai sur téléphone |
 | Pistes, Cibles, Glisse, Esquive | `jeux/` | `JeuxTest`, `GlisseTest`, téléphone |
 | Vortex, Casse-briques, Bibliothèque | `jeux/arcade/` | `ArcadeTest`, `ArcadeEcranTest`, téléphone |
 | Couleurs, configurations enregistrées | `ui/Theme.kt`, `data/ConfigurationApparence.kt` | `ContrasteTest`, `ThemesCouleurTest`, `ConfigurationsRetroTest` |
