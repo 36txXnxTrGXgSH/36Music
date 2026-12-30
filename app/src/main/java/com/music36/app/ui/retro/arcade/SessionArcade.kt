@@ -10,6 +10,7 @@ import com.music36.app.jeux.arcade.Allure
 import com.music36.app.jeux.arcade.EtapeArcade
 import com.music36.app.jeux.arcade.Fait
 import com.music36.app.jeux.arcade.PartieArcade
+import com.music36.app.ui.retro.Pouce
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -95,6 +96,8 @@ internal class SessionArcade(
     var echelle by mutableStateOf(1f)
         private set
 
+    val enJeu: Boolean get() = etape == EtapeArcade.JEU || etape == EtapeArcade.DECOMPTE
+
     val etincelles = Etincelles()
     /** De 1 à 0 après une balle perdue. */
     var alerte = 0f
@@ -114,6 +117,12 @@ internal class SessionArcade(
     fun tourner(degres: Float) {
         partie.tourner(degres)
         degresDeLImage += degres
+        synchroniser()
+    }
+
+    fun pointer(pouce: Pouce) {
+        partie.pointer(pouce.angle, pouce.x, pouce.rayon, pouce.degres)
+        degresDeLImage += pouce.degres
         synchroniser()
     }
 

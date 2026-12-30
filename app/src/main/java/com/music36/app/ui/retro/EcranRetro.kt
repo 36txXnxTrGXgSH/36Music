@@ -95,6 +95,7 @@ import com.music36.app.data.MotifTolerant
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.music36.app.lecture.EcouteSon
 import com.music36.app.data.NatureChamp
+import com.music36.app.jeux.Jeu
 import com.music36.app.jeux.NiveauJeu
 import com.music36.app.data.Regle
 import com.music36.app.data.ReglageNumerique
@@ -873,6 +874,20 @@ fun EcranRetro(
         }
     }
 
+    /** Quand le doigt s'est posé sur l'anneau. */
+    var poucePose by remember { mutableLongStateOf(0L) }
+    val platine = actions.app.platine
+    val disqueAffiche by platine.affiche.collectAsStateWithLifecycle()
+    /** Ce que le pouce a tourné avant de prendre le disque, puis la prise elle-même. */
+    val prise = remember { PriseALaMolette() }
+    // Plus de disque à l'écran : la molette retrouve le volume.
+    LaunchedEffect(disqueAffiche) {
+        if (!disqueAffiche) {
+            kotlinx.coroutines.delay(400)
+            if (mode == ModeMolette.SCRATCH) mode = ModeMolette.VOLUME
+        }
+    }
+
     // La jauge de volume s'efface d'elle-même, comme sur l'appareil d'origine.
     LaunchedEffect(volumeAffiche) {
         if (volumeAffiche != null) {
@@ -883,7 +898,7 @@ fun EcranRetro(
 
     fun tourner(sens: Int) {
         val ouvert = pile.last()
-        // Ces jeux suivent le doigt, pas les crans : voir `onAngle`.
+        // Ces jeux suivent le doigt, pas les crans : voir `suivreLePouce`.
         if (ouvert is NiveauExtra.Arcade) return
         // La barre de couleurs : la molette y déplace la teinte, et rien d'autre.
         if (ouvert is NiveauRetro.TeintePaletteRetro) {
@@ -932,6 +947,9 @@ fun EcranRetro(
                     val reglage = ReglageNumerique.TONALITE
                     reglage.appliquer(it, valeurSuivante(reglage, it.tonalite, sens))
                 }
+
+                // Souris ou bouton rotatif : au doigt, `suivreLePouce` tient le disque.
+                ModeMolette.SCRATCH -> platine.donnerUnCoup(sens)
             }
             return
         }
@@ -991,13 +1009,32 @@ fun EcranRetro(
         ouvrir(NiveauRetro.ActionsLongues(cible))
     }
 
+    fun suivreLePouce(pouce: Pouce) {
+        if (pouce.pose) poucePose = SystemClock.elapsedRealtime()
+        if (pouce.pose) prise.poser()
+        if (pile.last() == NiveauRetro.Lecture && mode == ModeMolette.SCRATCH) prise.tourner(pouce, platine)
+        else arcade?.pointer(pouce) ?: session?.pointer(pouce)
+    }
+
+    /** Au doigt, les jeux et le disque suivent sa place : les crans y feraient double emploi. */
+    fun cranDuDoigt(sens: Int) {
+        val ouvert = pile.last()
+        if (ouvert is NiveauExtra.Partie || ouvert == NiveauRetro.Lecture && mode == ModeMolette.SCRATCH) return
+        tourner(sens)
+    }
+
     fun appuyer(zone: ZoneMolette) {
         val ouvert = pile.last()
+        // Un tout petit va-et-vient n'est pas un appui sur le bouton qui se trouvait dessous.
+        if (prise.aTourne) return prise.poser()
+        // En jeu, le pouce qui se place en haut, tient là, puis se relève ne demandait pas MENU.
+        val place = zone != ZoneMolette.CENTRE && SystemClock.elapsedRealtime() - poucePose > DUREE_PLACEMENT
+        if (place && (arcade?.enJeu == true || session?.enJeuALaMolette == true)) return
         val jeu = arcade
         if (ouvert is NiveauExtra.Arcade && jeu != null) {
             // ⚠️ Un pouce qui se pose et se relève pendant la partie ne doit ni changer de titre,
             // ni quitter le jeu : MENU suspend d'abord, et les autres attendent la pause.
-            val enJeu = jeu.etape == EtapeArcade.JEU || jeu.etape == EtapeArcade.DECOMPTE
+            val enJeu = jeu.enJeu
             when (zone) {
                 ZoneMolette.CENTRE -> jeu.centre()
                 ZoneMolette.MENU -> if (jeu.menu()) fermer()
@@ -1011,6 +1048,9 @@ fun EcranRetro(
             // ⚠️ MENU ferme d'abord la recherche : on revient au menu entier, pas au précédent.
             ZoneMolette.MENU -> when {
                 recherche != null -> recherche = null
+                // À la molette, le haut est aussi une place où jouer : MENU suspend d'abord.
+                session?.enJeuALaMolette == true && actions.lecteur.etat.value.enLecture ->
+                    actions.lecteur.basculerLecture()
                 pile.size > 1 -> pile.removeAt(pile.lastIndex)
             }
             ZoneMolette.CENTRE ->
@@ -1069,10 +1109,15 @@ fun EcranRetro(
 
             // En jeu, « précédent » recommence la partie, et « suivant » ne la gâche pas.
             ZoneMolette.PRECEDENT ->
-                if (ouvert is NiveauExtra.Partie) relances++ else actions.lecteur.precedent()
+                if (ouvert !is NiveauExtra.Partie) actions.lecteur.precedent()
+                // En pleine partie, un pouce posé à gauche joue la voie de gauche.
+                else if (session?.enJeuALaMolette != true || !actions.lecteur.etat.value.enLecture) relances++
             ZoneMolette.SUIVANT ->
                 if (ouvert !is NiveauExtra.Partie) actions.lecteur.suivant()
-            ZoneMolette.LECTURE -> actions.lecteur.basculerLecture()
+            ZoneMolette.LECTURE ->
+                if (session?.enJeuALaMolette != true || !actions.lecteur.etat.value.enLecture) {
+                    actions.lecteur.basculerLecture()
+                }
         }
     }
 
@@ -1302,10 +1347,11 @@ fun EcranRetro(
         Box(Modifier.widthIn(max = 520.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Molette(
                 enLecture = etat.enLecture,
-                onCran = ::tourner,
+                onCran = ::cranDuDoigt,
                 onZone = ::appuyer,
                 onAppuiLong = ::appuiLong,
-                onAngle = { arcade?.tourner(it) },
+                onPouce = ::suivreLePouce,
+                onPouceLeve = { if (prise.aTourne) platine.lacher() },
                 modifier = Modifier
                     .testTag("molette")
                     .fillMaxWidth(0.70f)
@@ -1338,12 +1384,18 @@ fun EcranRetro(
             if (niveau == NiveauRetro.Lecture) {
                 BoutonCoin(
                     icone = Icons.Rounded.FastForward,
-                    description = "Avancer ou reculer à la molette",
-                    actif = mode == ModeMolette.POSITION,
+                    // Avec un disque à l'écran, un second appui le met dans la molette.
+                    description = if (disqueAffiche) "Avancer ou reculer, puis scratcher, à la molette"
+                    else "Avancer ou reculer à la molette",
+                    actif = mode == ModeMolette.POSITION || mode == ModeMolette.SCRATCH,
                     modifier = Modifier.align(Alignment.TopStart).testTag("bouton_position")
                 ) {
-                    mode = if (mode == ModeMolette.POSITION) ModeMolette.VOLUME
-                    else ModeMolette.POSITION
+                    mode = when {
+                        mode == ModeMolette.SCRATCH -> ModeMolette.VOLUME
+                        mode != ModeMolette.POSITION -> ModeMolette.POSITION
+                        disqueAffiche -> ModeMolette.SCRATCH
+                        else -> ModeMolette.VOLUME
+                    }
                 }
 
                 BoutonCoin(
@@ -1457,7 +1509,7 @@ fun EcranRetro(
             when {
                 niveau is NiveauExtra.Arcade -> when (arcade?.etape) {
                     EtapeArcade.JEU, EtapeArcade.DECOMPTE ->
-                        "Tournez pour déplacer la raquette · centre : lancer ou pause"
+                        "La raquette suit votre pouce · centre : lancer ou pause"
                     EtapeArcade.NIVEAU_FINI, EtapeArcade.PERDU ->
                         "Tournez pour choisir · centre pour valider · MENU quitte"
                     EtapeArcade.PAUSE -> "Centre pour reprendre · MENU quitte"
@@ -1466,11 +1518,13 @@ fun EcranRetro(
 
                 niveau is NiveauExtra.Partie && niveau.jeu.surRoute ->
                     if (reglages.jeuAuxDoigts) "Glissez le doigt pour conduire · ⏮ recommence · MENU quitte"
-                    else "Tournez pour changer de voie · ⏮ recommence · MENU quitte"
+                    else "La voie au-dessus du pouce · centre ou MENU : pause"
 
                 niveau is NiveauExtra.Partie ->
                     if (reglages.jeuAuxDoigts) "Touchez en rythme · ⏮ recommence · MENU quitte"
-                    else "Tournez pour vous placer · ⏮ recommence · MENU quitte"
+                    else if (!etat.enLecture) "Centre pour reprendre · ⏮ recommence · MENU quitte"
+                    else if (niveau.jeu == Jeu.CIBLES) "Le viseur suit votre pouce · centre ou MENU : pause"
+                    else "La piste au-dessus du pouce · centre ou MENU : pause"
 
                 niveau == NiveauExtra.EcranParoles ->
                     "Tournez pour choisir une ligne · centre pour y aller · MENU pour revenir"
@@ -1484,11 +1538,16 @@ fun EcranRetro(
                 mode == ModeMolette.POSITION ->
                     "Tournez pour avancer ou reculer de 5 s · centre pour lecture/pause"
 
+                mode == ModeMolette.SCRATCH ->
+                    "La molette tient le disque : tournez, freinez, lâchez · centre : moteur"
+
                 mode == ModeMolette.VITESSE ->
                     "Tournez pour la vitesse · appuyez encore pour la tonalité"
 
                 mode == ModeMolette.TONALITE ->
                     "Tournez pour la tonalité, par demi-ton · centre pour lecture/pause"
+
+                disqueAffiche -> "Volume · prenez le disque du doigt, ou à la molette : bouton avance, deux fois"
 
                 else -> "Volume · touchez l'écran : animations · centre maintenu : menu"
             },
@@ -1526,6 +1585,27 @@ fun EcranRetro(
 
 /** Ce que vaut un pas d'une vraie molette, en degrés du doigt : un cran de la nôtre. */
 private const val DEGRES_PAR_PAS = 15f
+/** Au-delà, un doigt posé sur l'anneau s'y est placé : il n'appuie pas sur le bouton qui est dessous. */
+private const val DUREE_PLACEMENT = 350L
+
+/** Le disque dans la molette : un tour de pouce, un tour de disque. */
+private class PriseALaMolette {
+    var aTourne = false
+        private set
+    private var amorce = 0f
+
+    fun poser() {
+        aTourne = false
+        amorce = 0f
+    }
+
+    fun tourner(pouce: Pouce, platine: com.music36.app.lecture.platine.Platine) {
+        amorce += pouce.degres
+        // Deux degrés : assez pour distinguer un appui d'un geste, trop peu pour s'attendre.
+        if (!aTourne && kotlin.math.abs(amorce) > 2f) aTourne = platine.saisir()
+        if (aTourne) platine.tourner(pouce.degres / 360.0)
+    }
+}
 
 /** Une valeur à écrire au clavier, et ce qu'on en fait une fois validée. */
 private data class SaisieRetro(

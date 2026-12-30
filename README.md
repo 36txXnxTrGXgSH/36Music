@@ -104,10 +104,12 @@ playlists de l'onglet *Playlists*.
   tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
 - **Les grandes animations** de 36MusicPC : 29 scènes, mondes en 3D, matières, années 70, 80 et 2000, plateforme,
   et un **diaporama** à 45 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
+- **Scratchez le vinyle** comme un DJ, au doigt ou à la molette : le son suit la main dans les deux sens, la
+  lumière change, et la musique repart d'où vous lâchez le disque.
 - **Trois jeux** bâtis sur vos morceaux (Pistes, Cibles, Glisse), à la molette ou aux doigts. Ni micro,
   ni réseau.
 - **Trois jeux de balle** à la molette, avec ou sans musique : **Vortex** (la raquette tourne au bord
-  d'un puits), **Casse-briques** et **Bibliothèque** (sur une image à vous si vous voulez). À plat ou
+  d'un puits, exactement sous votre pouce), **Casse-briques** et **Bibliothèque** (sur une image à vous si vous voulez). À plat ou
   en relief, 60 à 120 images par seconde, cinq bonus, combo jusqu'à ×8, entraînement.
 
 ### La barre du haut

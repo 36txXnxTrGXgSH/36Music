@@ -40,7 +40,7 @@ private fun DrawScope.trait(a: Offset, b: Offset, c: Color, large: Float) =
  * Les animations que dessine le processeur, au-dessus de celles de la carte graphique : platine,
  * aiguilles, visage et plateforme, reprises de 36MusicPC.
  */
-internal class DessinsAuDessus {
+internal class DessinsAuDessus(private val enMain: com.music36.app.lecture.platine.Platine? = null) {
     private val platine = Platine()
     private val cadrans = Cadrans()
     private val visage = Visage()
@@ -53,7 +53,7 @@ internal class DessinsAuDessus {
         val calque = d.opacite < 0.999f
         if (calque) toile.saveLayerAlpha(0f, 0f, size.width, size.height, (d.opacite * 255).toInt())
         when (d.visuel) {
-            Visuel.VINYLE -> platine.run { dessiner(zone, d, pochette, dt) }
+            Visuel.VINYLE -> platine.run { dessiner(zone, d, pochette, dt, enMain) }
             Visuel.VUMETRES -> cadrans.run { dessiner(zone, d.instant, dt) }
             Visuel.VISAGE -> visage.run { dessiner(zone, d, dt) }
             Visuel.PLATEFORME -> d.pixels?.let { image ->
@@ -74,13 +74,21 @@ internal class DessinsAuDessus {
             val c = Offset(taille.width * (0.5f + d.couche.decalage * 0.5f), taille.height * 0.5f)
             return Rect(c - Offset(taille.width, taille.height) * (k / 2f), taille * k)
         }
+
+        /** Le disque dans sa zone : c'est là que la main le prend. */
+        fun disqueDans(zone: Rect, auFond: Boolean): PlaceDuDisque {
+            if (!auFond) return PlaceDuDisque(zone.center, minOf(zone.width, zone.height) * 0.44f)
+            val large = minOf(zone.height * 1.28f, zone.width * 0.96f)
+            val haut = large / 1.28f * 0.94f
+            return PlaceDuDisque(Offset(zone.center.x - large * 0.08f, zone.center.y), haut * 0.44f)
+        }
     }
 }
 
 /** La pochette sert d'étiquette, le bras suit la lecture. */
 private class Platine {
-    private var angle = 0f
-    private var vitesse = 0f
+    private val vu = DisqueVu()
+    private val angle get() = vu.angle
     private var bras = 0f
     private val pinceau = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val matrice = Matrix()
@@ -100,11 +108,11 @@ private class Platine {
         drawContext.canvas.nativeCanvas.drawCircle(centre.x, centre.y, rayon, pinceau)
     }
 
-    fun DrawScope.dessiner(zone: Rect, d: Dessus, pochette: Bitmap?, dt: Float) {
+    fun DrawScope.dessiner(
+        zone: Rect, d: Dessus, pochette: Bitmap?, dt: Float, enMain: com.music36.app.lecture.platine.Platine?
+    ) {
         val e = d.instant
-        // Inertie du plateau : il démarre et s'arrête en douceur.
-        vitesse += ((if (e.enLecture) 1f else 0f) - vitesse) * (dt * 2.2f).coerceAtMost(1f)
-        angle = (angle + vitesse * dt * TOUR * 33.333f / 60f) % TOUR
+        vu.avancer(dt, e.enLecture, enMain)
         val avance = if (e.duree > 0) (e.position / e.duree).toFloat().coerceIn(0f, 1f) else 0f
         bras += ((if (e.enLecture) 0.25f + 0.75f * avance else 0f) - bras) * (dt * 2.5f).coerceAtMost(1f)
 
@@ -121,8 +129,10 @@ private class Platine {
             drawRoundRect(lerp(bois, Color.White, 0.2f), coin, Size(large, haut),
                 CornerRadius(haut * 0.04f), Stroke(3f))
         }
-        val centre = if (d.auFond) Offset(coin.x + large * 0.42f, zone.center.y) else zone.center
-        val rayon = if (d.auFond) haut * 0.44f else minOf(zone.width, zone.height) * 0.44f
+        val place = DessinsAuDessus.disqueDans(zone, d.auFond)
+        val centre = place.centre
+        val rayon = place.rayon
+        vu.run { salle(place) }
         drawCircle(Color.Black.copy(alpha = 0.43f), rayon * 1.045f, centre + Offset(0f, rayon * 0.02f))
         drawCircle(lerp(gris(120), bois, 0.3f), rayon * 1.03f, centre)
         val colore = e.variante == 1
@@ -154,6 +164,7 @@ private class Platine {
         }
         drawCircle(Color.Black.copy(alpha = 0.47f), milieu, centre, style = Stroke(rayon * 0.006f))
         drawCircle(gris(215), rayon * 0.022f, centre)
+        vu.run { eclats(place) }
         if (!d.auFond) return
 
         // Bras : pivot en haut à droite, pointe posée sur le sillon courant.

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,14 +80,16 @@ enum class ZoneMolette { MENU, PRECEDENT, SUIVANT, LECTURE, CENTRE }
  * injouable, on ne sait pas si le geste a été compris. C'est ce petit tic qui faisait les baladeurs à molette.
  */
 @Composable
-fun Molette(
+internal fun Molette(
     enLecture: Boolean,
     onCran: (Int) -> Unit,
     onZone: (ZoneMolette) -> Unit,
     /** Appui maintenu au centre : ouvre le menu d'actions de la ligne sélectionnée. */
     onAppuiLong: () -> Unit = {},
-    /** Chaque mouvement du doigt sur l'anneau, en degrés : plus fin qu'un cran, pour les jeux. */
-    onAngle: (Float) -> Unit = {},
+    /** Où se tient le doigt parti de l'anneau : à la pose, puis à chaque mouvement. Pour les jeux. */
+    onPouce: (Pouce) -> Unit = {},
+    /** Il s'est relevé. */
+    onPouceLeve: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val vue = LocalView.current
@@ -136,7 +139,8 @@ fun Molette(
     val cranCourant by rememberUpdatedState(onCran)
     val zoneCourante by rememberUpdatedState(onZone)
     val appuiLongCourant by rememberUpdatedState(onAppuiLong)
-    val angleCourant by rememberUpdatedState(onAngle)
+    val pouceCourant by rememberUpdatedState(onPouce)
+    val leveCourant by rememberUpdatedState(onPouceLeve)
     val teinteChoisie = COULEURS_MOLETTE.getOrNull(reglages.couleurMolette)
         ?.takeIf { reglages.couleurMolette > 0 }
         ?.let { Color(it.argb) }
@@ -167,6 +171,7 @@ fun Molette(
                     val debutAppui = System.currentTimeMillis()
                     var appuiLongDeclenche = false
                     val auCentre = zoneDe(pose.position, largeur, hauteur) == ZoneMolette.CENTRE
+                    if (surLAnneau) pouceCourant(pouceEn(pose.position, largeur, hauteur, 0f, true))
 
                     while (true) {
                         // ⚠️ **Le doigt immobile n'envoie aucun événement.** Attendre bêtement le
@@ -234,7 +239,12 @@ fun Molette(
                             while (delta < -Math.PI) delta += (2 * Math.PI).toFloat()
                             angle = actuel
                             accumule += delta
-                            if (delta != 0f) angleCourant(Math.toDegrees(delta.toDouble()).toFloat())
+                            if (doigt.positionChanged()) pouceCourant(
+                                pouceEn(
+                                    doigt.position, largeur, hauteur,
+                                    Math.toDegrees(delta.toDouble()).toFloat(), false
+                                )
+                            )
                             while (abs(accumule) >= PAS_ANGLE) {
                                 val sens = sign(accumule).toInt()
                                 accumule -= sens * PAS_ANGLE
@@ -248,6 +258,7 @@ fun Molette(
                         // rien n'interdit à un parent de récupérer le geste.
                         if (crans > 0) doigt.consume()
                     }
+                    if (surLAnneau) leveCourant()
                 }
             },
         contentAlignment = Alignment.Center
@@ -303,6 +314,30 @@ fun Molette(
         )
     }
 }
+
+/**
+ * Un doigt sur la molette.
+ *
+ * ⚠️ Les jeux suivent sa **place**, pas ses écarts : en n'additionnant que des écarts, la raquette et le
+ * pouce se décalaient un peu plus à chaque reprise, et l'on ne savait plus où elle était sans la regarder.
+ */
+internal class Pouce(
+    /** Son angle autour du centre, en radians : 0 à droite, π/2 en bas, comme à l'écran. */
+    val angle: Float,
+    /** Sa place en travers, de −1 au bord gauche à 1 au bord droit. */
+    val x: Float,
+    /** Sa distance au centre, 1 au bord. */
+    val rayon: Float,
+    /** Ce qu'il vient de tourner, en degrés. */
+    val degres: Float,
+    /** Il vient de se poser. */
+    val pose: Boolean
+)
+
+private fun pouceEn(p: Offset, largeur: Float, hauteur: Float, degres: Float, pose: Boolean) = Pouce(
+    angleDe(p, largeur, hauteur), (p.x - largeur / 2f) / (minOf(largeur, hauteur) / 2f),
+    rayonRelatif(p, largeur, hauteur), degres, pose
+)
 
 /** Rayon du point, rapporté au rayon de la molette (1 = le bord). */
 private fun rayonRelatif(position: Offset, largeur: Float, hauteur: Float): Float {

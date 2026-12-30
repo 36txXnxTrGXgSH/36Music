@@ -30,6 +30,8 @@ class Entree {
     @Volatile var auRythme = true
     @Volatile var economie = false
     @Volatile var chaleur = 0
+    /** L'allure du disque pris à la main, ou 1 : la scène avance, freine et recule avec lui. */
+    @Volatile var allure = 1f
 }
 
 /** Une couche que dessine l'écran lui-même, au-dessus de la carte graphique. */
@@ -318,12 +320,12 @@ class Moteur(
             val e = etat.instant
             val f = etat.oreille.entendre(son, c, dt)
             // Un drop emporte tout : le mouvement s'accélère un instant.
-            val vite = 1f + 1.3f * son.elan
+            val vite = (1f + 1.3f * son.elan) * entree.allure
             e.son = f
             e.dt = dt
             e.enLecture = entree.enLecture
             if (entree.enLecture || !analyse.calme) {
-                e.temps += dt * vite
+                e.temps = maxOf(0.0, e.temps + dt * vite)
                 val allant = (f.bpm / 120f).coerceIn(0.5f, 1.6f) *
                     (0.45f + 0.45f * moment.niveau + 0.55f * f.energie)
                 e.chemin += dt * vite * allant * 6.5f

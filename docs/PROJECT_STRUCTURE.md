@@ -24,6 +24,7 @@
 | `data/` | 5 800 | base, réglages, analyse des dossiers, playlists, recherche, paroles |
 | `lecture/` | 2 300 | service, lecteur, égaliseur, sortie, écoute du son |
 | `lecture/alac/` | 800 | décodeur ALAC |
+| `lecture/platine/` | 800 | le vinyle à scratcher |
 | `analyse/` | 1 200 | volume, tempo, attaques, forme d'onde |
 | `jeux/`, `jeux/arcade/` | 1 900 | règles des jeux |
 | `visuels/`, `visuels/plateforme/` | 6 300 | moteur des grandes animations |

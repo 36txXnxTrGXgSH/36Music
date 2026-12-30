@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -108,16 +109,16 @@ internal class MoteurAnimation {
         private set
     var aigu = 0f
         private set
-    /** Angle du disque, en degrés : il tourne tant que la musique avance. */
-    var angle = 0f
-        private set
+    /** Le disque de Vinyle : il tourne tant que la musique avance, ou sous la main. */
+    val disque = DisqueVu()
+    val angle: Float get() = disque.angle * 180f / PI.toFloat()
     var calme = true
         private set
 
     private val fft = Fft(TAILLE)
     private val chutes = FloatArray(BARRES)
 
-    fun avancer(dt: Float, enLecture: Boolean) {
+    fun avancer(dt: Float, enLecture: Boolean, platine: com.music36.app.lecture.platine.Platine? = null) {
         val present = EcouteSon.fenetre(onde) && enLecture
         if (present) fft.calculer(onde)
         val f = EcouteSon.echantillonnage.toFloat()
@@ -141,7 +142,7 @@ internal class MoteurAnimation {
         }
         grave = glisser(grave, if (present) aiguille(fft.energie(f, 20f, 250f)) else 0f, dt)
         aigu = glisser(aigu, if (present) aiguille(fft.energie(f, 2_000f, 12_000f) * 12f) else 0f, dt)
-        if (enLecture) angle = (angle + dt * 200f) % 360f
+        disque.avancer(dt, enLecture, platine)
         calme = plus < 0.004f && grave < 0.004f && aigu < 0.004f
     }
 
@@ -271,16 +272,25 @@ internal fun VueAnimation(
             value = actions.app.cartes.obtenir(piste)
         }
     }
+    val platine = actions.app.platine
+    val enMain by platine.enMain.collectAsState()
+    val vinyle = genre == AnimationRetro.VINYLE
+    PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur)
     val relief = remember(genre.relief) { if (genre.relief) SceneAnimation() else null }
     val cadence = if (economieDEnergie()) 30 else 60
-    val image = horlogeDImages(genre, etat.enLecture, piste?.uri, carte, imagesParSeconde = cadence) { dt ->
-        moteur.avancer(dt, etat.enLecture)
+    val image = horlogeDImages(
+        genre, etat.enLecture, enMain, piste?.uri, carte, imagesParSeconde = cadence
+    ) { dt ->
+        moteur.avancer(dt, etat.enLecture || enMain, platine)
         relief?.avancer(moteur, dt)
-        etat.enLecture || !moteur.calme
+        etat.enLecture || enMain || !moteur.calme || moteur.disque.actif
     }
 
+    val prise = if (vinyle) Modifier.scratch(platine) {
+        PlaceDuDisque(Offset(it.width / 2f, it.height / 2f), minOf(it.width, it.height) * 0.47f)
+    } else Modifier
     BoxWithConstraints(
-        modifier.testTag("animation_${genre.name.lowercase()}"), contentAlignment = Alignment.Center
+        modifier.testTag("animation_${genre.name.lowercase()}").then(prise), contentAlignment = Alignment.Center
     ) {
         val largeur = maxWidth
         val hauteur = maxHeight
@@ -362,6 +372,11 @@ private fun Dessin(
             }
 
             AnimationRetro.VINYLE -> {
+                val place = { t: Size -> PlaceDuDisque(Offset(t.width / 2f, t.height / 2f), minOf(t.width, t.height) * 0.47f) }
+                Canvas(Modifier.fillMaxSize()) {
+                    image.longValue
+                    moteur.disque.run { salle(place(size), cadre = false) }
+                }
                 // Le décor ne lit pas l'horloge : dessiné une fois, il ne coûte plus rien.
                 Canvas(Modifier.fillMaxSize().enTexture()) { dessinerDisque() }
                 Canvas(Modifier.fillMaxSize()) {
@@ -387,6 +402,7 @@ private fun Dessin(
                     image.longValue
                     val duree = etat.duree.coerceAtLeast(1)
                     dessinerBras((etat.position.toFloat() / duree).coerceIn(0f, 1f), encre)
+                    moteur.disque.run { eclats(place(size), cadre = false) }
                 }
             }
 

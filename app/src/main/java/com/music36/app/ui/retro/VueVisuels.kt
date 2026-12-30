@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -171,6 +172,9 @@ internal fun VueVisuels(
     val reglages = LocalReglages.current
     val contexte = LocalContext.current
     val piste = etat.piste
+    // Le disque de Vinyle se prend à la main.
+    val platine = actions.app.platine
+    val enMain by platine.enMain.collectAsState()
     val carte by produceState<CarteMorceau?>(null, piste?.uri) {
         value = null
         if (piste != null) value = actions.app.cartes.obtenir(piste)
@@ -203,7 +207,7 @@ internal fun VueVisuels(
     SideEffect {
         rendu.entree.apply {
             this.demande = demande
-            enLecture = etat.enLecture
+            enLecture = etat.enLecture || enMain
             duree = etat.duree / 1_000.0
             this.carte = carte
             titre = piste?.titre.orEmpty()
@@ -234,15 +238,16 @@ internal fun VueVisuels(
     var sansImage by remember { mutableStateOf(false) }
     val pas = remember { floatArrayOf(0f) }
     val image = horlogeDImages(
-        demande, etat.enLecture, piste?.uri, carte, images, pochette, imagesParSeconde = cadence
+        demande, etat.enLecture, enMain, piste?.uri, carte, images, pochette, imagesParSeconde = cadence
     ) { dt ->
         rendu.entree.position = actions.lecteur.positionExacte() / 1_000.0
+        rendu.entree.allure = platine.vitesse.coerceIn(-4f, 4f)
         cadence = rendu.images
         dessus = rendu.moteur?.dessus.orEmpty()
         sansImage = rendu.moteur?.sansImage == true
         pas[0] = dt
         vue.requestRender()
-        etat.enLecture || rendu.bouge
+        etat.enLecture || enMain || rendu.bouge
     }
     LifecycleStartEffect(vue) {
         vue.onResume()
@@ -250,10 +255,18 @@ internal fun VueVisuels(
         onStopOrDispose { vue.onPause() }
     }
 
-    BoxWithConstraints(modifier.clipToBounds().testTag("visuels"), contentAlignment = Alignment.Center) {
+    val vinyle by remember { derivedStateOf { dessus.any { it.visuel == Visuel.VINYLE && it.opacite > 0.3f } } }
+    PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur)
+    BoxWithConstraints(
+        modifier.clipToBounds().testTag("visuels").scratch(platine) { taille ->
+            dessus.lastOrNull { it.visuel == Visuel.VINYLE && it.opacite > 0.3f }
+                ?.let { DessinsAuDessus.disqueDans(DessinsAuDessus.zoneDe(it, taille), it.auFond) }
+        },
+        contentAlignment = Alignment.Center
+    ) {
         AndroidView({ vue }, Modifier.fillMaxSize())
         if (dessus.isNotEmpty()) {
-            val dessins = remember { DessinsAuDessus() }
+            val dessins = remember { DessinsAuDessus(platine) }
             Canvas(Modifier.fillMaxSize()) {
                 image.longValue
                 for (d in dessus) dessins.run { dessiner(d, pochette?.image, pas[0]) }

@@ -31,13 +31,17 @@ internal object Decodage {
      * [recevoir] prend les échantillons entrelacés et leur nombre de trames. [ouvrir] est appelé
      * avant, avec la fréquence et le nombre de canaux. Rend `false` si le fichier ne se lit pas ou
      * si [actif] est devenu faux.
+     *
+     * [depuisUs] : où commencer. Le fichier ne se prend qu'à certains endroits : [auDepart] dit lequel.
      */
     fun decoder(
         contexte: Context,
         uri: Uri,
         actif: () -> Boolean,
         ouvrir: (Int, Int) -> Unit,
-        recevoir: (FloatArray, Int) -> Unit
+        recevoir: (FloatArray, Int) -> Unit,
+        depuisUs: Long = 0,
+        auDepart: (Long) -> Unit = {}
     ): Boolean {
         val extracteur = MediaExtractor()
         try {
@@ -47,6 +51,10 @@ internal object Decodage {
                     ?.startsWith("audio/") == true
             } ?: return false
             extracteur.selectTrack(piste)
+            if (depuisUs > 0) {
+                extracteur.seekTo(depuisUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                auDepart(extracteur.sampleTime.coerceAtLeast(0))
+            }
             val format = extracteur.getTrackFormat(piste)
             val sortie = Sortie(ouvrir, recevoir)
             return when (format.getString(MediaFormat.KEY_MIME)) {
@@ -60,7 +68,7 @@ internal object Decodage {
                             // Un décodeur qui refuse les lots : on repart du début, trame par trame.
                             if (sortie.pret) throw erreur
                             Log.w("36Music/Analyse", "Décodage par lots refusé", erreur)
-                            extracteur.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                            extracteur.seekTo(depuisUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                         }
                     }
                     codec(extracteur, extracteur.getTrackFormat(piste), sortie, actif)

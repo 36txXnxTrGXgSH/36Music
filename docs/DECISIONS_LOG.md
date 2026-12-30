@@ -1,10 +1,13 @@
 # Journal des décisions
 
-> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
+> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [AI_CONTEXT.md](AI_CONTEXT.md)
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30/12/2026 | Au doigt, les jeux suivent la place du pouce, plus ses écarts | demande de l'utilisateur, pour Vortex | l'œil et la main au même endroit, rien ne dérive | un réglage pour choisir | la sensibilité ne sert plus qu'aux souris et boutons rotatifs | oui | en place |
+| 30/12/2026 | Scratch rendu par une sortie à part, ExoPlayer en silence | ExoPlayer ne lit ni à l'envers ni à vitesse libre | rien ne change tant qu'on ne touche pas le disque | un traitement dans la chaîne d'ExoPlayer, qui a 2 à 6 s d'avance | un second décodage pendant que Vinyle est affiché | oui | en place |
+| 30/12/2026 | Aucun réglage d'affichage du téléphone changé pour un essai | `wm size` a fait réorganiser l'écran d'accueil de l'utilisateur | les formats se simulent dans les tests | `wm size`, `wm density` | — | non | en place |
 | 29/12/2026 | Reprendre les shaders de 36MusicPC par traduction (naga) | demande de l'utilisateur : toutes ses animations | mêmes images des deux côtés, un seul original | tout réécrire ; Vulkan, absent de vieux appareils | 1,7 Mo de shaders ; Rust pour les régénérer seulement | oui | en place |
 | 29/12/2026 | Finesse choisie d'après les images en retard, animation par animation | appareils et animations très inégaux | aucune liste de modèles à tenir | un réglage de qualité | l'image peut s'affiner après quelques secondes | oui | en place |
 | 29/12/2026 | Fiche d'artiste et radio non portées | elles demandent Internet | « aucune connexion » est une promesse | — | — | oui | écarté |

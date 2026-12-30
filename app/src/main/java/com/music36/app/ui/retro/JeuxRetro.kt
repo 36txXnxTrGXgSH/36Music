@@ -86,6 +86,8 @@ internal class SessionJeu(
     var dernier by mutableStateOf<Coup?>(null)
         private set
 
+    val enJeuALaMolette: Boolean get() = molette && phase == PhaseJeu.JEU
+
     var pistes: PartiePistes? = null
         private set
     var cibles: PartieCibles? = null
@@ -153,6 +155,19 @@ internal class SessionJeu(
                     crans = 0
                 }
             }
+        }
+    }
+
+    /**
+     * Le pouce est posé là sur la molette : le viseur se met au même angle, la main ou le véhicule sur la
+     * voie qui est au-dessus de lui.
+     */
+    fun pointer(pouce: Pouce) {
+        if (phase != PhaseJeu.JEU || !molette) return
+        when (jeu) {
+            Jeu.PISTES -> main = voieDuPouce(pouce.x, pistes?.pistes ?: 1, main)
+            Jeu.CIBLES -> if (pouce.rayon > 0.2f) viseur = placeDuPouce(pouce.angle)
+            Jeu.GLISSE, Jeu.ESQUIVE -> glisse?.let { it.viser(voieDuPouce(pouce.x, VOIES, it.visee)) }
         }
     }
 
@@ -227,6 +242,20 @@ internal class SessionJeu(
         const val CRANS_PAR_PISTE = 2
     }
 }
+
+/**
+ * La voie au-dessus du pouce, de −1 à 1 en travers de la molette. À la frontière, on garde l'[actuelle] :
+ * un pouce qui tremble ne doit pas la faire clignoter.
+ */
+internal fun voieDuPouce(x: Float, voies: Int, actuelle: Int): Int {
+    val place = (x / com.music36.app.jeux.arcade.PartieArcade.PORTEE_DU_POUCE + 1f) / 2f * voies
+    if (place > actuelle - 0.12f && place < actuelle + 1.12f) return actuelle.coerceIn(0, voies - 1)
+    return kotlin.math.floor(place).toInt().coerceIn(0, voies - 1)
+}
+
+/** La cible que montre le pouce : la première est en haut, et l'on tourne comme une horloge. */
+internal fun placeDuPouce(angle: Float): Int =
+    Math.floorMod(Math.round((angle + PI.toFloat() / 2f) * PLACES / (2f * PI.toFloat())), PLACES)
 
 /** Où se dessinent les cibles : un anneau à la molette, tout l'écran aux doigts. */
 internal class Terrain(private val taille: Size, private val anneau: Boolean) {

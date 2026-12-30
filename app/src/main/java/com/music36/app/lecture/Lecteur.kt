@@ -15,6 +15,7 @@ import androidx.media3.session.SessionToken
 import com.music36.app.data.Depot
 import com.music36.app.data.Paroles
 import com.music36.app.data.Piste
+import com.music36.app.lecture.platine.Platine
 import com.music36.app.data.parolesVoisines
 import com.music36.app.data.typeConteneurDe
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +73,9 @@ class Lecteur(
     /** Le passage à répéter, partagé avec le service qui l'applique. */
     private val _boucle: MutableStateFlow<BoucleAB?> = MutableStateFlow(null),
     /** Ceux qui ont besoin que le titre aille à son terme, sans fondu enchaîné. */
-    private val finsEntieres: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet())
+    private val finsEntieres: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet()),
+    /** Le disque pris à la main : tant qu'il l'est, c'est lui qui sait où l'on en est. */
+    private val platine: Platine? = null
 ) {
     val boucle: StateFlow<BoucleAB?> = _boucle.asStateFlow()
 
@@ -190,7 +193,7 @@ class Lecteur(
         portee.launch {
             while (isActive) {
                 val c = controleur
-                if (c != null && c.isPlaying) rafraichir()
+                if (c != null && (c.isPlaying || platine?.enMain?.value == true)) rafraichir()
                 delay(500)
             }
         }
@@ -221,7 +224,8 @@ class Lecteur(
     }
 
     /** La position à l'instant même : l'état, lui, n'est rafraîchi que deux fois par seconde. */
-    fun positionExacte(): Long = controleur?.currentPosition?.coerceAtLeast(0) ?: etat.value.position
+    fun positionExacte(): Long = platine?.takeIf { it.enMain.value }?.position
+        ?: controleur?.currentPosition?.coerceAtLeast(0) ?: etat.value.position
 
     // ------------------------------------------------------------------ boucle A/B
 
@@ -448,9 +452,9 @@ class Lecteur(
             piste = courante,
             file = file,
             index = positionsVues.indexOf(courantIndex),
-            enLecture = c.isPlaying,
+            enLecture = c.isPlaying || platine?.enMarche == true,
             chargement = c.playbackState == Player.STATE_BUFFERING,
-            position = c.currentPosition.coerceAtLeast(0),
+            position = positionExacte(),
             duree = if (c.duration > 0) c.duration else courante?.duree ?: 0,
             aleatoire = aleatoireInterne,
             repetition = c.repeatMode,
@@ -540,7 +544,10 @@ class Lecteur(
 
     fun basculerLecture() {
         val c = controleur ?: return
-        if (c.isPlaying) c.pause()
+        if (platine?.enMain?.value == true) {
+            platine.basculerMoteur()
+            rafraichir()
+        } else if (c.isPlaying) c.pause()
         else {
             if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()

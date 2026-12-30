@@ -67,7 +67,7 @@ Aux quatre coins que la molette laisse libres :
 
 | Coin | Bouton | Effet |
 | --- | --- | --- |
-| haut-gauche | avance / recul | bascule : la rotation déplace la lecture de **5 s par cran** |
+| haut-gauche | avance / recul | bascule : la rotation déplace la lecture de **5 s par cran** ; un vinyle à l'écran, un second appui met **le disque dans la molette** (`SCRATCH`) |
 | haut-droite | vitesse | bascule : la rotation change la vitesse de **0,05× par cran** (0,5 à 2,5) |
 | bas-gauche | aléatoire | active ou coupe la lecture aléatoire |
 | bas-droite | répétition | aucune → toute la sélection → le titre seul |
@@ -97,6 +97,7 @@ Les lignes des menus ne répondent toujours pas au doigt, mais un **lecteur d'é
   passage par 180° ferait bondir d'un tour complet — et émet un cran tous les **15°** (24 crans
   par tour) ;
 - un geste parti du disque central ou de l'extérieur de l'anneau ne fait rien tourner ;
+- il donne aussi la **place** du doigt (`onPouce`) : c'est elle que suivent les jeux et le disque que l'on scratche ;
 - au relever, si aucun cran n'a été émis **et** que le doigt n'a pas glissé au-delà du seuil
   système, c'est un appui : `zoneDe` dit lequel des quatre quartiers (découpés à 45°) ou le centre.
 

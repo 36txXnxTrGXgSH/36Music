@@ -307,6 +307,54 @@ class ArcadeTest {
         }
     }
 
+    /** En jeu, sans que la balle ne tombe pendant qu'on regarde la raquette. */
+    private fun sansPerdre(mode: ModeArcade) = PartieArcade(mode, OptionsArcade(entrainement = true), 3L).apply {
+        tourner(60f)
+        repeat(60 * 4) { avancer(1f / 60f) }
+        assertEquals(EtapeArcade.JEU, etape)
+    }
+
+    @Test
+    fun `dans Vortex, la raquette est exactement a l'angle du pouce`() {
+        val p = sansPerdre(ModeArcade.VORTEX)
+        // Un tour complet, puis un saut de l'autre côté : le doigt s'est relevé et reposé ailleurs.
+        for (degres in listOf(90.0, 120.0, 179.0, 181.0, 270.0, 359.0, 2.0, 180.0, -45.0)) {
+            val angle = Math.toRadians(degres).toFloat()
+            p.pointer(angle, 0f, 0.8f, 0f)
+            repeat(12) { p.avancer(1f / 60f) }
+            assertEquals("à $degres", 0f, angleCourt(p.raquette - angle), 0.01f)
+        }
+        // Au milieu de la molette, l'angle ne veut rien dire : elle reste où elle est.
+        val avant = p.raquette
+        p.pointer(1f, 0f, 0.05f, 0f)
+        repeat(12) { p.avancer(1f / 60f) }
+        assertEquals(avant, p.raquette, 0.01f)
+    }
+
+    @Test
+    fun `aux briques, la raquette est au-dessus du pouce, d'un mur a l'autre`() {
+        val p = sansPerdre(ModeArcade.BRIQUES)
+        fun a(x: Float): Float {
+            p.pointer(0f, x, 0.8f, 0f)
+            repeat(12) { p.avancer(1f / 60f) }
+            return p.raquette
+        }
+        assertEquals(CENTRE, a(0f), 0.5f)
+        assertEquals("mur de gauche", p.demi, a(-0.8f), 0.5f)
+        assertEquals("mur de droite", LARGEUR - p.demi, a(0.8f), 0.5f)
+        assertTrue(a(0.3f) > CENTRE && a(-0.3f) < CENTRE)
+    }
+
+    @Test
+    fun `une vraie molette continue de pousser la raquette d'ou elle est`() {
+        val p = sansPerdre(ModeArcade.VORTEX)
+        p.pointer(0f, 1f, 0.8f, 0f)
+        repeat(12) { p.avancer(1f / 60f) }
+        p.tourner(15f)
+        repeat(30) { p.avancer(1f / 60f) }
+        assertTrue("${p.raquette}", angleCourt(p.raquette) in 0.05f..0.6f)
+    }
+
     @Test
     fun `la balle part doucement et accelere tant qu'on la garde`() {
         for (mode in ModeArcade.entries) {

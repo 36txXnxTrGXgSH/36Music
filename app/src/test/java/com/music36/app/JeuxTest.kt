@@ -9,6 +9,7 @@ import com.music36.app.jeux.Jugement
 import com.music36.app.jeux.MS_PAR_PISTE
 import com.music36.app.jeux.NiveauJeu
 import com.music36.app.jeux.NotePistes
+import com.music36.app.jeux.PLACES
 import com.music36.app.jeux.PartieCibles
 import com.music36.app.jeux.PartiePistes
 import com.music36.app.jeux.nombreDePistes
@@ -20,6 +21,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.music36.app.ui.retro.placeDuPouce
+import com.music36.app.ui.retro.voieDuPouce
 import org.junit.Test
 
 class JeuxTest {
@@ -184,5 +187,29 @@ class JeuxTest {
         assertTrue(PartiePistes(emptyList(), 3, true).terminee)
         assertEquals(0f, vide.force(3_000), 0f)
         assertFalse(vide.enRythme)
+    }
+
+    @Test
+    fun `la voie est celle qui est au-dessus du pouce, sans clignoter a la frontiere`() {
+        assertEquals(0, voieDuPouce(-1f, 3, 1))
+        assertEquals(1, voieDuPouce(0f, 3, 0))
+        assertEquals(2, voieDuPouce(1f, 3, 1))
+        // Juste de part et d'autre de la frontière entre la voie 1 et la voie 2.
+        val bord = 0.78f / 3f
+        assertEquals(1, voieDuPouce(bord + 0.02f, 3, 1))
+        assertEquals(2, voieDuPouce(bord - 0.02f, 3, 2))
+        for (voies in 2..5) for (x in -20..20) {
+            assertTrue(voieDuPouce(x / 20f, voies, 0) in 0 until voies)
+        }
+    }
+
+    @Test
+    fun `le viseur des cibles est au meme angle que le pouce`() {
+        val pi = Math.PI.toFloat()
+        assertEquals("en haut", 0, placeDuPouce(-pi / 2))
+        assertEquals("à droite", PLACES / 4, placeDuPouce(0f))
+        assertEquals("en bas", PLACES / 2, placeDuPouce(pi / 2))
+        assertEquals("à gauche", PLACES * 3 / 4, placeDuPouce(pi))
+        assertEquals(PLACES * 3 / 4, placeDuPouce(-pi))
     }
 }

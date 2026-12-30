@@ -241,8 +241,19 @@ object EcouteSon {
         entendue.vider()
     }
 
-    val echantillonnage: Int get() = entendue.echantillonnage
-    fun fenetre(cible: FloatArray): Boolean = entendue.fenetre(cible)
+    /** La platine quand elle a la musique : c'est elle que l'on entend, pas le lecteur. */
+    @Volatile private var platine: ((FloatArray) -> Boolean)? = null
+    @Volatile private var frequencePlatine = 0
+
+    fun remplacer(source: (FloatArray) -> Boolean, frequence: Int) {
+        frequencePlatine = frequence
+        platine = source
+    }
+
+    fun rendre(source: (FloatArray) -> Boolean) { if (platine === source) platine = null }
+
+    val echantillonnage: Int get() = if (platine != null) frequencePlatine else entendue.echantillonnage
+    fun fenetre(cible: FloatArray): Boolean = platine?.invoke(cible) ?: entendue.fenetre(cible)
 }
 
 /** La sortie d'ExoPlayer, écoutée au passage. Chaque tampon est transmis tel quel. */

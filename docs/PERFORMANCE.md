@@ -57,6 +57,7 @@ Relevé dans l'application, sur motorola edge 60 (Mali-G615), morceau en lecture
 | Paysage, monde, objet | 30, choisi par l'application | 106 à 113 % |
 | Diaporama, vinyle, plateforme, visage | 60 | 145 à 155 % (avant l'allègement de la barre) |
 
+- **Scratch** dans « Vinyle dansant » (7.1) : 99 % pendant le geste, 155 % sans y toucher ; aucune coupure de son.
 - Cinq minutes en « Automatique » : 27 °C du début à la fin, aucun plantage.
 - ⚠️ La barre ondulée lisait sa phase dans la composition, et recalculait sa courbe à chaque image. La phase se
   lit maintenant dans le dessin, et la courbe, faite une fois, glisse.

@@ -36,6 +36,24 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 55, nom = "7.1", date = "décembre 2026",
+            lignes = listOf(
+                ajout(
+                    "Scratchez : dans la vue Vinyle, posez le doigt sur le disque et tournez-le comme un DJ. " +
+                        "Le son suit votre main, en avant comme en arrière, et la lumière avec lui. Un second " +
+                        "doigt coupe le son. Lâchez, et la musique repart de là."
+                ),
+                ajout(
+                    "Le disque se tient aussi à la molette : touchez deux fois le bouton d'avance rapide quand un " +
+                        "vinyle est à l'écran."
+                ),
+                amelioration(
+                    "Vortex : la raquette est exactement sous votre pouce, au même angle que sur la molette. " +
+                        "Dans les autres jeux, elle, le viseur ou la voie suivent aussi la place du pouce."
+                )
+            )
+        ),
+        Nouveaute(
             code = 54, nom = "7.0", date = "décembre 2026",
             lignes = listOf(
                 ajout(

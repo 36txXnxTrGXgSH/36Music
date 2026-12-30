@@ -127,6 +127,9 @@ class PartieArcade(
         private set
 
     private var enAttente = 0f
+    /** Le pouce conduit : la raquette se tient où il est. */
+    private var auPouce = false
+    private var degresDuPouce = 0f
     /** Vitesse du doigt sur la molette, en degrés par seconde, lissée. */
     var vitesseMolette = 0f
         private set
@@ -216,6 +219,19 @@ class PartieArcade(
             EtapeArcade.DECOMPTE, EtapeArcade.JEU -> enAttente += degres
             EtapeArcade.PAUSE -> Unit
         }
+    }
+
+    /**
+     * Le doigt est posé là sur la molette. En jeu, la raquette vient **sous lui** : même angle dans le
+     * puits de Vortex, même place en travers ailleurs. Hors du jeu, seul compte ce qu'il a tourné.
+     */
+    fun pointer(angle: Float, x: Float, rayon: Float, degres: Float) {
+        if (etape != EtapeArcade.JEU && etape != EtapeArcade.DECOMPTE) return tourner(degres)
+        auPouce = true
+        degresDuPouce += degres
+        // Tout près du centre, l'angle ne veut plus rien dire.
+        if (mode.rond) { if (rayon > 0.2f) cible = raquette + angleCourt(angle - raquette) }
+        else cible = (CENTRE + x / PORTEE_DU_POUCE * (LARGEUR / 2f - demi)).coerceIn(demi, LARGEUR - demi)
     }
 
     fun centre() {
@@ -313,7 +329,9 @@ class PartieArcade(
         raquetteAvant = raquette
         val d = enAttente
         enAttente = 0f
-        vitesseMolette += (abs(d) / PAS - vitesseMolette) * (1f - exp(-PAS / 0.06f))
+        if (d != 0f) auPouce = false
+        vitesseMolette += (abs(d + degresDuPouce) / PAS - vitesseMolette) * (1f - exp(-PAS / 0.06f))
+        degresDuPouce = 0f
         // Un cran vaut un 96e de tour. L'accélération ne joue qu'au-delà d'un geste posé.
         val crans = d / DEGRES_PAR_CRAN
         val elan = if (options.assiste) 1f
@@ -324,7 +342,8 @@ class PartieArcade(
         } else {
             cible = (cible + crans * CRAN_BRIQUES[s] * elan).coerceIn(demi, LARGEUR - demi)
         }
-        val inertie = if (options.assiste) 0.012f else 0.035f
+        // Sous le pouce, elle ne traîne pas : le retard se verrait, l'œil a les deux côte à côte.
+        val inertie = if (options.assiste || auPouce) 0.012f else 0.035f
         raquette += (cible - raquette) * (1f - exp(-PAS / inertie))
         if (!mode.rond) raquette = raquette.coerceIn(demi, LARGEUR - demi)
     }
@@ -614,5 +633,7 @@ class PartieArcade(
         private const val CHUTE_ROND = 150f
         private const val CHUTE_DROITE = 300f
         private const val AIDE = 0.17f
+        /** Le pouce n'a pas à sortir de l'anneau pour amener la raquette contre le mur. */
+        const val PORTEE_DU_POUCE = 0.78f
     }
 }

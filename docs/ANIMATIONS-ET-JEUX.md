@@ -88,6 +88,29 @@ adb shell am instrument -w -r -e quoi shaders com.music36.app.essai/com.music36.
 `-e quoi` : `shaders` (tout compile-t-il ?), `images` (une capture par animation), `suite` (enchaînements),
 `vitesse` (durée d'une image). `-e seul paysage,scene` en choisit quelques-unes, `-e taille 1220x2200` la toile.
 
+## Scratcher (`lecture/platine/`, `ui/retro/Scratch.kt`, 7.1)
+
+Dans Vinyle — les deux, et la scène « Vinyle dansant » —, le disque se prend du doigt, ou à la molette (bouton
+d'avance rapide, deux fois). Un tour de main vaut un tour de disque, soit 1,8 s de musique à 33 tours ⅓.
+
+- **`Disque`** : la physique, sans Android. Tenu, le disque suit la main, et la vitesse fait la hauteur **et** la force
+  du son ; immobile, il se tait. Lâché, la feutrine le ramène à l'allure du plateau (6 par seconde), donc un disque
+  lancé en arrière recule encore un peu. Moteur coupé, il s'arrête tout seul.
+- **`Bande`, `Rouleau`** : 24 s de son décodé autour de l'aiguille, sur un fil à part. Elle s'arrête avec la vue et
+  avec l'écran.
+- **`Platine`** : la sortie audio courte (51 ms sur motorola edge 60) et le passage de relais. La main posée fait taire
+  ExoPlayer net. Au lâcher, il repart **muet** ; `Platine` mesure l'écart, retient ou pousse le disque de 3,5 % au
+  plus, puis s'efface en 50 ms. Mesuré au raccord : 0 à 5 ms.
+- ⚠️ Ne pas mesurer l'écart dès la reprise : la position d'ExoPlayer bouge encore de 100 ms pendant sa première
+  seconde. D'où `ETABLISSEMENT`.
+- **Une vitesse réglée** (1,05×) ne doit pas changer le ton au lâcher : le plateau tourne à la hauteur du lecteur, et
+  `sauter` rattrape la différence par petits sauts fondus.
+- **Second doigt** : le curseur de la table de mixage, fermé tant qu'il est posé.
+- **L'ambiance** (`DisqueVu`) : pénombre, faisceaux qui tournent avec la main, orange en avant et bleu en arrière,
+  éclat à chaque changement de sens. Dans une scène, le temps suit le disque (`Entree.allure`).
+- Limites : pas d'effet de tonalité ni d'égaliseur éteint/allumé en plein geste ; dans un MP3 à débit variable, le
+  saut de position d'Android peut tomber à quelques centièmes près.
+
 ## Jouer (`jeux/`)
 
 À la molette, il suffit d'**être en place** au bon moment ; aux doigts, il faut toucher en rythme. La
@@ -95,6 +118,9 @@ partition vient de l'empreinte du son : le même titre donne toujours la même p
 
 **Glisse** (`jeux/Glisse.kt`, `ui/retro/RouteGlisse.kt`) : une route qui suit le relief du morceau, trois voies,
 des blocs à rassembler par trois ou, en Esquive, à éviter. À la molette ou au doigt.
+
+À la molette aussi, la place du pouce commande (7.1) : la voie est celle qui est au-dessus de lui
+(`voieDuPouce`, avec un peu d'attache à la frontière), et le viseur de Cibles est à son angle (`placeDuPouce`).
 
 ## Vortex, Casse-briques, Bibliothèque (`jeux/arcade/`, `ui/retro/arcade/`)
 
@@ -104,11 +130,14 @@ des blocs à rassembler par trois ou, en Esquive, à éviter. À la molette ou a
   graine, mêmes gestes, même partie, à 30 comme à 120 images par seconde — un test le vérifie.
 - **Sous-pas** d'un demi-rayon de balle, et **une seule brique par coup, la plus proche** : à la
   jointure de deux briques, le rebond partirait sinon dans le mauvais sens.
-- **La molette envoie des degrés, pas des crans** (`onAngle`). Un cran vaut 1/96 de tour et déplace la
-  raquette selon la sensibilité (`CRAN_VORTEX`, `CRAN_BRIQUES`), avec un élan au-delà de 200 °/s et un lissage de 35 ms. L'écran
-  d'entraînement affiche ce que le doigt envoie et l'écrit dans le journal (`36Music/Molette`).
+- **Au doigt, la raquette est là où est le pouce** (7.1, `onPouce`, `PartieArcade.pointer`) : même angle dans le
+  puits de Vortex, même place en travers ailleurs, lissée sur 12 ms. ⚠️ Avant, on n'additionnait que des écarts : à
+  chaque reprise du doigt, la raquette et le pouce se décalaient un peu plus.
+- **Une souris ou un bouton rotatif** n'a pas de place, seulement des pas : un cran vaut 1/96 de tour et déplace la
+  raquette selon la sensibilité (`CRAN_VORTEX`, `CRAN_BRIQUES`), avec un élan au-delà de 200 °/s et un lissage de 35 ms.
+- L'écran d'entraînement affiche ce que le doigt envoie et l'écrit dans le journal (`36Music/Molette`).
 - ⚠️ En pleine partie, un pouce qui se pose et se relève ferait « suivant » ou MENU. MENU **suspend**
-  donc d'abord, et ⏮ ⏯ ⏭ n'agissent qu'en pause.
+  donc d'abord, et ⏮ ⏯ ⏭ n'agissent qu'en pause. Resté plus de 350 ms, il s'était placé : il n'appuie sur rien.
 - **Départ lent** (6.2) : la balle part à 285 unités par seconde dans Vortex, 440 ailleurs, et accélère sur
   75 secondes, puis de 6 % par niveau.
 - **La difficulté se mesure** : `ArcadeTest` fait jouer un joueur simulé, au doigt limité à un tour par

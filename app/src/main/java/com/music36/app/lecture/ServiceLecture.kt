@@ -19,6 +19,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import com.music36.app.lecture.alac.FabriqueRendus36
+import com.music36.app.lecture.platine.PontLecteur
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -153,7 +154,65 @@ class ServiceLecture : MediaSessionService() {
             .onEach { appliquerRoutage() }
             .launchIn(portee)
 
+        application36.platine.pont = pontPlatine
         poignee.post(battement)
+    }
+
+    /** Vrai le temps d'un déplacement voulu par la platine : il ne doit pas la faire lâcher prise. */
+    private var platineDeplace = false
+
+    /** Le lecteur tourne sans bruit, le temps de se caler sur la platine. */
+    private var muetPourLaPlatine = false
+
+    /** Ce que l'on prête au disque pris à la main. */
+    private val pontPlatine = object : PontLecteur {
+        override fun prendre(): PontLecteur.Prise? {
+            val uri = lecteur.currentMediaItem?.mediaId ?: return null
+            if (lecteur.playbackState == Player.STATE_IDLE || lecteur.playbackState == Player.STATE_ENDED) return null
+            val jouait = lecteur.playWhenReady
+            taireLeSortant()
+            rampeEnCours?.let { poignee.removeCallbacks(it) }
+            rampeEnCours = null
+            fonduManuel = false
+            val position = lecteur.currentPosition
+            muetPourLaPlatine = false
+            // Net, sans le fondu de pause : une main sur un disque l'arrête d'un coup.
+            lecteur.playWhenReady = false
+            niveau = 1f
+            return PontLecteur.Prise(
+                uri, position, lecteur.duration, jouait, lecteur.playbackParameters.speed,
+                lecteur.playbackParameters.pitch, lecteur.volume,
+                if (reglages.egaliseurActif) lecteur.audioSessionId else 0, sortieImposee()
+            )
+        }
+
+        override fun reprendre(position: Long, jouer: Boolean) {
+            val duree = lecteur.duration
+            val fin = if (duree == C.TIME_UNSET) Long.MAX_VALUE else (duree - 200).coerceAtLeast(0)
+            platineDeplace = true
+            lecteur.seekTo(position.coerceIn(0, fin))
+            platineDeplace = false
+            rampeEnCours?.let { poignee.removeCallbacks(it) }
+            rampeEnCours = null
+            muetPourLaPlatine = jouer
+            // ⚠️ `fonduManuel` : sans lui, le battement remettrait le niveau à 1 pendant le calage.
+            fonduManuel = jouer
+            niveau = if (jouer) 0f else 1f
+            if (jouer) lecteur.play()
+        }
+
+        override fun monter() {
+            if (!muetPourLaPlatine) return
+            muetPourLaPlatine = false
+            fondre(vers = 1f, duree = 50) {}
+        }
+
+        override fun relancer() {
+            monter()
+            lecteur.play()
+        }
+
+        override fun entendu(): Long? = lecteur.currentPosition.takeIf { lecteur.isPlaying }
     }
 
     /**
@@ -351,6 +410,7 @@ class ServiceLecture : MediaSessionService() {
     private val ecouteur = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, raison: Int) {
             entreEnFondu = false
+            application36.platine.abandonner()
             // Un autre titre est choisi en plein fondu enchaîné : l'ancien n'a plus rien à dire.
             if (taireLeSortant()) niveau = 1f
             if (reglages.fonduMs > 0 && !fonduManuel) niveau = 0f
@@ -364,6 +424,7 @@ class ServiceLecture : MediaSessionService() {
         override fun onPositionDiscontinuity(
             avant: Player.PositionInfo, apres: Player.PositionInfo, raison: Int
         ) {
+            if (raison == Player.DISCONTINUITY_REASON_SEEK && !platineDeplace) application36.platine.abandonner()
             // Se déplacer dans le titre qui entre : on l'entend seul, tout de suite.
             if (raison == Player.DISCONTINUITY_REASON_SEEK && taireLeSortant()) {
                 fondre(vers = 1f, duree = RETOUR_AU_PLEIN) {}
@@ -397,7 +458,8 @@ class ServiceLecture : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(enLecture: Boolean) {
-            enregistrerSession()
+            // Dix scratchs d'affilée ne sont pas dix pauses.
+            if (!application36.platine.enMain.value) enregistrerSession()
         }
 
         override fun onPlaybackStateChanged(etat: Int) {
@@ -734,6 +796,7 @@ class ServiceLecture : MediaSessionService() {
     private inner class LecteurAvecFondu(private val interne: ExoPlayer) : ForwardingPlayer(interne) {
 
         override fun pause() {
+            if (application36.platine.enMain.value) return application36.platine.basculerMoteur(false)
             // L'ancien se tait d'abord : on ne met pas en pause deux titres à la fois.
             val enPleinFondu = taireLeSortant()
             if (!fonduActif()) {
@@ -748,6 +811,7 @@ class ServiceLecture : MediaSessionService() {
         }
 
         override fun play() {
+            if (application36.platine.enMain.value) return application36.platine.basculerMoteur(true)
             // Déjà en marche, en plein fondu enchaîné : le volume est à lui.
             if (!fonduActif() || (enchaineur.sortant != null && interne.playWhenReady)) {
                 interne.play()
@@ -812,6 +876,8 @@ class ServiceLecture : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        application36.platine.pont = null
+        application36.platine.abandonner()
         poignee.removeCallbacks(battement)
         rampeEnCours?.let { poignee.removeCallbacks(it) }
         enregistrerSession()

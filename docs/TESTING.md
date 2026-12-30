@@ -21,6 +21,7 @@ processus en parallèle, une à deux minutes.
 | Son | `EcouteSonTest`, `EnchainementTest`, `AnalyseSonTest`, `DecodeurAlacTest`, `Mp4Test` | huit encodages PCM, avance de 0,3 à 12 s, changement de fréquence, fondu enchaîné, mesure du volume |
 | Interface | `EcranRetroTest`, `EcranLectureRetroTest`, `AnimationLecteurTest`, `ParametresRetroTest`… | les vrais écrans, pilotés à la molette |
 | Grandes animations | `VisuelsTest`, `PlateformeTest`, banc d'essai | shaders présents, tempo, choix des scènes, caméra ; images et vitesse sur la vraie puce |
+| Vinyle à scratcher | `PlatineTest`, `ScratchEcranTest` | hauteur, force et vitesse du son mesurées sur des notes ; gestes à un et deux doigts |
 | Jeux | `ArcadeTest`, `GlisseTest`, `JeuxTest` | un joueur simulé joue des centaines de parties |
 | Lisibilité | `ContrasteTest`, `ThemesCouleurTest` | contrastes de toutes les palettes |
 | Volume | `GrandeBibliothequeTest` | 50 000 titres, 10 000 lignes de M3U, index utilisés |

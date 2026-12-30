@@ -506,6 +506,7 @@ private fun reglagesArcade(actions: ActionsUi, agir: (ActionRetro) -> Unit): Lis
         add(
             EntreeRetro(
                 "Vitesse de la raquette",
+                detail = "Avec une souris ou un bouton rotatif. Au doigt, elle suit le pouce",
                 valeur = listOf("douce", "normale", "vive")[r.arcadeSensibilite.coerceIn(0, 2)]
             ) { regler { it.copy(arcadeSensibilite = (it.arcadeSensibilite + 1) % 3) } }
         )

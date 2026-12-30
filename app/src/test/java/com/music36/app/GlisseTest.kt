@@ -4,7 +4,12 @@ import com.music36.app.analyse.Attaque
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.jeux.Bloc
 import com.music36.app.jeux.FaitGlisse
+import com.music36.app.data.Piste
 import com.music36.app.jeux.FaitGlisse.Genre
+import com.music36.app.jeux.Jeu
+import com.music36.app.jeux.PLACES
+import com.music36.app.ui.retro.Pouce
+import com.music36.app.ui.retro.SessionJeu
 import com.music36.app.jeux.MS_PAR_VOIE
 import com.music36.app.jeux.NiveauJeu
 import com.music36.app.jeux.PartieGlisse
@@ -153,6 +158,36 @@ class GlisseTest {
             val blocs = routeGlisse(vide, NiveauJeu.EXPERT, esquive, false)
             assertTrue(blocs.isEmpty())
             assertTrue(PartieGlisse(blocs, NiveauJeu.EXPERT, esquive).terminee)
+        }
+    }
+
+    /** Les quatre jeux, tels que l'écran les monte, quand le pouce se place sur la molette. */
+    @Test
+    fun `a la molette, chaque jeu suit la place du pouce`() {
+        val piste = Piste(
+            "content://un/1", "content://un", "Musique", "a.flac", "a", "b", "c", "b", "", 2020, 1, 1, 120_000,
+            1, 0, 0, "FLAC", 900, 44_100, 16, 2
+        )
+        fun pouce(degres: Double, r: Float = 0.75f) = Math.toRadians(degres).let {
+            Pouce(it.toFloat(), r * kotlin.math.cos(it).toFloat(), r, 0f, false)
+        }
+        for (jeu in Jeu.entries) {
+            val s = SessionJeu(jeu, NiveauJeu.entries.first(), true, piste)
+            s.preparer(carte())
+            assertTrue("$jeu", s.enJeuALaMolette)
+            fun place(): Int = when (jeu) {
+                Jeu.PISTES -> s.main
+                Jeu.CIBLES -> s.viseur
+                else -> s.glisse!!.visee
+            }
+            s.pointer(pouce(180.0))
+            assertEquals("$jeu, à gauche", if (jeu == Jeu.CIBLES) PLACES * 3 / 4 else 0, place())
+            s.pointer(pouce(0.0))
+            val derniere = if (jeu == Jeu.PISTES) s.pistes!!.pistes - 1 else VOIES - 1
+            assertEquals("$jeu, à droite", if (jeu == Jeu.CIBLES) PLACES / 4 else derniere, place())
+            // Aux doigts sur l'écran, la molette ne commande rien.
+            val doigts = SessionJeu(jeu, NiveauJeu.entries.first(), false, piste).apply { preparer(carte()) }
+            assertFalse("$jeu", doigts.enJeuALaMolette)
         }
     }
 }

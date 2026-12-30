@@ -121,7 +121,9 @@ enum class ModeMolette(val libelle: String) {
     VOLUME("Volume"),
     POSITION("Avance / recul"),
     VITESSE("Vitesse"),
-    TONALITE("Tonalité")
+    TONALITE("Tonalité"),
+    /** La molette tient le disque de la vue Vinyle, tour pour tour. */
+    SCRATCH("Scratch")
 }
 /** Cinq secondes par cran : assez pour parcourir un morceau, assez fin pour viser un refrain. */
 internal const val PAS_POSITION = 5_000L
@@ -335,6 +337,7 @@ internal fun EcranLectureRetro(
         // voile que pose `FondDePochette`.
         val relief = LocalReliefPossible.current
         val animation = reglages.animationEnVue(relief)
+        val disqueAffiche by actions.app.platine.affiche.collectAsStateWithLifecycle()
         Box(
             Modifier.fillMaxWidth().weight(1f).testTag("vue_lecteur").clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -418,16 +421,18 @@ internal fun EcranLectureRetro(
                                 .orEmpty(),
                             gauche = formaterDuree(position),
                             centre = if (mode == ModeMolette.POSITION) "± 5 s par cran"
+                            else if (mode == ModeMolette.SCRATCH) "Scratch à la molette"
                             else if (boucle?.complete == true) "passage répété"
                             else "${etat.index + 1} / ${etat.file.size}",
                             droite = "-" + formaterDuree((etat.duree - position).coerceAtLeast(0)),
-                            accentuerCentre = mode == ModeMolette.POSITION
+                            accentuerCentre = mode == ModeMolette.POSITION || mode == ModeMolette.SCRATCH
                         )
                     }
                 }
             }
             EtiquetteDeVue(
-                if (reglages.vueLecteur == VUE_POCHETTE) "Pochette" else reglages.nomDeLaVue(relief),
+                (if (reglages.vueLecteur == VUE_POCHETTE) "Pochette" else reglages.nomDeLaVue(relief)) +
+                    if (disqueAffiche) " · scratchez-le du doigt" else "",
                 if (animation == AnimationRetro.VISUEL) reglages.demandeVisuelle.texte
                 else reglages.vueLecteur.toString(),
                 Modifier.align(Alignment.Center)
@@ -448,7 +453,8 @@ private fun EtiquetteDeVue(nom: String, vue: String, modifier: Modifier) {
         if (vue == montree) return@LaunchedEffect
         montree = vue
         visible = true
-        delay(1_300)
+        // Un disque met un instant à se poser : laisser le temps de lire ce qu'on en fait.
+        delay(1_900)
         visible = false
     }
     AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) {

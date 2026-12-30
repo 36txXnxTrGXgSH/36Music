@@ -1,6 +1,6 @@
 # Contexte pour reprendre 36Music
 
-> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : le minimum pour modifier le code sans rien casser.
+> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : le minimum pour modifier le code sans rien casser.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS_LOG.md](DECISIONS_LOG.md) · [DEV_SETUP.md](DEV_SETUP.md)
 
 ## En cinq lignes
@@ -31,6 +31,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 | `lecture/Enchaineur.kt` | le second lecteur du fondu enchaîné |
 | `lecture/Lecteur.kt` | commandes, file affichée, historique, minuteur |
 | `lecture/EcouteSon.kt` | copie du son décodé, pour les animations |
+| `lecture/platine/` | le vinyle que l'on scratche : physique, son, relais avec ExoPlayer |
 | `lecture/alac/DecodeurAlac.kt` | décodeur ALAC maison |
 | `data/Analyseur.kt` | parcours SAF, étiquettes, pochettes, import M3U |
 | `data/Depot.kt` | flux de l'interface, playlists et réécriture des `.m3u8` |
@@ -52,7 +53,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 - À chaque version : `versionCode`, `versionName` et une entrée en tête de `data/Nouveautes.kt`
   (`NouveautesTest` l'exige).
 
-## Onze pièges
+## Treize pièges
 
 1. **Un dossier muet n'est pas un dossier vide** : carte SD retirée ou pas encore montée. Ne rien effacer
    sans passer par `aDisparu` (`data/CheminSaf.kt`).
@@ -69,6 +70,10 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 9. **Pas de permission réseau** : media3 en ajoute une, le manifeste la retire. Ne pas la laisser revenir.
 10. **Volume** : passer par `ServiceLecture.niveau`, jamais par `lecteur.volume`.
 11. **`ServiceLecture.lecteur` change d'objet** à chaque fondu enchaîné : ne jamais en garder une copie.
+12. **Pendant un scratch, ExoPlayer est en pause** : la vérité est dans `Platine.enMain`. `Lecteur.positionExacte`
+    et `EtatLecture.enLecture` en tiennent compte ; ne pas lire le contrôleur directement.
+13. **Jamais `wm size` ni `wm density` sur un vrai téléphone** : le lanceur se croit sur une tablette et
+    réorganise les icônes. Simuler les formats avec Robolectric.
 
 ## Commandes
 

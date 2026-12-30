@@ -1,6 +1,6 @@
 # Fonctionnalités
 
-> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
+> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
 > Voir aussi : [TESTING.md](TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md)
 
 « Téléphone » : essayé à la main sur un motorola edge 60, Android 15.
@@ -25,6 +25,7 @@
 | Molette, menus, Cover Flow | `ui/retro/` | `MoletteTest`, `EcranRetroTest`, `CoverFlowTest` |
 | Vues du lecteur : pochette, 9 animations, paroles | `ui/retro/VueLecteur.kt`, `AnimationsRetro.kt`, `ReliefAnime.kt` | `VueLecteurTest`, `AnimationLecteurTest`, `EcouteSonTest`, téléphone |
 | Grandes animations, scènes, diaporama | `visuels/`, `ui/retro/VueVisuels.kt`, `EntreesVisuels.kt` | `VisuelsTest`, `PlateformeTest`, `VueLecteurTest`, banc d'essai sur téléphone |
+| Vinyle à scratcher, au doigt et à la molette | `lecture/platine/`, `ui/retro/Scratch.kt` | `PlatineTest`, `ScratchEcranTest`, téléphone ; second doigt simulé seulement |
 | Pistes, Cibles, Glisse, Esquive | `jeux/` | `JeuxTest`, `GlisseTest`, téléphone |
 | Vortex, Casse-briques, Bibliothèque | `jeux/arcade/` | `ArcadeTest`, `ArcadeEcranTest`, téléphone |
 | Couleurs, configurations enregistrées | `ui/Theme.kt`, `data/ConfigurationApparence.kt` | `ContrasteTest`, `ThemesCouleurTest`, `ConfigurationsRetroTest` |
