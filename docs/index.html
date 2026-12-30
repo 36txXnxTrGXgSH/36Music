@@ -110,7 +110,7 @@
   .carte p { margin: 0; color: var(--texte-2); font-size: 16px; }
 
   table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 16px; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--trait); vertical-align: top; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--trait); vertical-align: top; overflow-wrap: anywhere; }
   th { color: var(--texte-2); font-weight: 600; width: 34%; }
 
   ol.etapes { padding-left: 22px; margin: 18px 0 0; }
@@ -134,6 +134,12 @@
   .rang .exemple { font-size: 14px; color: var(--texte-2); margin-top: 6px; }
   .note { color: var(--texte-2); font-size: 14.5px; margin-top: 14px; }
   .limites { padding-left: 20px; }
+
+  /* ---- images des animations */
+  .galerie { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 16px; margin-top: 24px; }
+  .galerie figure { margin: 0; }
+  .galerie img { display: block; width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--trait); }
+  .galerie figcaption { text-align: center; color: var(--texte-2); font-size: 14px; margin-top: 8px; }
   .limites li { padding: 7px 0; color: var(--texte-2); }
   .limites li strong { color: var(--texte); }
 
@@ -142,6 +148,7 @@
     .fonction.inverse .telephone { order: 0; }
     .grille, .grille.deux { grid-template-columns: 1fr; }
     .duo { grid-template-columns: 1fr; }
+    .galerie { grid-template-columns: repeat(2, 1fr); }
     section { padding: 56px 0; }
   }
 </style>
@@ -386,19 +393,62 @@
   </div>
 </section>
 
+<section id="scratch">
+  <div class="page fonction inverse">
+    <div class="telephone"><img src="images/22-scratch.png" alt="Le vinyle tenu du doigt : un point marque la prise sur le disque, le bras de lecture est posé" width="540" height="1161" loading="lazy"></div>
+    <div>
+      <h2>Prenez le disque, scratchez</h2>
+      <p class="chapeau">Le vinyle n'est pas qu'une image : posez le doigt dessus et tournez-le comme un DJ. Le son suit votre main, dans les deux sens.</p>
+      <ul class="points">
+        <li><strong>Au doigt</strong> <span>— vite, lentement, à l'endroit, à l'envers : la hauteur du son change avec le geste, comme sur une vraie platine</span></li>
+        <li><strong>À la molette</strong> <span>— deux appuis sur l'avance rapide, et la roue tient le disque</span></li>
+        <li><strong>Un second doigt</strong> <span>— coupe le son le temps qu'il reste posé, comme le curseur d'une table de mixage</span></li>
+        <li><strong>L'ambiance</strong> <span>— la lumière change avec le geste, chaude ou froide selon le sens</span></li>
+        <li><strong>Lâchez</strong> <span>— le disque reprend sa vitesse et la musique repart de là</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="animations">
+  <div class="page">
+    <h2>Regarder sa musique</h2>
+    <p class="chapeau">29 scènes composées, des mondes en 3D, des matières, les années 70, 80 et 2000 : l'image suit le son que vous entendez. Touchez l'écran pour passer à la suivante. Tout est calculé sur le téléphone, sans micro ni connexion.</p>
+    <div class="galerie">
+      <figure><img src="images/23-anim-maison.jpg" alt="Une maison en 3D : chaque fenêtre s'allume avec la musique" width="540" height="1161" loading="lazy"><figcaption>Maison 3D, « Nuit de fête »</figcaption></figure>
+      <figure><img src="images/23-anim-annees-80.jpg" alt="Un soleil rayé, une grille au sol et des lasers" width="540" height="1161" loading="lazy"><figcaption>Scène « Soirée 80 »</figcaption></figure>
+      <figure><img src="images/23-anim-trou-noir.jpg" alt="Un trou noir et son anneau de lumière" width="540" height="1161" loading="lazy"><figcaption>Espace, « Trou noir »</figcaption></figure>
+      <figure><img src="images/23-anim-spirale.jpg" alt="Une spirale bleue et verte derrière des barres de fréquences" width="540" height="1161" loading="lazy"><figcaption>Scène « An 2000 »</figcaption></figure>
+      <figure><img src="images/23-anim-annees-70.jpg" alt="Des cercles orange, crème et noirs" width="540" height="1161" loading="lazy"><figcaption>Années 70, « Cercles »</figcaption></figure>
+      <figure><img src="images/23-anim-grille.jpg" alt="Des milliers de blocs dorés soulevés par le son" width="540" height="1161" loading="lazy"><figcaption>Grille 3D, « Vague »</figcaption></figure>
+      <figure><img src="images/23-anim-archipel.jpg" alt="Un vol au-dessus de l'eau, sous une lune" width="540" height="1161" loading="lazy"><figcaption>Monde 3D, « Archipel »</figcaption></figure>
+      <figure><img src="images/23-anim-objet.jpg" alt="Une sphère hérissée par le son" width="540" height="1161" loading="lazy"><figcaption>Objet 3D, « Sphère »</figcaption></figure>
+    </div>
+    <p class="note">Images calculées par la puce graphique d'un téléphone, avec une musique d'essai. Beaucoup d'animations prennent les couleurs de la pochette du morceau.</p>
+    <div class="grille">
+      <div class="carte"><h3>Automatique</h3><p>36Music choisit une image pour chaque passage du morceau : calme, montée, refrain.</p></div>
+      <div class="carte"><h3>Diaporama</h3><p>Vos pochettes, ou les images d'un dossier à vous, animées par 45 effets qui suivent la musique.</p></div>
+      <div class="carte"><h3>À la mesure de l'appareil</h3><p>La finesse s'adapte seule au téléphone ou à la tablette, à la chaleur et à l'économie d'énergie.</p></div>
+    </div>
+    <h3 class="sous-titre">Et les classiques, autour de la pochette</h3>
+    <div class="fonction">
+      <div class="telephone"><img src="images/20-spectre.png" alt="Le lecteur avec le spectre animé autour de la pochette" width="540" height="1161" loading="lazy"></div>
+      <div>
+        <ul class="points">
+          <li><strong>Neuf animations légères</strong> <span>— spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume</span></li>
+          <li><strong>Là où vous voulez</strong> <span>— autour de la pochette, ou sur tout l'écran du lecteur</span></li>
+          <li><strong>D'un toucher</strong> <span>— on passe de l'une à l'autre, puis aux paroles</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section id="jeux">
   <div class="page">
-    <h2>Regarder et jouer sa musique</h2>
-    <p class="chapeau">Neuf animations suivent le son que vous entendez, trois jeux se construisent sur vos propres morceaux, et trois jeux de balle se jouent à la molette, avec ou sans musique. Tout est calculé sur le téléphone, sans micro ni connexion.</p>
+    <h2>Jouer avec sa musique</h2>
+    <p class="chapeau">Trois jeux se construisent sur vos propres morceaux, et trois jeux de balle se jouent à la molette, avec ou sans musique. La raquette, le viseur ou le vaisseau suivent la place de votre pouce sur la roue.</p>
     <div class="grille">
-      <div>
-        <div class="telephone"><img src="images/15-animation.png" alt="L'animation Vinyle : la pochette tourne au centre du disque" width="540" height="1161" loading="lazy"></div>
-        <p class="legende">Spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume : touchez l'écran pour changer</p>
-      </div>
-      <div>
-        <div class="telephone"><img src="images/20-spectre.png" alt="Le lecteur avec le spectre animé autour de la pochette" width="540" height="1161" loading="lazy"></div>
-        <p class="legende">L'animation entoure la pochette, ou prend tout l'écran</p>
-      </div>
       <div>
         <div class="telephone"><img src="images/21-glisse.png" alt="Le jeu Glisse : un vaisseau sur une route semée de blocs de couleur" width="540" height="1161" loading="lazy"></div>
         <p class="legende">Glisse : pilotez à la molette sur une route née du morceau</p>
@@ -413,7 +463,7 @@
       </div>
       <div>
         <div class="telephone"><img src="images/18-vortex.png" alt="Le jeu Vortex : une raquette courbe tourne autour d'anneaux de briques" width="540" height="1161" loading="lazy"></div>
-        <p class="legende">Vortex : la raquette tourne au bord du puits, comme votre pouce sur la roue</p>
+        <p class="legende">Vortex : la raquette est exactement sous votre pouce, au même angle que sur la roue</p>
       </div>
       <div>
         <div class="telephone"><img src="images/19-bibliotheque.png" alt="Le jeu Bibliothèque : des livres de couleur sur des rayonnages à casser avec une balle" width="540" height="1161" loading="lazy"></div>
@@ -496,8 +546,8 @@
       <tr><th>Langue</th><td>Français uniquement</td></tr>
       <tr><th>Réalisation</th><td>Entièrement avec Claude (IA d'Anthropic)</td></tr>
       <tr><th>Technologies</th><td>Kotlin, Jetpack Compose, Material 3, AndroidX Media3</td></tr>
-      <tr><th>Tests automatisés</th><td>377, rejoués à chaque version</td></tr>
-      <tr><th>Code source</th><td><a href="https://github.com/36txXnxTrGXgSH/36Music">https://github.com/36txXnxTrGXgSH/36Music</a></td></tr>
+      <tr><th>Tests automatisés</th><td>455, rejoués à chaque version</td></tr>
+      <tr><th>Code source</th><td><a href="https://github.com/36txXnxTrGXgSH/36Music">github.com/36txXnxTrGXgSH/36Music</a></td></tr>
     </table>
   </div>
 </section>

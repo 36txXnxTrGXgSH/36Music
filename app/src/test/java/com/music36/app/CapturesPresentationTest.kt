@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import com.music36.app.data.Racine
 import com.music36.app.data.FondLecteur
 import com.music36.app.lecture.EcouteSon
+import com.music36.app.lecture.platine.PontLecteur
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -503,7 +504,7 @@ class CapturesPresentationTest {
         EcouteSon.entendue.situer(600_000)
     }
 
-    private fun animer(nom: String, animation: AnimationRetro, fond: FondLecteur) {
+    private fun animer(nom: String, animation: AnimationRetro, fond: FondLecteur, geste: (() -> Unit)? = null) {
         faireSonner()
         val etat = enLecture("Lumière d'août")
         poserLaCarte(etat.piste!!)
@@ -514,12 +515,46 @@ class CapturesPresentationTest {
                 style = StyleInterface.RETRO, vueLecteur = animation.ordinal, fondLecteurRetro = fond.ordinal
             ), lecture = etat
         ) { EcranRetro(NiveauRetro.Lecture) }
-        enregistrerEnMouvement(nom, 90)
+        if (geste != null) {
+            repeat(30) {
+                regle.mainClock.advanceTimeByFrame()
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            }
+            geste()
+        }
+        enregistrerEnMouvement(nom, if (geste == null) 90 else 14)
         EcouteSon.arreter()
     }
 
     @Test
     fun `15 animation`() = animer("15-animation", AnimationRetro.VINYLE, FondLecteur.DEFAUT)
+
+    /** Le disque dans la main, en plein geste vers l'avant : la salle s'est assombrie. */
+    @Test
+    fun `22 scratch`() {
+        app.platine.pont = object : PontLecteur {
+            override fun prendre() = PontLecteur.Prise(
+                enLecture("Lumière d'août").piste!!.uri, 92_000, 200_000, true, 1f, 1f, 1f, 0, null
+            )
+            override fun reprendre(position: Long, jouer: Boolean) = Unit
+            override fun monter() = Unit
+            override fun relancer() = Unit
+            override fun entendu(): Long? = null
+        }
+        animer("22-scratch", AnimationRetro.VINYLE, FondLecteur.DEFAUT) {
+            regle.onNodeWithTag("animation_vinyle", useUnmergedTree = true).performTouchInput {
+                val r = minOf(width, height) * 0.33f
+                fun a(d: Int) = Offset(
+                    centerX + r * kotlin.math.cos(Math.toRadians(d.toDouble())).toFloat(),
+                    centerY + r * sin(Math.toRadians(d.toDouble())).toFloat()
+                )
+                down(a(-150))
+                for (d in -140..60 step 10) moveTo(a(d), 16)
+            }
+        }
+        app.platine.abandonner()
+        app.platine.pont = null
+    }
 
     @Test
     fun `20 spectre et pochette`() = animer("20-spectre", AnimationRetro.SPECTRE, FondLecteur.COULEUR)

@@ -1,13 +1,13 @@
 # Tests
 
-> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : la suite automatique, sa couverture, ses trous.
+> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : la suite automatique, sa couverture, ses trous.
 > Voir aussi : [PERFORMANCE.md](PERFORMANCE.md) · [FEATURES.md](FEATURES.md)
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-395 tests, dont 23 ignorés d'ordinaire : 21 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
+455 tests, dont 24 ignorés d'ordinaire : 22 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
 processus en parallèle, une à deux minutes.
 
 ## Ce qui est couvert

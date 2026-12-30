@@ -26,10 +26,15 @@ réseau, sans permission de stockage, et sans rien altérer du son.
     <td align="center"><img src="docs/images/07-couleurs.png" width="220" alt="Barre de couleurs"><br><sub>23 ambiances de couleurs</sub></td>
     <td align="center"><img src="docs/images/08-personnalisation.png" width="220" alt="Molette métallique"><br><sub>Molette personnalisable</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/images/22-scratch.png" width="220" alt="Le vinyle tenu du doigt"><br><sub>Scratch sur le vinyle</sub></td>
+    <td align="center"><img src="docs/images/23-anim-maison.jpg" width="220" alt="Une maison en 3D allumée par la musique"><br><sub>Animations en 3D</sub></td>
+    <td align="center"><img src="docs/images/18-vortex.png" width="220" alt="Le jeu Vortex"><br><sub>Jeux à la molette</sub></td>
+  </tr>
 </table>
 
 <sub>Les artistes, titres et pochettes des captures sont fictifs ; les captures sont dessinées
-depuis le code (`CapturesPresentationTest`).</sub>
+depuis le code (`CapturesPresentationTest`), les animations 3D par le banc d'essai (`BancVisuels`).</sub>
 
 ## En bref
 
@@ -44,6 +49,8 @@ depuis le code (`CapturesPresentationTest`).</sub>
   triés d'un appui, exportés ou partagés en M3U8, M3U ou XSPF.
 - **Une molette à votre image** : 23 ambiances, 15 styles de roue, effets, 6 barres de
   progression, 3 configurations enregistrées.
+- **Le vinyle se scratche** comme sur une platine de DJ, au doigt ou à la molette.
+- **29 scènes animées**, des mondes en 3D et un diaporama de vos images, qui suivent le son ; six jeux.
 - **Rien ne quitte le téléphone** : aucune connexion internet (aucune permission réseau),
   aucun compte, aucune publicité.
 
@@ -59,7 +66,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 53 · versionName 6.3
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 55 · versionName 7.1
 
 ---
 
@@ -311,7 +318,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 377 tests
+./gradlew testDebugUnitTest    # 455 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -375,7 +382,7 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 377 tests, dont :
+`./gradlew testDebugUnitTest` — 455 tests, dont :
 
 - vingt et un qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,
