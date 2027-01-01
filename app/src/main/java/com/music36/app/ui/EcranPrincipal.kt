@@ -54,7 +54,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -116,7 +115,9 @@ class ActionsUi(
      * un sous-dossier en croyant bien faire, et toute la musique est comptée deux fois.
      */
     val choisirDossier: (android.net.Uri?) -> Unit,
-    val message: (String) -> Unit
+    val message: (String) -> Unit,
+    /** Les licences des composants tiers, dans une fenêtre commune aux deux interfaces. */
+    val montrerLicences: () -> Unit = {}
 ) {
     val depot: Depot get() = app.depot
     val lecteur: Lecteur get() = app.lecteur
@@ -130,7 +131,7 @@ val LocalEtatLecture = staticCompositionLocalOf { EtatLecture() }
 @UnstableApi
 @Composable
 fun EcranRacine(app: Music36App) {
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val reglages by app.depot.etatReglages.collectAsStateWithLifecycle()
     val etatLecture by app.lecteur.etat.collectAsStateWithLifecycle()
     val playlists by app.depot.playlists.collectAsStateWithLifecycle()
@@ -139,6 +140,7 @@ fun EcranRacine(app: Music36App) {
     var pistesAAjouter by remember { mutableStateOf<List<Piste>?>(null) }
     var pisteInfos by remember { mutableStateOf<Piste?>(null) }
     var nouveautes by remember { mutableStateOf<List<Nouveaute>>(emptyList()) }
+    var licences by remember { mutableStateOf(false) }
     val messages = remember { SnackbarHostState() }
 
     val contexte = LocalContext.current
@@ -173,7 +175,10 @@ fun EcranRacine(app: Music36App) {
         if (uri != null) portee.launch {
             val resultat = app.depot.ajouterRacine(uri)
             messages.showSnackbar(messageRacine(resultat))
-            if (resultat == ResultatRacine.AJOUTE) app.depot.analyser()
+            // Aussi quand le dossier était connu : sur un téléphone neuf, c'est le geste qui le rend lisible.
+            if (resultat == ResultatRacine.AJOUTE || resultat == ResultatRacine.ECRITURE_AUTORISEE) {
+                app.depot.analyser()
+            }
         }
     }
 
@@ -183,7 +188,8 @@ fun EcranRacine(app: Music36App) {
             ouvrirMenuPiste = { pisteDuMenu = it },
             ajouterAPlaylist = { pistesAAjouter = it },
             choisirDossier = { depuis -> choixDossier.launch(depuis) },
-            message = { portee.launch { messages.showSnackbar(it) } }
+            message = { portee.launch { messages.showSnackbar(it) } },
+            montrerLicences = { licences = true }
         )
     }
 
@@ -192,6 +198,7 @@ fun EcranRacine(app: Music36App) {
     LaunchedEffect(etatLecture.erreur) {
         etatLecture.erreur?.let { messages.showSnackbar(it) }
     }
+    LaunchedEffect(Unit) { app.lecteur.avis.collect { messages.showSnackbar(it) } }
 
     BackHandler(enabled = Navigateur.pile.isNotEmpty()) { Navigateur.retour() }
 
@@ -295,6 +302,8 @@ fun EcranRacine(app: Music36App) {
 
         pisteInfos?.let { DialogueInfos(it) { pisteInfos = null } }
 
+        if (licences) DialogueLicences { licences = false }
+
         DialogueNouveautes(nouveautes) {
             nouveautes = emptyList()
             app.depot.modifierReglages { it.copy(derniereVersionVue = versionActuelle) }
@@ -310,7 +319,7 @@ fun EcranPrincipal(messages: SnackbarHostState) {
     val actions = LocalActions.current
     val reglages = LocalReglages.current
     val etatLecture = LocalEtatLecture.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
 
     val onglets = Onglet.entries
     val pager = rememberPagerState(
@@ -349,7 +358,12 @@ fun EcranPrincipal(messages: SnackbarHostState) {
                                 contentDescription = "Passer à l'interface molette"
                             )
                         }
-                        IconButton(onClick = { Navigateur.aller(Ecran.Recherche) }) {
+                        IconButton(
+                            onClick = {
+                                EtatAccueil.requete.value = ""
+                                Navigateur.aller(Ecran.Recherche)
+                            }
+                        ) {
                             Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
                         }
                         IconButton(onClick = { dialogueTri = true }) {
@@ -590,7 +604,7 @@ private fun OngletDossiers() {
 private fun OngletPlaylists() {
     val actions = LocalActions.current
     val playlists by actions.depot.playlists.collectAsStateWithLifecycle()
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     var creation by remember { mutableStateOf(false) }
     var aSupprimer by remember { mutableStateOf<PlaylistGarnie?>(null) }
     val toutes = playlists.flatMap { it.pistes }
@@ -628,7 +642,9 @@ private fun OngletPlaylists() {
                 // ⚠️ La distinction qui rassure : c'est la liste qui disparaît, pas la musique.
                 Text(
                     "La playlist et ses ${garnie.pistes.size} entrées disparaissent. " +
-                        "Les fichiers, eux, restent sur la carte et dans la bibliothèque."
+                        "Les morceaux, eux, restent sur la carte et dans la bibliothèque." +
+                        if (garnie.playlist.source == null) ""
+                        else " Son fichier reste aussi, mais 36Music ne l'importera plus."
                 )
             },
             confirmButton = {
@@ -674,7 +690,7 @@ fun ListeDePistes(
     val etatLecture = LocalEtatLecture.current
     val favoris by actions.depot.favoris.collectAsStateWithLifecycle()
     val enPlaylist by actions.depot.urisEnPlaylist.collectAsStateWithLifecycle()
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     var aEffacer by remember { mutableStateOf<Piste?>(null) }
 
     // ⚠️ Un appui maintenu est vite déclenché sans le vouloir : il ne fait donc que **proposer**,

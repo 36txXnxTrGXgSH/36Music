@@ -3,10 +3,13 @@ package com.music36.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -45,11 +51,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +64,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,7 +77,11 @@ import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
 import com.music36.app.data.formaterDuree
 import com.music36.app.lecture.SortieAudio
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** En dessous, cinq boutons (264 dp) et une pochette aussi large ne tiennent pas côte à côte. */
+private val LARGEUR_DE_DEUX_COLONNES = 548.dp
 
 /**
  * Le lecteur plein écran.
@@ -82,7 +95,7 @@ fun EcranLecteur() {
     val actions = LocalActions.current
     val reglages = LocalReglages.current
     val etat = LocalEtatLecture.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val favoris by actions.depot.favoris.collectAsStateWithLifecycle()
     val sortie by SortieAudio.info.collectAsStateWithLifecycle()
     val materiel by SortieAudio.materiel.collectAsStateWithLifecycle()
@@ -148,13 +161,9 @@ fun EcranLecteur() {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
             }
 
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars)
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            // ⚠️ Ni la pochette ni un titre long ne doivent pousser les commandes hors de l'écran :
+            // la pochette prend ce qui reste, et ce sont les textes qui défilent si la place manque.
+            val barre: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { Navigateur.retour() }) {
                         Icon(
@@ -212,84 +221,86 @@ fun EcranLecteur() {
                         }
                     }
                 }
+            }
+            val textes: @Composable (Modifier) -> Unit = { place ->
+                Column(
+                    place.verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        piste.titre,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        piste.artisteAffiche,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        listOfNotNull(
+                            piste.album.takeIf { it.isNotBlank() },
+                            piste.annee.takeIf { it > 0 }?.toString(),
+                            piste.genre.takeIf { it.isNotBlank() }
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                Spacer(Modifier.height(8.dp))
-                Pochette(
-                    piste.pochette,
-                    Modifier
-                        .fillMaxWidth(0.86f)
-                        .aspectRatio(1f),
-                    coins = 18.dp
-                )
-
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    piste.titre,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    piste.artisteAffiche,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    listOfNotNull(
-                        piste.album.takeIf { it.isNotBlank() },
-                        piste.annee.takeIf { it > 0 }?.toString(),
-                        piste.genre.takeIf { it.isNotBlank() }
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (reglages.afficherQualite) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (piste.hauteResolution) {
-                            EtiquetteHauteResolution()
-                            Spacer(Modifier.width(8.dp))
+                    if (reglages.afficherQualite) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (piste.hauteResolution) {
+                                EtiquetteHauteResolution()
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    sortie?.resume()?.takeIf { it.isNotBlank() }
+                                        ?: piste.qualite().ifBlank { "Qualité inconnue" },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
                         }
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            shape = CircleShape
-                        ) {
+                        // Ce que reçoit le matériel, et ce qu'il sait faire : sans cette ligne,
+                        // impossible de savoir si le 24 bits du fichier arrive vraiment au casque.
+                        val chaine = listOfNotNull(
+                            materiel?.resume(),
+                            "sortie 32 bits flottante".takeIf { sortie?.sortieFlottante == true }
+                        ).joinToString(" · ")
+                        if (chaine.isNotBlank()) {
                             Text(
-                                sortie?.resume()?.takeIf { it.isNotBlank() }
-                                    ?: piste.qualite().ifBlank { "Qualité inconnue" },
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                chaine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp)
                             )
                         }
                     }
-                    // Ce que reçoit le matériel, et ce qu'il sait faire : sans cette ligne,
-                    // impossible de savoir si le 24 bits du fichier arrive vraiment au casque.
-                    val chaine = listOfNotNull(
-                        materiel?.resume(),
-                        "sortie 32 bits flottante".takeIf { sortie?.sortieFlottante == true }
-                    ).joinToString(" · ")
-                    if (chaine.isNotBlank()) {
-                        Text(
-                            chaine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp)
-                        )
-                    }
                 }
-
+            }
+            val commandes: @Composable () -> Unit = {
                 Spacer(Modifier.height(16.dp))
+                val repetition = when (etat.repetition) {
+                    Player.REPEAT_MODE_ONE -> "ce titre"
+                    Player.REPEAT_MODE_ALL -> "toute la sélection"
+                    else -> "désactivée"
+                }
                 val duree = etat.duree.coerceAtLeast(1)
                 val avancement = if (deplacement >= 0f) deplacement
                 else (etat.position.toFloat() / duree).coerceIn(0f, 1f)
@@ -301,7 +312,11 @@ fun EcranLecteur() {
                         actions.lecteur.allerA((deplacement * duree).toLong())
                         deplacement = -1f
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    // Pas d'état en clair ici : il changerait chaque seconde, et TalkBack le redirait
+                    // sans fin. Les deux durées sont écrites juste en dessous.
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = "Position dans le titre"
+                    }
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
@@ -322,7 +337,13 @@ fun EcranLecteur() {
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { actions.lecteur.basculerAleatoire() }) {
+                    // L'état de ces boutons ne se voit qu'à leur couleur : il est dit en plus.
+                    IconButton(
+                        onClick = { actions.lecteur.basculerAleatoire() },
+                        modifier = Modifier.semantics {
+                            stateDescription = if (etat.aleatoire) "activée" else "désactivée"
+                        }
+                    ) {
                         Icon(
                             Icons.Rounded.Shuffle,
                             contentDescription = "Lecture aléatoire",
@@ -360,7 +381,10 @@ fun EcranLecteur() {
                             modifier = Modifier.size(40.dp)
                         )
                     }
-                    IconButton(onClick = { actions.lecteur.cyclerRepetition() }) {
+                    IconButton(
+                        onClick = { actions.lecteur.cyclerRepetition() },
+                        modifier = Modifier.semantics { stateDescription = repetition }
+                    ) {
                         Icon(
                             if (etat.repetition == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne
                             else Icons.Rounded.Repeat,
@@ -378,7 +402,10 @@ fun EcranLecteur() {
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     val favori = piste.uri in favoris
-                    IconButton(onClick = { portee.launch { actions.depot.basculerFavori(piste.uri) } }) {
+                    IconButton(
+                        onClick = { portee.launch { actions.depot.basculerFavori(piste.uri) } },
+                        modifier = Modifier.semantics { stateDescription = if (favori) "oui" else "non" }
+                    ) {
                         Icon(
                             if (favori) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = "Favori",
@@ -402,15 +429,58 @@ fun EcranLecteur() {
                     }
                 }
                 Text(
-                    "Répétition : " + when (etat.repetition) {
-                        Player.REPEAT_MODE_ONE -> "ce titre"
-                        Player.REPEAT_MODE_ALL -> "toute la sélection"
-                        else -> "désactivée"
-                    } + if (etat.aleatoire) " · aléatoire" else "",
+                    "Répétition : $repetition" + if (etat.aleatoire) " · aléatoire" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
+            }
+            val pochette: @Composable (Modifier) -> Unit = { place ->
+                Box(place, contentAlignment = Alignment.Center) {
+                    Pochette(piste.pochette, Modifier.aspectRatio(1f), coins = 18.dp)
+                }
+            }
+
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    // Le poinçon passe sur le côté en paysage, comme dans la vue Rétro.
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                    .padding(horizontal = 20.dp)
+            ) {
+                if (maxWidth > maxHeight && maxWidth >= LARGEUR_DE_DEUX_COLONNES) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            barre()
+                            pochette(Modifier.weight(1f).padding(bottom = 12.dp))
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            textes(Modifier.weight(1f, fill = false))
+                            commandes()
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        barre()
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            Modifier.weight(1f, fill = false),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            pochette(Modifier.weight(1f, fill = false).fillMaxWidth(0.86f))
+                            Spacer(Modifier.height(20.dp))
+                            textes(Modifier)
+                        }
+                        commandes()
+                    }
+                }
             }
         }
 
@@ -437,24 +507,46 @@ fun EcranLecteur() {
     }
 }
 
+/** Le temps, en millisecondes, après lequel un doigt posé sur la vitesse est tenu pour immobile. */
+private const val DOIGT_ARRETE = 250L
+
 /** Vitesse de lecture, utile pour les podcasts et les livres audio. */
 @Composable
 fun DialogueVitesse(vitesse: Float, onChoisir: (Float) -> Unit, onFermer: () -> Unit) {
+    // ⚠️ La vitesse n'atteint le lecteur que par les réglages, et chaque enregistrement réécrit tout
+    // leur fichier, file mémorisée comprise. On enregistre donc quand le doigt s'arrête, pour qu'elle
+    // s'entende, ou se lève : plus à chaque cran qu'il traverse.
+    var essai by remember { mutableFloatStateOf(vitesse) }
+    var enregistree by remember { mutableFloatStateOf(vitesse) }
+    fun enregistrer() {
+        if (essai == enregistree) return
+        enregistree = essai
+        onChoisir(essai)
+    }
+    LaunchedEffect(essai) {
+        delay(DOIGT_ARRETE)
+        enregistrer()
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onFermer,
         title = { Text("Vitesse de lecture") },
         text = {
             Column {
-                Text("%.2f×".format(vitesse), style = MaterialTheme.typography.titleMedium)
+                Text("%.2f×".format(essai), style = MaterialTheme.typography.titleMedium)
                 Slider(
-                    value = vitesse,
-                    onValueChange = onChoisir,
+                    value = essai,
+                    onValueChange = { essai = it },
+                    onValueChangeFinished = ::enregistrer,
                     valueRange = 0.5f..2.5f,
-                    steps = 15
+                    steps = 15,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Vitesse de lecture"
+                        stateDescription = "%.2f×".format(essai)
+                    }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { valeur ->
-                        androidx.compose.material3.TextButton(onClick = { onChoisir(valeur) }) {
+                        androidx.compose.material3.TextButton(onClick = { essai = valeur; enregistrer() }) {
                             Text("%.2f×".format(valeur))
                         }
                     }

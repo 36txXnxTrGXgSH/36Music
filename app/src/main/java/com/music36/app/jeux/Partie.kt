@@ -73,10 +73,13 @@ class Feuille {
 
     fun regler(vie: Float) { this.vie = vie.coerceIn(0f, 1f) }
 
+    /** Les notes de toute la partie : celles qu'on n'a pas atteintes comptent aussi. */
+    var prevues = 0
+
     val precision: Float
         get() = etalon?.let { (score / it.coerceAtLeast(1).toFloat()).coerceAtMost(1f) }
             ?: if (total == 0) 0f else
-            (comptes[0] + comptes[1] / 3f + comptes[2] / 6f) / total
+            (comptes[0] + comptes[1] / 3f + comptes[2] / 6f) / maxOf(total, prevues)
 
     val etoiles: Int
         get() = when {

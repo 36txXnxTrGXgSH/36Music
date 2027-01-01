@@ -55,6 +55,8 @@ class Diaporama(private val lecteur: LecteurDImages) {
     private var sources: List<String> = emptyList()
     private var prochaine = 0
     private var rates = 0
+    /** Le dossier se lit encore : rien à montrer, mais pas « aucune image » non plus. */
+    private var attend = false
     private var montree: Source? = null
     private var ancienne: Source? = null
     @Volatile private var prete: Source? = null
@@ -76,9 +78,10 @@ class Diaporama(private val lecteur: LecteurDImages) {
     var secondes = 8f
     var auRythme = true
 
-    /** Les images à montrer. La même liste ne recommence rien. */
-    fun ouvrir(liste: List<String>) {
-        if (liste === sources || liste == sources) return
+    /** Les images à montrer, `null` si on ne les connaît pas encore. La même liste ne recommence rien. */
+    fun ouvrir(liste: List<String>?) {
+        attend = liste == null
+        if (liste == null || liste === sources || liste == sources) return
         sources = liste
         prochaine = 0
         rates = 0
@@ -88,7 +91,7 @@ class Diaporama(private val lecteur: LecteurDImages) {
         age = LONGTEMPS
     }
 
-    val vide: Boolean get() = sources.isEmpty() || (rates >= sources.size && montree == null)
+    val vide: Boolean get() = !attend && (sources.isEmpty() || (rates >= sources.size && montree == null))
 
     private fun prevoir() {
         if (ratee) {
@@ -160,6 +163,8 @@ class Diaporama(private val lecteur: LecteurDImages) {
             ancienne = vieille
             montree = suivante
             prete = null
+            // On ne renonce que si tout un tour échoue : une image lue remet le compte à zéro.
+            rates = 0
             usee = propres
             compte++
             age = 0f

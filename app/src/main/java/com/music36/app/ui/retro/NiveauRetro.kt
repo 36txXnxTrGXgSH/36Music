@@ -245,6 +245,9 @@ sealed interface ActionRetro {
     /** Fait correspondre la liste des playlists aux fichiers présents sur l'appareil. */
     data object NettoyerPlaylists : ActionRetro
 
+    /** Importer de nouveau les playlists supprimées et les copies exportées. */
+    data object ReprendreEcartes : ActionRetro
+
     /** Réécrit tous les fichiers `.m3u` des playlists qui en ont un. */
     data object ReecrireToutes : ActionRetro
 

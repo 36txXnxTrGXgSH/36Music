@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.music36.app.ui.couleurQualite
 import androidx.compose.material.icons.rounded.PlaylistRemove
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -55,6 +57,8 @@ internal fun MenuRetro(
     /** La recherche en cours dans ce menu, `null` quand elle est fermée. */
     recherche: String? = null,
     onRecherche: ((String?) -> Unit)? = null,
+    /** Le menu d'une ligne, pour qui ne peut pas maintenir le centre de la molette. */
+    onActions: (EntreeRetro) -> Unit = {},
     /** Un bouton de plus, posé avant la loupe — le tri d'une playlist. */
     actionSupplementaire: (@Composable () -> Unit)? = null
 ) {
@@ -73,7 +77,7 @@ internal fun MenuRetro(
                 modifier = Modifier.padding(12.dp).testTag("aucun_resultat")
             )
         } else {
-            ListeRetro(entrees, selection)
+            ListeRetro(entrees, selection, onActions)
         }
     }
 }
@@ -221,7 +225,7 @@ internal fun BoutonTriRetro(tri: com.music36.app.data.TriPlaylist, onTrier: () -
 }
 /** La liste elle-même, sans barre de titre : réutilisée par les menus et par Cover Flow. */
 @Composable
-internal fun ListeRetro(entrees: List<EntreeRetro>, selection: Int) {
+internal fun ListeRetro(entrees: List<EntreeRetro>, selection: Int, onActions: (EntreeRetro) -> Unit = {}) {
     val liste = rememberLazyListState()
     // Le thème ne dit pas s'il est sombre : c'est la luminance de son fond qui le dit, et c'est
     // elle qui décide de la couleur de rang.
@@ -230,7 +234,9 @@ internal fun ListeRetro(entrees: List<EntreeRetro>, selection: Int) {
     // à mesurer la liste à chaque fois, et sur des milliers de lignes la molette prenait du
     // retard sur le doigt.
     var precedente by remember { mutableIntStateOf(selection) }
-    LaunchedEffect(selection, entrees.size) {
+    // La hauteur aussi : en écran partagé, la ligne choisie restait sous le bord, et le centre la validait.
+    val hauteur by remember { derivedStateOf { liste.layoutInfo.viewportSize.height } }
+    LaunchedEffect(selection, entrees.size, hauteur) {
         if (selection !in entrees.indices) return@LaunchedEffect
         val saut = kotlin.math.abs(selection - precedente) > 1
         precedente = selection
@@ -278,6 +284,7 @@ internal fun ListeRetro(entrees: List<EntreeRetro>, selection: Int) {
                         .semantics(mergeDescendants = true) {
                             selected = choisie
                             onClick { entree.action(); true }
+                            if (entree.cible != null) onLongClick("Autres actions") { onActions(entree); true }
                         }
                         .background(
                             if (choisie) MaterialTheme.colorScheme.primary
@@ -309,7 +316,9 @@ internal fun ListeRetro(entrees: List<EntreeRetro>, selection: Int) {
                                 entree.detail,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = couleurSecondaire,
-                                maxLines = 1,
+                                // ⚠️ Une explication se lit en entier : celle d'une confirmation, coupée à la
+                                // première ligne, taisait qu'un effacement est sans retour.
+                                maxLines = if (choisie || entrees.size <= 4) 8 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

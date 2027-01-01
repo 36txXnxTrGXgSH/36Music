@@ -109,4 +109,23 @@ class MoletteGestesTest {
         regle.waitForIdle()
         assertEquals(0, crans)
     }
+
+    /** Une fenêtre passe devant, l'écran s'éteint : Android retire le geste, personne n'a relevé le doigt. */
+    @Test
+    fun `un geste annule par le systeme n'est pas un appui`() {
+        monter()
+        for (place in listOf(Offset(0.5f, 0.5f), Offset(0.9f, 0.5f), Offset(0.5f, 0.1f))) {
+            regle.onNodeWithTag("molette").performTouchInput {
+                down(Offset(width * place.x, height * place.y))
+                advanceEventTime(60)
+                cancel()
+            }
+            regle.waitForIdle()
+        }
+        assertEquals(emptyList<ZoneMolette>(), zones)
+        // Et la molette répond toujours ensuite.
+        regle.onNodeWithTag("molette").performTouchInput { click(center) }
+        regle.waitForIdle()
+        assertEquals(listOf(ZoneMolette.CENTRE), zones)
+    }
 }

@@ -1,13 +1,13 @@
 # Tests
 
-> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : la suite automatique, sa couverture, ses trous.
+> **01/01/2027 · 36Music 7.2 (versionCode 56)** · Périmètre : la suite automatique, sa couverture, ses trous.
 > Voir aussi : [PERFORMANCE.md](PERFORMANCE.md) · [FEATURES.md](FEATURES.md)
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-455 tests, dont 24 ignorés d'ordinaire : 22 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
+597 tests, dont 24 ignorés d'ordinaire : 22 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
 processus en parallèle, une à deux minutes.
 
 ## Ce qui est couvert
@@ -16,10 +16,12 @@ processus en parallèle, une à deux minutes.
 | --- | --- | --- |
 | Analyse des dossiers | `AnalyseurTest` | incrémental, fichier effacé, **carte SD retirée**, sous-dossier muet, sur un faux fournisseur de documents |
 | Base et migrations | `BaseTest`, `MigrationBaseTest` | favoris et playlists survivent ; une base 5.4 passe en version courante |
-| Playlists | `LogiqueTest`, `ReecriturePlaylistTest`, `ExportPlaylistTest`, `RegroupementTest` | M3U d'autres logiciels, réécriture, un fichier = une playlist |
+| Playlists | `PlaylistsFichiersTest`, `M3uTest`, `ReecriturePlaylistTest`, `ExportPlaylistTest`, `RegroupementTest` | les vrais gestes sur une fausse carte (`FausseCarte`) : carte retirée, écriture coupée, fichier changé ailleurs, rien de perdu |
+| Reprise au casque | `RepriseServiceTest` | application fermée, titre illisible, file finie |
 | File et aléatoire | `FileAttenteTest`, `ListeDeLectureDansLaFileTest`, `SessionAllerRetourTest` | aucune place favorisée (khi²), aucun titre perdu, positions justes après retrait et déplacement |
 | Son | `EcouteSonTest`, `EnchainementTest`, `AnalyseSonTest`, `DecodeurAlacTest`, `Mp4Test` | huit encodages PCM, avance de 0,3 à 12 s, changement de fréquence, fondu enchaîné, mesure du volume |
-| Interface | `EcranRetroTest`, `EcranLectureRetroTest`, `AnimationLecteurTest`, `ParametresRetroTest`… | les vrais écrans, pilotés à la molette |
+| Écran recréé, gestes interrompus | `RecreationTest`, `PorteeTest`, `RetroListesTest` | menus gardés, geste mené au bout, une écriture ratée ne fige rien |
+| Interface | `EcranModerneTest`, `EcranRetroTest`, `EcranLectureRetroTest`, `AnimationLecteurTest`, `ParametresRetroTest`… | les vrais écrans, pilotés à la molette |
 | Grandes animations | `VisuelsTest`, `PlateformeTest`, banc d'essai | shaders présents, tempo, choix des scènes, caméra ; images et vitesse sur la vraie puce |
 | Vinyle à scratcher | `PlatineTest`, `ScratchEcranTest` | hauteur, force et vitesse du son mesurées sur des notes ; gestes à un et deux doigts |
 | Jeux | `ArcadeTest`, `GlisseTest`, `JeuxTest` | un joueur simulé joue des centaines de parties |

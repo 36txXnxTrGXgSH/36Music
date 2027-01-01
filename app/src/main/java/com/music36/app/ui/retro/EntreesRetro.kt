@@ -1,5 +1,6 @@
 package com.music36.app.ui.retro
 
+import android.os.Build
 import androidx.compose.foundation.layout.size
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -11,6 +12,7 @@ import com.music36.app.data.formaterDuree
 import com.music36.app.data.plusEcoutes
 import com.music36.app.data.trier
 import com.music36.app.lecture.SortieAudio
+import com.music36.app.lecture.sortieFlottantePossible
 import com.music36.app.ui.ActionsUi
 import com.music36.app.ui.retro.arcade.reliefPossible
 import com.music36.app.data.pluriel
@@ -33,6 +35,7 @@ import com.music36.app.data.libelleDeBande
 import com.music36.app.data.texteDeBande
 import com.music36.app.data.niveauDeBande
 import com.music36.app.data.ConfigurationApparence
+import com.music36.app.data.dossiersExportesDe
 import com.music36.app.data.NOMBRE_CONFIGURATIONS
 import com.music36.app.data.avecConfiguration
 import com.music36.app.data.configurations
@@ -438,7 +441,8 @@ internal fun entreesPour(
             val recursives = memo.valeur("dossierRecursives", pistes, niveau.chemin) {
                 actions.depot.pistesRecursives(niveau.chemin)
             }
-            buildList {
+            // Les lignes aussi : toujours neuves, elles faisaient refaire toute la recherche à chaque cran.
+            memo.valeur("entreesDossier", pistes, niveau.chemin, enPlaylist) { buildList {
                 add(EntreeRetro("Tout lire", valeur = "${recursives.size}") { jouer(recursives, 0, false) })
                 sous.forEach { enfant ->
                     add(
@@ -448,7 +452,7 @@ internal fun entreesPour(
                     )
                 }
                 addAll(entreesDePistes(propres, enPlaylist) { index -> jouer(propres, index, false) })
-            }
+            } }
         }
 
         NiveauRetro.Reglages -> listOf(
@@ -554,7 +558,8 @@ internal fun entreesPour(
             EntreeRetro("Playlists", detail = "Export", fleche = true) {
                 ouvrir(NiveauRetro.ParamPlaylists)
             },
-            EntreeRetro("Formats reconnus", fleche = true) { ouvrir(NiveauRetro.ParamFormats) }
+            EntreeRetro("Formats reconnus", fleche = true) { ouvrir(NiveauRetro.ParamFormats) },
+            EntreeRetro("Licences des composants", fleche = true) { actions.montrerLicences() }
         )
 
         // ------------------------------------------------------------------ configurations
@@ -777,8 +782,8 @@ internal fun entreesPour(
             ) { actions.depot.modifierReglages { r -> r.copy(memoriserPositionLongues = it) } }
         )
 
-        NiveauRetro.ParamSon -> listOf(
-            bascule(
+        NiveauRetro.ParamSon -> listOfNotNull(
+            if (!sortieFlottantePossible) null else bascule(
                 "Sortie 32 bits flottante",
                 "Évite de tronquer les fichiers 24 ou 32 bits. Prend effet au prochain démarrage",
                 reglages.sortieFlottante
@@ -956,7 +961,15 @@ internal fun entreesPour(
                 valeur = "${playlists.size}",
                 fleche = true
             ) { ouvrir(NiveauRetro.ParamFormatExport) }
-        )
+        ) + dossiersExportesDe(reglages).size.let { ecartes ->
+            if (ecartes == 0) emptyList() else listOf(
+                EntreeRetro(
+                    "Reprendre les fichiers écartés",
+                    detail = "Playlists supprimées et copies exportées : 36Music les importe de nouveau",
+                    valeur = "$ecartes"
+                ) { agir(ActionRetro.ReprendreEcartes) }
+            )
+        }
 
         NiveauRetro.ParamFormatExport -> FormatExport.entries.map { format ->
             EntreeRetro(
@@ -1009,13 +1022,14 @@ internal fun entreesPour(
         NiveauRetro.ParamFormats -> listOf(
             EntreeRetro(
                 "Lus",
-                detail = "MP3, AAC/M4A, MP4, FLAC, ALAC, WAV, AIFF, Ogg Vorbis, Opus, " +
-                    "Matroska (MKA/MKV), AC3, AMR, MIDI"
+                detail = "MP3, AAC/M4A, MP4, FLAC, ALAC, WAV, Ogg Vorbis, Opus, " +
+                    "Matroska (MKA/MKV), AC3, AMR" +
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) ". Cet Android ne lit pas le FLAC" else ""
             ) {},
             EntreeRetro(
                 "Jamais décodés",
-                detail = "WMA et WMV : aucun appareil Android ne les lit. Ils apparaissent " +
-                    "dans la bibliothèque, mais la lecture échouera."
+                detail = "WMA et WMV : aucun appareil Android ne les lit. AIFF, APE, WavPack et MIDI : " +
+                    "36Music ne sait pas les ouvrir. Ils apparaissent dans la bibliothèque, mais ne se liront pas."
             ) {},
             EntreeRetro(
                 "Réseau",
@@ -1063,6 +1077,11 @@ internal fun entreesPour(
                     valeur = ReglageNumerique.TONALITE.texte(reglages.tonalite),
                     fleche = true
                 ) { ouvrir(NiveauRetro.ParamNombre(ReglageNumerique.TONALITE)) },
+                EntreeRetro(
+                    "Minuteur de sommeil",
+                    valeur = actions.lecteur.minuteur.value?.let(::resteDuMinuteur) ?: "éteint",
+                    fleche = true
+                ) { ouvrir(NiveauExtra.Minuteur) },
                 EntreeRetro(
                     "Animation",
                     valeur = reglages.nomDeLaVue(reliefPossible(actions.app)),
@@ -1315,8 +1334,12 @@ internal fun entreesPour(
                 ) { agir(ActionRetro.ValiderChoix(niveau.uris, choixPlaylists)) }
             )
             val ecrites = playlists.filterNot { it.playlist.intelligente }
+            val dedans = memo.valeur("dejaDedans", playlists, niveau.uris) {
+                val voulus = niveau.uris.toHashSet()
+                playlists.associate { g -> g.playlist.id to g.pistes.count { it.uri in voulus } }
+            }
             ecrites.forEach { garnie ->
-                val deja = garnie.pistes.count { it.uri in niveau.uris }
+                val deja = dedans[garnie.playlist.id] ?: 0
                 add(
                     EntreeRetro(
                         libelle = garnie.playlist.nom,
@@ -1566,8 +1589,10 @@ private fun actionsPour(
                     NiveauRetro.Confirmation(
                         DemandeAction(
                             titre = "Supprimer « ${cible.libelle} » ?",
-                            explication = "La playlist disparaît. Les fichiers, eux, restent sur " +
-                                "la carte et dans la bibliothèque.",
+                            explication = "La playlist disparaît. Les morceaux, eux, restent sur " +
+                                "la carte et dans la bibliothèque." +
+                                if (source == null) ""
+                                else " Son fichier reste aussi, mais 36Music ne l'importera plus.",
                             libelleConfirmation = "Supprimer la playlist",
                             cible = cible,
                             genre = GenreAction.SUPPRIMER_PLAYLIST

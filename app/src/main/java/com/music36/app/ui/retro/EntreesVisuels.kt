@@ -66,7 +66,7 @@ internal fun entreesVisuels(
                 EntreeRetro(
                     "Vos pochettes", detail = "Celle du morceau d'abord, puis celles de la bibliothèque",
                     valeur = if (reglages.dossierDiaporama.isEmpty()) "choisi" else null
-                ) { depot.modifierReglages { it.copy(dossierDiaporama = "") } }
+                ) { depot.choisirDossierDImages("") }
             )
             add(
                 EntreeRetro(

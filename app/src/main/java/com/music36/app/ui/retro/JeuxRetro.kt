@@ -39,6 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.media3.common.util.UnstableApi
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.data.Piste
 import com.music36.app.data.etoiles
@@ -58,6 +61,7 @@ import com.music36.app.jeux.PartiePistes
 import com.music36.app.jeux.nombreDePistes
 import com.music36.app.jeux.parcoursCibles
 import com.music36.app.jeux.partitionPistes
+import com.music36.app.ui.LocalActions
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -74,6 +78,9 @@ internal class SessionJeu(
         private set
     var record by mutableStateOf(false)
     var perdu by mutableStateOf(false)
+        private set
+    /** La musique est partie ailleurs avant la fin : la partie s'arrête, et ne compte pas. */
+    var interrompue by mutableStateOf(false)
         private set
 
     // Ce que l'écran écrit en toutes lettres : ne change qu'à un coup, pas à chaque image.
@@ -111,12 +118,19 @@ internal class SessionJeu(
     var ms = 0L
         private set
     private var horloge = 0.0
+    /** Passé cet instant, la musique s'arrête ou recommence : plus rien ne viendra. */
+    private var bout = Long.MAX_VALUE
+    /** La musique est bien revenue au début : avant, le lecteur peut dire encore où il en était. */
+    private var lancee = false
+    private var attente = 0f
 
-    fun preparer(carte: CarteMorceau?) {
+    /** [retard] : celui du son, déjà déduit des positions que reçoit [avancer]. */
+    fun preparer(carte: CarteMorceau?, retard: Int = 0) {
         if (carte == null) {
             phase = PhaseJeu.IMPOSSIBLE
             return
         }
+        bout = carte.dureeMs - retard - 250L
         when (jeu) {
             Jeu.PISTES -> {
                 val n = nombreDePistes(niveau)
@@ -174,16 +188,29 @@ internal class SessionJeu(
     /** Une image. [position] : celle du lecteur, retard du son déduit. */
     fun avancer(dt: Float, position: Long, enLecture: Boolean, vitesse: Float) {
         if (phase != PhaseJeu.JEU) return
+        if (!lancee) {
+            if (position > SAUT_MS && attente < 2f) {
+                attente += dt
+                return
+            }
+            lancee = true
+        }
         horloge += if (enLecture) dt * 1_000.0 * vitesse else 0.0
         val ecart = position - horloge
+        // Trop loin pour une image lente : la musique a joué sans nous, et juger d'un coup tout ce qui est
+        // passé ferait perdre la partie.
+        if (abs(ecart) > SAUT_MS * maxOf(1f, vitesse)) return interrompre()
         // La position du lecteur avance par à-coups : on la suit en douceur, sauf vrai saut.
         horloge = if (abs(ecart) > 150) position.toDouble() else horloge + ecart * 0.08
         ms = horloge.toLong()
+        val auBout = ms > bout
         pistes?.let { p -> p.avancer(ms, main, appuyees.values.toSet()).forEach(::noter) }
         cibles?.let { c -> c.avancer(ms, viseur).forEach(::noter) }
         glisse?.let { g ->
             g.conduire(dt)
             route?.avancer(g, ms, dt)
+            // Les derniers groupes comptent, même si leur délai dépasse la fin du morceau.
+            if (auBout && !g.esquive) g.avancer(g.fin + PartieGlisse.TENUE * 4, ArrayList())
             serie = g.feuille.serie
             vie = g.feuille.vie
             if (g.perdue) {
@@ -194,7 +221,7 @@ internal class SessionJeu(
         feuille?.let { if (it.score != score) score = it.score }
         val fin = pistes?.takeIf { it.terminee }?.fin ?: cibles?.takeIf { it.terminee }?.fin
             ?: glisse?.takeIf { it.terminee }?.fin
-        if (fin != null && ms > fin + 900) finir()
+        if (auBout || fin != null && ms > fin + 900) finir()
     }
 
     fun poser(id: PointerId, place: Offset, terrain: IntSize) {
@@ -233,13 +260,21 @@ internal class SessionJeu(
         }
     }
 
-    /** Le morceau a changé ou la partie est jouée. */
-    fun finir() {
+    /** La musique a changé de titre ou d'endroit. Si tout était déjà joué, c'est une fin comme une autre. */
+    fun interrompre() {
+        if (phase != PhaseJeu.JEU) return
+        interrompue = glisse?.let { it.prochain < it.blocs.size } ?: feuille?.let { it.total < it.prevues } ?: true
+        finir()
+    }
+
+    private fun finir() {
         if (phase == PhaseJeu.JEU) phase = PhaseJeu.FIN
     }
 
     private companion object {
         const val CRANS_PAR_PISTE = 2
+        /** Ce que la musique peut avancer entre deux images sans que la partie s'arrête. */
+        const val SAUT_MS = 3_000L
     }
 }
 
@@ -275,6 +310,7 @@ internal class Terrain(private val taille: Size, private val anneau: Boolean) {
     }
 }
 
+@UnstableApi
 @Composable
 internal fun EcranJeuRetro(
     session: SessionJeu,
@@ -284,6 +320,14 @@ internal fun EcranJeuRetro(
     position: () -> Long
 ) {
     EcranAllume(enLecture && session.phase == PhaseJeu.JEU)
+    // À 90 Hz, l'horloge ne garderait qu'une image sur deux : quarante-cinq par seconde.
+    EcranASoixante()
+    // La musique mène le jeu : application cachée, elle ferait passer toutes les notes.
+    // ⚠️ À l'arrêt de l'application seulement : quitter le jeu ne doit pas couper le son.
+    val lecteur = LocalActions.current.lecteur
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (session.phase == PhaseJeu.JEU && lecteur.etat.value.enLecture) lecteur.basculerLecture()
+    }
     val image = horlogeDImages(session, session.phase, enLecture) { dt ->
         session.avancer(dt, position(), enLecture, vitesse)
         enLecture && session.phase == PhaseJeu.JEU
@@ -329,15 +373,21 @@ internal fun EcranJeuRetro(
             Modifier.fillMaxSize().clipToBounds().pointerInput(session) {
                 awaitEachGesture {
                     val premier = awaitFirstDown(requireUnconsumed = false)
-                    session.poser(premier.id, premier.position, size)
-                    do {
-                        val e = awaitPointerEvent()
-                        e.changes.forEach {
-                            if (it.changedToDown()) session.poser(it.id, it.position, size)
-                            else if (it.pressed) session.glisser(it.position, size)
-                            else session.lever(it.id)
-                        }
-                    } while (e.changes.any { it.pressed })
+                    // ⚠️ Un geste peut finir sans que le doigt se lève, si l'appareil tourne : la piste restait
+                    // tenue toute la partie, et marquait toute seule.
+                    try {
+                        session.poser(premier.id, premier.position, size)
+                        do {
+                            val e = awaitPointerEvent()
+                            e.changes.forEach {
+                                if (it.changedToDown()) session.poser(it.id, it.position, size)
+                                else if (it.pressed) session.glisser(it.position, size)
+                                else session.lever(it.id)
+                            }
+                        } while (e.changes.any { it.pressed })
+                    } finally {
+                        session.appuyees.clear()
+                    }
                 }
             },
             contentAlignment = Alignment.Center
@@ -396,11 +446,16 @@ private fun Resultat(session: SessionJeu) {
     Annonce {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (session.perdu) "Perdu" else etoiles(f.etoiles).ifBlank { "☆☆☆☆☆" },
+                if (session.perdu) "Perdu" else if (session.interrompue) "Partie arrêtée"
+                else etoiles(f.etoiles).ifBlank { "☆☆☆☆☆" },
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary
             )
             if (session.record) Text("Nouveau record", color = MaterialTheme.colorScheme.tertiary)
+            if (session.interrompue) Text(
+                "La musique a changé de titre ou d'endroit : cette partie ne compte pas.",
+                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center
+            )
             Text(
                 "%,d points".format(java.util.Locale.FRANCE, f.score),
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold

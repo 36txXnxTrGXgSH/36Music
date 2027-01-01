@@ -22,7 +22,11 @@ interface PisteDao {
     @Query("SELECT * FROM piste")
     suspend fun toutesMaintenant(): List<Piste>
 
-    @Query("SELECT uri, dateFichier, taille, dateAjout FROM piste WHERE racine = :racine")
+    /** Un dossier retiré pendant son analyse : ses derniers titres arrivaient après lui, et ne partaient plus. */
+    @Query("DELETE FROM piste WHERE racine NOT IN (SELECT uri FROM racine)")
+    suspend fun supprimerSansRacine()
+
+    @Query("SELECT uri, dateFichier, taille, dateAjout, duree, pochette FROM piste WHERE racine = :racine")
     suspend fun empreintes(racine: String): List<Empreinte>
 
     @Query("SELECT * FROM piste WHERE uri = :uri")
@@ -46,7 +50,9 @@ data class Empreinte(
     val uri: String,
     val dateFichier: Long,
     val taille: Long,
-    val dateAjout: Long
+    val dateAjout: Long,
+    val duree: Long = 0,
+    val pochette: String? = null
 )
 
 @Dao
@@ -122,6 +128,13 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_piste WHERE playlistId = :id")
     suspend fun viderContenu(id: Long)
 
+    /** Le contenu et la ligne partent ensemble : interrompu entre les deux, il restait une playlist vidée. */
+    @Transaction
+    suspend fun effacer(id: Long) {
+        viderContenu(id)
+        supprimer(id)
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insererLiens(liens: List<PlaylistPiste>)
 
@@ -139,6 +152,53 @@ interface PlaylistDao {
     suspend fun ajouterAuBout(id: Long, uris: List<String>) {
         var position = dernierePosition(id) + 1
         insererLiens(uris.map { PlaylistPiste(id, it, position++) })
+    }
+
+    /** Toutes les adresses auxquelles l'utilisateur a attaché quelque chose. */
+    @Query(
+        "SELECT uri FROM favori UNION SELECT uri FROM note UNION SELECT uri FROM statistique " +
+            "UNION SELECT uri FROM playlist_piste"
+    )
+    suspend fun urisAttachees(): List<String>
+
+    @Query("UPDATE playlist_piste SET uri = :apres WHERE uri = :avant")
+    suspend fun suivreLiens(avant: String, apres: String)
+
+    @Query("UPDATE OR IGNORE favori SET uri = :apres WHERE uri = :avant")
+    suspend fun suivreFavori(avant: String, apres: String)
+
+    @Query("UPDATE OR IGNORE note SET uri = :apres WHERE uri = :avant")
+    suspend fun suivreNote(avant: String, apres: String)
+
+    @Query("UPDATE OR IGNORE statistique SET uri = :apres WHERE uri = :avant")
+    suspend fun suivreStatistique(avant: String, apres: String)
+
+    /** Un titre a changé d'adresse : playlists, favori, note et compteurs le suivent. */
+    @Transaction
+    suspend fun suivre(avant: String, apres: String) {
+        suivreLiens(avant, apres)
+        suivreFavori(avant, apres)
+        suivreNote(avant, apres)
+        suivreStatistique(avant, apres)
+    }
+}
+
+/**
+ * Rend à chaque titre ce qu'on lui avait attaché sous une autre adresse.
+ *
+ * ⚠️ L'adresse d'un fichier contient le **dossier choisi** : surveiller `Music` à la place de
+ * `Music/FR` change l'adresse de chaque titre sans qu'aucun fichier ait bougé. Favoris, notes, compteurs
+ * et playlists visaient alors des adresses mortes, et le premier ajout réécrivait le `.m3u8` avec un
+ * seul titre. Le même document, atteint par un autre chemin, est le même titre.
+ */
+suspend fun BaseMusique.suivreLesFichiers() {
+    val pistes = pistes().toutesMaintenant()
+    val connues = pistes.mapTo(HashSet()) { it.uri }
+    val orphelines = playlists().urisAttachees().filter { it !in connues }
+    if (orphelines.isEmpty()) return
+    val parDocument = pistes.associateBy { cleDeFichier(it.uri) }
+    orphelines.forEach { avant ->
+        parDocument[cleDeFichier(avant)]?.let { playlists().suivre(avant, it.uri) }
     }
 }
 

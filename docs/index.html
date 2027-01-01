@@ -160,7 +160,7 @@
     <div>
       <div class="marque">36Music · Android</div>
       <h1>Votre musique, à la molette.</h1>
-      <p class="accroche">Un lecteur de musique local, piloté par une molette cliquable, à l'ancienne. Il lit les fichiers de vos propres dossiers — FLAC, ALAC, Hi-Res — sans compte et sans rien altérer du son.</p>
+      <p class="accroche">Un lecteur de musique local, piloté par une molette cliquable, à l'ancienne. Il lit les fichiers de vos propres dossiers — FLAC, ALAC, Hi-Res — sans compte, et sans toucher au son si vous ne le demandez pas.</p>
       <p class="accroche"><strong>Aucune connexion internet&nbsp;:</strong> l'application n'a aucune permission réseau, Android lui interdit donc tout accès à internet.</p>
       <div class="boutons">
         <a class="bouton plein" href="https://github.com/36txXnxTrGXgSH/36Music/releases/latest">Télécharger l'APK</a>
@@ -249,7 +249,7 @@
           <div class="rang" style="--c:#59D0D8"><span class="lisere"></span><div>
             <strong>Haute résolution</strong> — cyan
             <p>Un format sans perte <em>au-delà du CD</em> : plus de 16 bits, ou plus de 48 kHz. À la lecture, un badge <code>Hi-Res</code> s'affiche sous la pochette.</p>
-            <div class="exemple">FLAC 24 bits / 96 kHz · FLAC 24 bits / 192 kHz · ALAC 24 bits / 48 kHz</div>
+            <div class="exemple">FLAC 24 bits / 96 kHz · FLAC 24 bits / 192 kHz · WAV 24 bits / 48 kHz</div>
           </div></div>
           <div class="rang" style="--c:#E9B934"><span class="lisere"></span><div>
             <strong>Sans perte</strong> — or
@@ -303,8 +303,8 @@
     <h3 class="sous-titre">4. La chaîne audio, du fichier à vos oreilles</h3>
     <p class="chapeau">Du fichier jusqu'à Android, 36Music n'ajoute aucune perte : ce qui sort du décodeur est ce qui entre dans le système, bit pour bit.</p>
     <table>
-      <tr><th>Décodage</th><td>Exact pour les formats sans perte (FLAC, ALAC, WAV, AIFF). Un décodeur ALAC est intégré à l'application : les fichiers Apple Lossless se lisent même sur les téléphones qui n'en ont pas.</td></tr>
-      <tr><th>Profondeur</th><td><strong>Sortie 32 bits flottante</strong> : un fichier 24 ou 32 bits n'est jamais tronqué à 16 bits.</td></tr>
+      <tr><th>Décodage</th><td>Exact pour les formats sans perte (FLAC et WAV ; ALAC jusqu'à 16 bits). Un décodeur ALAC est intégré à l'application : les fichiers Apple Lossless se lisent même sur les téléphones qui n'en ont pas.</td></tr>
+      <tr><th>Profondeur</th><td><strong>Sortie 32 bits flottante</strong> : un fichier 24 ou 32 bits n'est pas tronqué à 16 bits, sauf en ALAC.</td></tr>
       <tr><th>Fréquence</th><td>Le flux est transmis à la fréquence du fichier : l'application ne rééchantillonne jamais.</td></tr>
       <tr><th>Traitement</th><td><strong>Aucun effet</strong> tant que l'égaliseur est éteint : ni égaliseur, ni renforcement des graves, ni gain.</td></tr>
       <tr><th>Volume</th><td>Le volume numérique reste à 100 %. Seuls les fondus et le volume égalisé y touchent, et tous sont éteints par défaut. Le volume se règle sur le téléphone ou le DAC.</td></tr>
@@ -339,7 +339,7 @@
         <li><strong>Analyse avec bilan</strong> <span>— titres ajoutés ou retirés, playlists importées, ou « Aucune modification »</span></li>
         <li><strong>Ordre alphabétique à la française</strong> <span>— « Éclats » et « Ça tourne » à leur lettre, pas après le Z</span></li>
         <li><strong>Couleur de qualité</strong> <span>— chaque ligne dit d'un coup d'œil si le fichier est sans perte</span></li>
-        <li><strong>Formats</strong> <span>— MP3, AAC, FLAC, ALAC, WAV, AIFF, Ogg, Opus, Matroska…</span></li>
+        <li><strong>Formats</strong> <span>— MP3, AAC, FLAC, ALAC, WAV, Ogg, Opus, Matroska…</span></li>
       </ul>
     </div>
   </div>
@@ -513,9 +513,9 @@
 
 <section id="confiance">
   <div class="page">
-    <h2>Rien ne quitte votre téléphone</h2>
+    <h2>36Music n'envoie rien</h2>
     <div class="grille">
-      <div class="carte"><h3>Aucune connexion internet</h3><p>36Music ne possède <strong>aucune permission réseau</strong> : Android lui interdit tout accès à internet. Rien ne peut être envoyé ni reçu — pas de compte, pas de statistiques, pas de publicité, pas de mise à jour automatique.</p></div>
+      <div class="carte"><h3>Aucune connexion internet</h3><p>36Music ne possède <strong>aucune permission réseau</strong> : Android lui interdit tout accès à internet. Pas de compte, pas de statistiques, pas de publicité, pas de mise à jour automatique. Seule la sauvegarde d'Android, si vous l'avez allumée, copie vos playlists et vos réglages dans votre compte Google.</p></div>
       <div class="carte"><h3>Aucune permission de stockage</h3><p>Il ne voit que les dossiers que vous lui avez montrés, par le sélecteur d'Android.</p></div>
       <div class="carte"><h3>Rien d'irréversible par surprise</h3><p>Effacer un fichier ou supprimer une playlist passe toujours par une confirmation qui nomme ce qui part.</p></div>
     </div>
@@ -546,7 +546,7 @@
       <tr><th>Langue</th><td>Français uniquement</td></tr>
       <tr><th>Réalisation</th><td>Entièrement avec Claude (IA d'Anthropic)</td></tr>
       <tr><th>Technologies</th><td>Kotlin, Jetpack Compose, Material 3, AndroidX Media3</td></tr>
-      <tr><th>Tests automatisés</th><td>455, rejoués à chaque version</td></tr>
+      <tr><th>Tests automatisés</th><td>597, rejoués à chaque version</td></tr>
       <tr><th>Code source</th><td><a href="https://github.com/36txXnxTrGXgSH/36Music">github.com/36txXnxTrGXgSH/36Music</a></td></tr>
     </table>
   </div>

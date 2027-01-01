@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
@@ -256,6 +257,8 @@ class RechercheEtTriTest {
 
         regle.onNodeWithTag("fermer_recherche").performClick()
         regle.waitForIdle()
+        // Le menu revient sur la ligne trouvée (7.2) : le haut de la liste est au-dessus.
+        regle.onNodeWithTag("liste_retro").performScrollToIndex(0)
         regle.onNodeWithText("Bibliothèque").assertExists()
     }
 

@@ -21,6 +21,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.music36.app.data.Piste
+import com.music36.app.jeux.Jeu
+import com.music36.app.ui.retro.PhaseJeu
+import com.music36.app.ui.retro.SessionJeu
 import com.music36.app.ui.retro.placeDuPouce
 import com.music36.app.ui.retro.voieDuPouce
 import org.junit.Test
@@ -211,5 +215,103 @@ class JeuxTest {
         assertEquals("en bas", PLACES / 2, placeDuPouce(pi / 2))
         assertEquals("à gauche", PLACES * 3 / 4, placeDuPouce(pi))
         assertEquals(PLACES * 3 / 4, placeDuPouce(-pi))
+    }
+
+    // ------------------------------------------------------------------- la partie et la musique
+
+    private val piste = Piste(
+        "content://un/1", "content://un", "Musique", "a.flac", "a", "b", "c", "b", "", 2020, 1, 1, 120_000,
+        1, 0, 0, "FLAC", 900, 44_100, 16, 2
+    )
+
+    private fun session(jeu: Jeu, carte: CarteMorceau = carte()) =
+        SessionJeu(jeu, NiveauJeu.FACILE, true, piste).apply { preparer(carte) }
+
+    /** La musique avance d'un trait, une image toutes les seize millisecondes. */
+    private fun SessionJeu.jouer(depuis: Long, jusqua: Long) {
+        for (ms in depuis..jusqua step 16) avancer(0.016f, ms, true, 1f)
+    }
+
+    /** Des notes jusqu'au bout, sans silence : le fichier s'arrête avant le délai laissé après la dernière. */
+    @Test
+    fun `la partie se termine avec la musique, meme sans silence a la fin`() {
+        for (jeu in Jeu.entries) {
+            val s = session(jeu, carte(enRythme = false))
+            s.jouer(0, 110_000)
+            assertEquals("$jeu, encore dix secondes", PhaseJeu.JEU, s.phase)
+            s.jouer(110_000, 120_000)
+            assertEquals("$jeu", PhaseJeu.FIN, s.phase)
+            assertFalse("$jeu", s.perdu)
+            assertFalse("$jeu : une fin comme une autre", s.interrompue)
+        }
+    }
+
+    /** Avec un casque en retard d'une demi-seconde, le jeu ne voit jamais la dernière demi-seconde. */
+    @Test
+    fun `le retard du son ne repousse pas la fin de la partie`() {
+        for (jeu in Jeu.entries) {
+            val s = SessionJeu(jeu, NiveauJeu.FACILE, true, piste).apply { preparer(carte(enRythme = false), 500) }
+            s.jouer(0, 119_500)
+            assertEquals("$jeu", PhaseJeu.FIN, s.phase)
+        }
+    }
+
+    /** Le titre suivant arrive pendant le silence de la fin : il ne reste rien à jouer, la partie compte. */
+    @Test
+    fun `un titre qui change apres la derniere note laisse la partie compter`() {
+        for (jeu in Jeu.entries) for (fini in listOf(false, true)) {
+            val s = session(jeu)
+            var ms = 0L
+            while (if (fini) !s.toutJoue() else ms < 4_000) { s.avancer(0.016f, ms, true, 1f); ms += 16 }
+            assertEquals("$jeu", PhaseJeu.JEU, s.phase)
+            s.interrompre()
+            assertEquals("$jeu", PhaseJeu.FIN, s.phase)
+            assertEquals("$jeu, tout joué : $fini", !fini, s.interrompue)
+        }
+    }
+
+    private fun SessionJeu.toutJoue() =
+        pistes?.terminee ?: cibles?.terminee ?: glisse!!.terminee
+
+    @Test
+    fun `une note pas atteinte compte dans la precision`() {
+        val p = PartiePistes(List(100) { NotePistes(1_000 + it * 1_000, 1) }, 3, true)
+        for (i in 0 until 10) p.avancer(1_000L + i * 1_000, 1, emptySet())
+        assertEquals(10, p.feuille.comptes[0])
+        assertEquals(0.1f, p.feuille.precision, 1e-4f)
+        assertEquals(0, p.feuille.etoiles)
+        val c = PartieCibles(List(100) { Cible(1_000 * (it + 1), 0f, 0f, 0, 1) }, NiveauJeu.NORMAL, true)
+        for (i in 1..10) c.avancer(i * 1_000L, 0)
+        assertEquals(0.1f, c.feuille.precision, 1e-4f)
+    }
+
+    /** La musique a continué sans l'écran : les notes passées entre-temps n'ont pas été ratées. */
+    @Test
+    fun `la musique partie plus loin arrete la partie sans la perdre`() {
+        for (jeu in Jeu.entries) {
+            val s = SessionJeu(jeu, NiveauJeu.NORMAL, true, piste).apply { preparer(carte()) }
+            s.jouer(0, 4_000)
+            val jugees = s.feuille!!.total
+            s.avancer(0.1f, 60_000, true, 1f)
+            assertEquals("$jeu", PhaseJeu.FIN, s.phase)
+            assertFalse("$jeu", s.perdu)
+            assertTrue("$jeu", s.interrompue)
+            assertEquals("$jeu : rien n'est jugé d'un coup", jugees, s.feuille!!.total)
+        }
+    }
+
+    @Test
+    fun `une image lente ou un depart en retard n'arretent pas la partie`() {
+        for (jeu in Jeu.entries) {
+            val s = session(jeu)
+            // Au départ, le lecteur dit encore où il était avant de revenir au début.
+            repeat(5) { s.avancer(0.016f, 90_000, true, 1f) }
+            assertEquals("$jeu : rien n'est jugé", 0, s.feuille!!.total)
+            s.jouer(0, 5_000)
+            // Deux secondes sans image : le téléphone a peiné, la musique non.
+            s.avancer(0.1f, 7_000, true, 1f)
+            s.jouer(7_016, 20_000)
+            assertEquals("$jeu", PhaseJeu.JEU, s.phase)
+        }
     }
 }

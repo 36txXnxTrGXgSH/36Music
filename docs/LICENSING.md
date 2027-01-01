@@ -24,7 +24,8 @@ Le dépôt est public : les conditions de GitHub permettent à ses utilisateurs 
 
 ## 3. Composants tiers
 
-Liste complète : [NOTICE.md](../NOTICE.md).
+Liste complète : [NOTICE.md](../NOTICE.md). L'application montre la même, avec les textes des licences
+(`app/src/main/res/raw/licences.txt`, « Licences des composants » dans les réglages) : tenir les deux à jour ensemble.
 
 | Licence | Composants | Compatible avec une licence propriétaire ? | À respecter |
 |---|---|---|---|

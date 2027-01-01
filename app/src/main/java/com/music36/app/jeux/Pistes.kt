@@ -68,7 +68,7 @@ class PartiePistes(
     val pistes: Int,
     val molette: Boolean
 ) {
-    val feuille = Feuille()
+    val feuille = Feuille().also { it.prevues = notes.size }
     private val jugees = BooleanArray(notes.size)
     private var premiere = 0
     /** Les notes tenues en cours, et l'instant du dernier point donné. */

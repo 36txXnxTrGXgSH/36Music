@@ -1,8 +1,12 @@
 package com.music36.app.lecture
 
+import android.app.AlarmManager
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -10,8 +14,10 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.music36.app.Music36App
 import com.music36.app.data.Depot
 import com.music36.app.data.Paroles
 import com.music36.app.data.Piste
@@ -19,18 +25,22 @@ import com.music36.app.lecture.platine.Platine
 import com.music36.app.data.parolesVoisines
 import com.music36.app.data.typeConteneurDe
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** L'état de lecture tel que l'interface le consomme. */
 data class EtatLecture(
@@ -180,6 +190,11 @@ class Lecteur(
     private val _etat = MutableStateFlow(EtatLecture())
     val etat: StateFlow<EtatLecture> = _etat.asStateFlow()
 
+    private val _avis = MutableSharedFlow<String>(extraBufferCapacity = 4)
+
+    /** Ce qui s'est passé et ne se lit déjà plus dans l'état : un titre illisible, sauté. */
+    val avis: SharedFlow<String> = _avis
+
     /** Instant (horloge système) auquel la lecture s'arrêtera, `null` si aucun minuteur. */
     private val _minuteur = MutableStateFlow<Long?>(null)
     val minuteur: StateFlow<Long?> = _minuteur.asStateFlow()
@@ -191,11 +206,15 @@ class Lecteur(
     init {
         connecter()
         portee.launch {
-            while (isActive) {
-                val c = controleur
-                if (c != null && (c.isPlaying || platine?.enMain?.value == true)) rafraichir()
-                delay(500)
-            }
+            // Rien ne bouge quand rien ne joue : en pause, le téléphone n'a pas à se réveiller pour cela.
+            combine(etat.map { it.enLecture }, platine?.enMain ?: flowOf(false)) { joue, enMain -> joue || enMain }
+                .distinctUntilChanged()
+                .collectLatest { enMarche ->
+                    while (enMarche) {
+                        rafraichir()
+                        delay(500)
+                    }
+                }
         }
         portee.launch { suivreLesParoles() }
     }
@@ -287,11 +306,7 @@ class Lecteur(
                     .firstOrNull { it.type == audio }
                     ?.getTrackFormat(0)
                     ?.sampleMimeType
-                val nom = SortieAudio.nomDeCodec(codec).ifBlank { "ce format" }
-                _etat.value = _etat.value.copy(
-                    erreur = "Aucun décodeur $nom sur cet appareil : Android ne sait pas lire " +
-                        "ce fichier. Convertissez-le (en FLAC par exemple)."
-                )
+                _etat.value = _etat.value.copy(erreur = messageSansDecodeur(codec))
                 Log.w(TAG, "Piste audio non prise en charge : $codec")
             }
         }
@@ -329,6 +344,8 @@ class Lecteur(
         echecsDeSuite++
         when (actionApresEchec(echecsDeSuite, c.hasNextMediaItem())) {
             ActionEchec.SAUTER -> {
+                // ⚠️ Annoncé à part : passer au suivant efface l'erreur avant que l'écran ait pu la montrer.
+                _etat.value.erreur?.let { _avis.tryEmit("Titre passé. $it") }
                 c.seekToNextMediaItem()
                 c.prepare()
                 c.play()
@@ -338,8 +355,11 @@ class Lecteur(
             // encore, sans relancer un fichier dont on sait qu'il échoue.
             ActionEchec.REPOSER -> c.prepare()
 
-            ActionEchec.ABANDONNER ->
+            ActionEchec.ABANDONNER -> {
                 Log.w(TAG, "Trop d'échecs enchaînés : la reprise automatique s'arrête")
+                // Le service gardait sa place au premier plan le temps des essais : il peut la rendre.
+                c.pause()
+            }
         }
     }
 
@@ -510,7 +530,7 @@ class Lecteur(
         // coûte une fraction de seconde et supprime cette zone grise.
         c.stop()
         c.clearMediaItems()
-        c.setMediaItems(file.map(::element), position, repriseDe(file[position]))
+        c.setMediaItems(file.map(::elementDe), position, repriseDe(file[position]))
         c.prepare()
         c.play()
         _etat.value = _etat.value.copy(erreur = null)
@@ -525,7 +545,7 @@ class Lecteur(
     private fun repriseDe(piste: Piste): Long {
         if (!depot.etatReglages.value.memoriserPositionLongues) return 0L
         if (piste.duree <= 10 * 60_000L) return 0L
-        return depot.statistiques.value[piste.uri]?.reprise?.takeIf { it > 0 } ?: 0L
+        return repriseUtile(depot.statistiques.value[piste.uri]?.reprise ?: 0L, piste.duree)
     }
 
     /** « Tout lire » : de la première à la dernière, dans l'ordre affiché. */
@@ -548,10 +568,8 @@ class Lecteur(
             platine.basculerMoteur()
             rafraichir()
         } else if (c.isPlaying) c.pause()
-        else {
-            if (c.playbackState == Player.STATE_IDLE) c.prepare()
-            c.play()
-        }
+        // Comme le bouton du casque : prépare un lecteur à l'arrêt, et rejoue le titre si tout est fini.
+        else Util.handlePlayButtonAction(c)
     }
 
     fun suivant() = controleur?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else it.seekTo(0, 0) }
@@ -635,6 +653,8 @@ class Lecteur(
     /** Aucune répétition → toute la file → le seul morceau → aucune. */
     fun cyclerRepetition() {
         val c = controleur ?: return
+        // L'utilisateur choisit : le minuteur n'a plus rien à lui rendre.
+        repetitionARendre = null
         c.repeatMode = when (c.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
@@ -659,14 +679,14 @@ class Lecteur(
         if (c.mediaItemCount == 0) return jouer(pistes)
         val ici = c.currentMediaItemIndex + 1
         historique = historique.map { if (it >= ici) it + pistes.size else it }
-        c.addMediaItems(ici, pistes.map(::element))
+        c.addMediaItems(ici, pistes.map(::elementDe))
     }
 
     fun ajouterALaFile(pistes: List<Piste>) {
         choixUtilisateur = true
         val c = controleur ?: return
         if (c.mediaItemCount == 0) return jouer(pistes)
-        c.addMediaItems(pistes.map(::element))
+        c.addMediaItems(pistes.map(::elementDe))
     }
 
     /**
@@ -719,13 +739,29 @@ class Lecteur(
 
     fun armerMinuteur(minutes: Int) {
         annulerMinuteur()
-        _minuteur.value = System.currentTimeMillis() + minutes * 60_000L
+        val duree = minutes * 60_000L
+        _minuteur.value = System.currentTimeMillis() + duree
         tacheMinuteur = portee.launch {
-            delay(minutes * 60_000L)
-            controleur?.pause()
-            _minuteur.value = null
+            delay(duree)
+            arreterAuMinuteur()
         }
+        // ⚠️ L'attente ci-dessus s'arrête quand le processeur dort, ce qui arrive lorsque la puce audio joue
+        // seule : la musique dépassait l'heure. L'alarme, elle, le réveille.
+        contexte.getSystemService(AlarmManager::class.java)?.setExact(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + duree,
+            "36Music:minuteur", alarme, Handler(Looper.getMainLooper())
+        )
     }
+
+    private val alarme = AlarmManager.OnAlarmListener { if (tacheMinuteur != null) arreterAuMinuteur() }
+
+    private fun arreterAuMinuteur() {
+        controleur?.pause()
+        annulerMinuteur()
+    }
+
+    /** La répétition d'avant le minuteur « fin du morceau », à rendre quand il s'en va. */
+    private var repetitionARendre: Int? = null
 
     /** Variante « fin du morceau en cours » : la lecture s'arrête au bout de la piste. */
     fun armerMinuteurFinDePiste() {
@@ -733,7 +769,10 @@ class Lecteur(
         _minuteurFinDePiste.value = true
         // ⚠️ Un fondu enchaîné passe au titre suivant avant la fin : le minuteur couperait trop tôt.
         demanderLaFinEntiere(FIN_DU_MINUTEUR, true)
-        controleur?.repeatMode = Player.REPEAT_MODE_OFF
+        controleur?.let {
+            repetitionARendre = it.repeatMode
+            it.repeatMode = Player.REPEAT_MODE_OFF
+        }
         val titre = controleur?.currentMediaItem?.mediaId ?: return
         tacheMinuteur = portee.launch {
             // ⚠️ Recalculé en chemin : avancer dans le titre, le mettre en pause ou changer la vitesse
@@ -747,19 +786,19 @@ class Lecteur(
                 if (restant <= 30 && c.isPlaying) break
                 delay(if (c.isPlaying) restant.coerceIn(20, 1_000) else 1_000)
             }
-            controleur?.pause()
-            _minuteur.value = null
-            _minuteurFinDePiste.value = false
-            demanderLaFinEntiere(FIN_DU_MINUTEUR, false)
+            arreterAuMinuteur()
         }
     }
 
     fun annulerMinuteur() {
         tacheMinuteur?.cancel()
         tacheMinuteur = null
+        contexte.getSystemService(AlarmManager::class.java)?.cancel(alarme)
         _minuteur.value = null
         _minuteurFinDePiste.value = false
         demanderLaFinEntiere(FIN_DU_MINUTEUR, false)
+        repetitionARendre?.let { controleur?.repeatMode = it }
+        repetitionARendre = null
     }
 
     // ------------------------------------------------------------------ reprise
@@ -792,47 +831,18 @@ class Lecteur(
                 return@launch
             }
 
-            val file = reglages.fileMemorisee.split(Depot.SEPARATEUR_FILE)
-                .mapNotNull { pistes[it] }
+            val (file, rang, position) = fileAReprendre(
+                reglages.fileMemorisee, reglages.indexMemorise, reglages.positionMemorisee, pistes
+            )
             if (file.isEmpty()) return@launch
 
-            c.setMediaItems(
-                file.map(::element),
-                reglages.indexMemorise.coerceIn(0, file.lastIndex),
-                reglages.positionMemorisee
-            )
+            c.setMediaItems(file.map(::elementDe), rang, position)
             c.shuffleModeEnabled = reglages.aleatoireMemorise
             c.repeatMode = reglages.repetitionMemorisee
             c.prepare()
             rafraichir()
         }
     }
-
-    private fun element(piste: Piste): MediaItem = MediaItem.Builder()
-        .setMediaId(piste.uri)
-        .setUri(Uri.parse(piste.uri))
-        // ⚠️ **Toujours** un type, jamais `null`. Sans type, media3 le déduit du nom de fichier :
-        // un `.m3u8` le faisait basculer sur HLS, module absent, et la file entière était refusée.
-        // Un type inconnu mais explicite garde la source progressive et laisse le reniflage des
-        // extracteurs faire son travail.
-        .setMimeType(typeConteneurDe(piste.nomFichier) ?: MimeTypes.AUDIO_UNKNOWN)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(piste.titre)
-                .setArtist(piste.artisteAffiche)
-                .setAlbumTitle(piste.album)
-                .setAlbumArtist(piste.artisteAlbum.ifBlank { piste.artisteAffiche })
-                .setGenre(piste.genre.takeIf { it.isNotBlank() })
-                .setRecordingYear(piste.annee.takeIf { it > 0 })
-                .setTrackNumber(piste.numeroPiste.takeIf { it > 0 })
-                .setArtworkUri(piste.pochette?.let(Uri::parse))
-                .setIsBrowsable(false)
-                .setIsPlayable(true)
-                .build()
-        )
-        .build()
-
-
     private companion object {
         const val TAG = "36Music/Lecteur"
         const val FIN_DU_MINUTEUR = "minuteur"
@@ -844,6 +854,84 @@ class Lecteur(
          * ne provoque qu'une seule recherche dans le fichier.
          */
         const val DELAI_SAUT = 260L
+    }
+}
+
+/** Une piste, telle que le lecteur la reçoit. */
+@UnstableApi
+fun elementDe(piste: Piste): MediaItem = MediaItem.Builder()
+    .setMediaId(piste.uri)
+    .setUri(Uri.parse(piste.uri))
+    // ⚠️ **Toujours** un type, jamais `null`. Sans type, media3 le déduit du nom de fichier :
+    // un `.m3u8` le faisait basculer sur HLS, module absent, et la file entière était refusée.
+    // Un type inconnu mais explicite garde la source progressive et laisse le reniflage des
+    // extracteurs faire son travail.
+    .setMimeType(typeConteneurDe(piste.nomFichier) ?: MimeTypes.AUDIO_UNKNOWN)
+    .setMediaMetadata(
+        MediaMetadata.Builder()
+            .setTitle(piste.titre)
+            .setArtist(piste.artisteAffiche)
+            .setAlbumTitle(piste.album)
+            .setAlbumArtist(piste.artisteAlbum.ifBlank { piste.artisteAffiche })
+            .setGenre(piste.genre.takeIf { it.isNotBlank() })
+            .setRecordingYear(piste.annee.takeIf { it > 0 })
+            .setTrackNumber(piste.numeroPiste.takeIf { it > 0 })
+            .setArtworkUri(piste.pochette?.let(Uri::parse))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .build()
+    )
+    .build()
+
+/** Une minute avant la fin, un long titre a été écouté : on repart du début. */
+fun repriseUtile(reprise: Long, duree: Long): Long = if (reprise in 1 until duree - 60_000) reprise else 0
+
+/**
+ * La file mémorisée, réduite à ce qui existe encore : le rang suit, et la position ne vaut que pour son titre.
+ *
+ * Un titre écouté jusqu'au bout laisse la place au suivant, et une file finie repart du début : reprise à sa
+ * dernière seconde, elle se terminait aussitôt, et le bouton du casque semblait ne rien faire.
+ */
+fun fileAReprendre(
+    memoire: String, index: Int, position: Long, pistes: Map<String, Piste>
+): Triple<List<Piste>, Int, Long> {
+    val uris = memoire.split(Depot.SEPARATEUR_FILE)
+    val file = uris.mapNotNull { pistes[it] }
+    val rang = uris.take(index).count { it in pistes }.coerceIn(0, maxOf(0, file.lastIndex))
+    val place = if (uris.getOrNull(index) in pistes) position else 0
+    val fini = file.getOrNull(rang)?.let { it.duree > 0 && place >= it.duree - 1_000 } == true
+    return if (fini) Triple(file, if (rang < file.lastIndex) rang + 1 else 0, 0) else Triple(file, rang, place)
+}
+
+/** ⚠️ Android 8.0 ne lit pas le FLAC : y conseiller une conversion en FLAC tournait en rond. */
+internal fun messageSansDecodeur(codec: String?): String {
+    val nom = SortieAudio.nomDeCodec(codec).ifBlank { "ce format" }
+    val autre = if (nom == "FLAC") "ALAC" else "FLAC"
+    return "Aucun décodeur $nom sur cet appareil : Android ne sait pas lire ce fichier. " +
+        "Convertissez-le (en $autre par exemple)."
+}
+
+/** Combien de titres on essaie d'ouvrir avant de conclure que la carte est absente. */
+private const val ESSAIS_AU_CASQUE = 5
+
+/**
+ * La file de la session précédente, lue directement : au réveil par un casque, aucun écran ne l'a chargée.
+ *
+ * ⚠️ Elle commence par un titre **qui s'ouvre**, ou elle est vide : carte retirée, le service réveillé n'aurait
+ * rien à jouer, et Android ferme alors l'application.
+ */
+suspend fun Music36App.fileDHier(): Triple<List<Piste>, Int, Long> = withContext(Dispatchers.IO) {
+    val r = reglages.flux.first()
+    val uris = r.fileMemorisee.split(Depot.SEPARATEUR_FILE).toHashSet()
+    val pistes = base.pistes().toutesMaintenant().filter { it.uri in uris }.associateBy { it.uri }
+    val (file, rang, position) = fileAReprendre(r.fileMemorisee, r.indexMemorise, r.positionMemorisee, pistes)
+    val premier = (rang..minOf(rang + ESSAIS_AU_CASQUE, file.lastIndex)).firstOrNull { i ->
+        runCatching { contentResolver.openInputStream(Uri.parse(file[i].uri))?.use { true } }.getOrNull() == true
+    }
+    when (premier) {
+        null -> Triple(emptyList(), 0, 0)
+        rang -> Triple(file, rang, position)
+        else -> Triple(file, premier, 0)
     }
 }
 

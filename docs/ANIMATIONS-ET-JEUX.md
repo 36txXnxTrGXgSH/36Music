@@ -133,7 +133,7 @@ des blocs à rassembler par trois ou, en Esquive, à éviter. À la molette ou a
 - **Au doigt, la raquette est là où est le pouce** (7.1, `onPouce`, `PartieArcade.pointer`) : même angle dans le
   puits de Vortex, même place en travers ailleurs, lissée sur 12 ms. ⚠️ Avant, on n'additionnait que des écarts : à
   chaque reprise du doigt, la raquette et le pouce se décalaient un peu plus.
-- **Une souris ou un bouton rotatif** n'a pas de place, seulement des pas : un cran vaut 1/96 de tour et déplace la
+- **Une souris ou un bouton rotatif** n'a pas de place, seulement des pas : un cran vaut 1/24 de tour et déplace la
   raquette selon la sensibilité (`CRAN_VORTEX`, `CRAN_BRIQUES`), avec un élan au-delà de 200 °/s et un lissage de 35 ms.
 - L'écran d'entraînement affiche ce que le doigt envoie et l'écrit dans le journal (`36Music/Molette`).
 - ⚠️ En pleine partie, un pouce qui se pose et se relève ferait « suivant » ou MENU. MENU **suspend**

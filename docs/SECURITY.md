@@ -1,6 +1,6 @@
 # Sécurité et vie privée
 
-> **28/12/2026 · 36Music 6.2 (versionCode 51)** · Périmètre : permissions, composants exposés, données, secrets.
+> **01/01/2027 · 36Music 7.2 (versionCode 56)** · Périmètre : permissions, composants exposés, données, secrets.
 > Voir aussi : [DEV_SETUP.md](DEV_SETUP.md) · [DATA_MODEL.md](DATA_MODEL.md)
 
 ## Permissions
@@ -27,7 +27,7 @@ aapt2 dump permissions app-release.apk
 | --- | --- | --- |
 | `MainActivity` | oui | ouvre un fichier audio à la demande d'une autre application ; il est seulement lu |
 | `ServiceLecture` | oui, exigé par la notification, les montres et Android Auto | n'importe quelle application peut s'y présenter ; `accesALaLecture` refuse celles qui n'ont pas déjà ce droit |
-| `MediaButtonReceiver` | oui | boutons du casque : une application peut au plus simuler un appui |
+| `BoutonDuCasque` | oui | boutons du casque : une application peut au plus simuler un appui |
 | `FileProvider` | non | playlists partagées, une par une, `cacheDir/partage` seulement |
 
 **Qui peut se connecter** (`lecture/AccesLecture.kt`, 6.2) : l'application, le système et le Bluetooth, les
@@ -45,6 +45,7 @@ désormais refusée ; notification et boutons du casque marchent. Pas essayé : 
 - Le journal système reçoit des noms de playlists et de fichiers en cas d'incident. Seul un ordinateur
   branché en débogage peut les lire.
 - Les images choisies pour Bibliothèque sont copiées dans l'application, pas référencées.
+- Le dossier d'images du diaporama (7.0) garde un droit de lecture durable, rendu quand on en choisit un autre.
 
 ## Secrets
 

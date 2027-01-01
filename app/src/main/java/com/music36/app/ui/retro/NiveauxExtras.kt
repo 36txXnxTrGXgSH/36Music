@@ -66,6 +66,9 @@ sealed interface NiveauExtra : NiveauRetro {
 
     data object Boucle : NiveauExtra { override val titre get() = "Boucle A/B" }
 
+    /** La musique qui s'arrête toute seule : il fallait quitter la molette pour l'armer, ou l'annuler. */
+    data object Minuteur : NiveauExtra { override val titre get() = "Minuteur de sommeil" }
+
     /** Un des deux points de la boucle, au cadran : le quart de seconde se règle mal au vol. */
     data class PointDeBoucle(val estDebut: Boolean) : NiveauExtra {
         override val titre get() = if (estDebut) "Début du passage (A)" else "Fin du passage (B)"
@@ -324,6 +327,20 @@ internal fun entreesExtras(
             }
         }
 
+        NiveauExtra.Minuteur -> buildList {
+            val lecteur = actions.lecteur
+            lecteur.minuteur.value?.let { fin ->
+                add(EntreeRetro("Arrêter le minuteur", detail = "La musique continue", valeur = resteDuMinuteur(fin)) {
+                    lecteur.annulerMinuteur()
+                    fermer()
+                })
+            }
+            listOf(15, 30, 45, 60, 90).forEach { minutes ->
+                add(EntreeRetro("Dans $minutes minutes") { lecteur.armerMinuteur(minutes); fermer() })
+            }
+            add(EntreeRetro("À la fin du morceau") { lecteur.armerMinuteurFinDePiste(); fermer() })
+        }
+
         NiveauExtra.Intelligentes -> buildList {
             add(
                 EntreeRetro(
@@ -542,3 +559,9 @@ private fun reglagesArcade(actions: ActionsUi, agir: (ActionRetro) -> Unit): Lis
 /** Une position au dixième de seconde : `1:02,4`. */
 internal fun texteDePosition(ms: Long): String =
     formaterDuree(ms) + ",${(ms.coerceAtLeast(0) % 1_000) / 100}"
+
+/** Ce qu'il reste avant que la musique s'arrête, [fin] étant l'heure prévue. */
+internal fun resteDuMinuteur(fin: Long, maintenant: Long = System.currentTimeMillis()): String {
+    val secondes = ((fin - maintenant) / 1000).coerceAtLeast(0)
+    return if (secondes < 60) "$secondes s" else "${(secondes + 59) / 60} min"
+}

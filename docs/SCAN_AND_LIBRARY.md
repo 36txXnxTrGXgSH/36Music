@@ -31,10 +31,24 @@ Limite : si le système répond « dossier vide » au lieu d'une erreur, le retr
 
 ## Playlists lues
 
-`M3u.resoudre` rapproche chaque ligne par le nom du fichier, puis départage par la fin du chemin. Marque
-d'ordre des octets, fins de ligne Windows, antislashs et `%20` sont acceptés. Un fichier n'est relu que si
+`M3u.resoudre` rapproche chaque ligne par le nom du fichier, puis départage par son chemin vu depuis le dossier de
+la playlist. Les `.m3u` d'anciens logiciels Windows (accents hors UTF-8) se lisent aussi. Marque d'ordre des octets, fins de ligne Windows, antislashs et `%20` sont acceptés. Un fichier n'est relu que si
 sa taille ou sa date a changé, sinon il annulerait ce qui a été modifié dans l'application. PLS et XSPF ne
 sont pas importés ; XSPF s'exporte.
+
+## Playlists écrites (7.2)
+
+- `M3u.reecrire` garde les lignes que 36Music ne reconnaît pas (remarques, radios, titres absents) derrière le titre
+  qu'elles suivaient.
+- Une ligne qui vise un dossier non surveillé garde son chemin, même si un titre connu porte ce nom (`documentVise`).
+- Une copie exportée sur la carte de la musique désigne ses titres depuis sa propre place (`cheminDepuis`).
+- Hors d'un dossier surveillé, le fichier garde son nom : renommé en `.m3u8`, il perdrait son droit d'écriture au
+  redémarrage du téléphone.
+- Avant d'écrire, une copie du fichier va dans `filesDir/playlists-en-cours`. Elle est reprise au démarrage suivant si
+  l'écriture a été coupée.
+- Un fichier modifié ailleurs entre-temps est d'abord relu, puis le geste s'y applique.
+- Supprimer une playlist met son fichier de côté, sans l'effacer : il ne reviendra pas à l'analyse suivante. « Reprendre
+  les fichiers écartés » (Réglages, Playlists) les fait revenir.
 
 ## Recherche, tris, regroupements
 

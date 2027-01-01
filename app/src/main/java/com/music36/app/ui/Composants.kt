@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
@@ -67,10 +70,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.music36.app.data.Piste
@@ -441,34 +448,53 @@ fun FeuillePiste(
     onInfos: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onFermer) {
-        Row(
-            Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Pochette(piste.pochette, Modifier.size(52.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(piste.titre, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    piste.artisteAffiche,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        AccorderLesBarresDeLaFeuille()
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Row(
+                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Pochette(piste.pochette, Modifier.size(52.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(piste.titre, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        piste.artisteAffiche,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ActionFeuille(Icons.AutoMirrored.Rounded.PlaylistPlay, "Lire ensuite", onJouerEnsuite)
+            ActionFeuille(Icons.AutoMirrored.Rounded.QueueMusic, "Ajouter à la file d'attente", onAjouterALaFile)
+            ActionFeuille(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist", onAjouterAPlaylist)
+            ActionFeuille(
+                if (favori) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (favori) "Retirer des favoris" else "Ajouter aux favoris",
+                onFavori
+            )
+            ActionFeuille(Icons.Rounded.Album, "Aller à l'album", onAlbum)
+            ActionFeuille(Icons.Rounded.Person, "Aller à l'artiste", onArtiste)
+            ActionFeuille(Icons.Rounded.Info, "Informations sur le fichier", onInfos)
+            Spacer(Modifier.height(24.dp))
         }
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        ActionFeuille(Icons.AutoMirrored.Rounded.PlaylistPlay, "Lire ensuite", onJouerEnsuite)
-        ActionFeuille(Icons.AutoMirrored.Rounded.QueueMusic, "Ajouter à la file d'attente", onAjouterALaFile)
-        ActionFeuille(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist", onAjouterAPlaylist)
-        ActionFeuille(
-            if (favori) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            if (favori) "Retirer des favoris" else "Ajouter aux favoris",
-            onFavori
-        )
-        ActionFeuille(Icons.Rounded.Album, "Aller à l'album", onAlbum)
-        ActionFeuille(Icons.Rounded.Person, "Aller à l'artiste", onArtiste)
-        ActionFeuille(Icons.Rounded.Info, "Informations sur le fichier", onInfos)
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * ⚠️ La feuille s'ouvre dans sa propre fenêtre, qui règle les icônes du système d'après le thème du
+ * téléphone : l'heure redevenait noire sur noir tant qu'elle était ouverte.
+ */
+@Composable
+private fun AccorderLesBarresDeLaFeuille() {
+    val fenetre = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val fondClair = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    SideEffect {
+        WindowCompat.getInsetsController(fenetre, fenetre.decorView).run {
+            isAppearanceLightStatusBars = fondClair
+            isAppearanceLightNavigationBars = fondClair
+        }
     }
 }
 
@@ -492,7 +518,7 @@ fun DialogueInfos(piste: Piste, onFermer: () -> Unit) {
         confirmButton = { TextButton(onClick = onFermer) { Text("Fermer") } },
         title = { Text("Informations") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 LigneInfo("Titre", piste.titre)
                 LigneInfo("Artiste", piste.artisteAffiche)
                 LigneInfo("Album", piste.album)
@@ -503,7 +529,10 @@ fun DialogueInfos(piste: Piste, onFermer: () -> Unit) {
                 LigneInfo("Durée", formaterDuree(piste.duree))
                 LigneInfo("Qualité", piste.qualite().ifBlank { "inconnue" })
                 LigneInfo("Taille", "%.1f Mo".format(piste.taille / 1_048_576.0))
-                LigneInfo("Décodeur", decodeur ?: "aucun — format non pris en charge")
+                // Le décodeur est celui du titre en cours : il ne dit rien des autres fichiers.
+                if (piste.uri == LocalEtatLecture.current.piste?.uri) {
+                    LigneInfo("Décodeur", decodeur ?: "aucun — format non pris en charge")
+                }
                 LigneInfo("Fichier", piste.nomFichier)
                 LigneInfo("Dossier", piste.dossier)
             }
@@ -650,7 +679,7 @@ fun DialogueTri(
         onDismissRequest = onFermer,
         title = { Text("Trier par") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Tri.entries.forEach { tri ->
                     Row(
                         Modifier
@@ -699,7 +728,7 @@ fun DialogueMinuteur(
         onDismissRequest = onFermer,
         title = { Text("Minuteur de sommeil") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (actif != null) {
                     val restant = ((actif - System.currentTimeMillis()) / 60_000).coerceAtLeast(0)
                     Text("Arrêt dans environ $restant min")

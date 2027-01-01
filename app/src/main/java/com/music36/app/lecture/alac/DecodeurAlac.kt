@@ -13,8 +13,8 @@ package com.music36.app.lecture.alac
  * L'algorithme suit le décodeur de référence publié par Apple (Apache 2.0, 2011) : décodage
  * entropique de Rice adaptatif, puis prédicteur linéaire à coefficients adaptatifs, puis démixage
  * stéréo. Aucune de ces trois étapes n'est approximative — l'ALAC est **sans perte**, le résultat
- * doit être identique au fichier d'origine, bit pour bit. C'est d'ailleurs ainsi qu'on le teste :
- * en comparant à la sortie d'un autre décodeur, échantillon par échantillon.
+ * doit être identique au fichier d'origine, bit pour bit. Seule réserve, la
+ * sortie est en 16 bits : un fichier 24 bits y perd ses huit derniers.
  *
  * ## Ce qui n'est pas couvert
  *
@@ -515,6 +515,9 @@ data class ConfigAlac(
     val debitMoyen: Int,
     val echantillonnage: Int
 ) {
+    /** Mono et stéréo, 16 et 24 bits : ce que [DecodeurAlac] sait rendre. */
+    val priseEnCharge: Boolean get() = canaux in 1..2 && (bitDepth == 16 || bitDepth == 24)
+
     companion object {
         /**
          * Lit le cookie, avec ou sans l'en-tête de quatre octets (version et drapeaux).
@@ -537,6 +540,9 @@ data class ConfigAlac(
             val bitDepth = octet(5)
             if (frameLength <= 0 || frameLength > 1 shl 20) return null
             if (bitDepth !in intArrayOf(16, 20, 24, 32)) return null
+            // ⚠️ Un fichier abîmé annonce n'importe quoi, et c'est de la mémoire que l'on réserve ensuite :
+            // avec le volume égalisé, l'application retombait à chaque ouverture.
+            if (octet(9) !in 1..8 || entier32(20) !in 1..768_000) return null
 
             return ConfigAlac(
                 frameLength = frameLength,
@@ -546,7 +552,7 @@ data class ConfigAlac(
                 kb = octet(8),
                 canaux = octet(9),
                 maxRun = entier16(10),
-                maxFrameBytes = entier32(12),
+                maxFrameBytes = entier32(12).coerceIn(0, 1 shl 22),
                 debitMoyen = entier32(16),
                 echantillonnage = entier32(20)
             )

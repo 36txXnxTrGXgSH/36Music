@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -264,7 +263,7 @@ fun EcranPlaylist(id: Long) {
     val actions = LocalActions.current
     val reglages = LocalReglages.current
     val etatLecture = LocalEtatLecture.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val playlists by actions.depot.playlists.collectAsStateWithLifecycle()
     val favoris by actions.depot.favoris.collectAsStateWithLifecycle()
     val enPlaylist by actions.depot.urisEnPlaylist.collectAsStateWithLifecycle()
@@ -279,8 +278,8 @@ fun EcranPlaylist(id: Long) {
     ) { uri ->
         if (uri != null && garnie != null) {
             portee.launch {
-                actions.depot.exporterPlaylist(garnie, uri)
-                actions.message("Playlist exportée")
+                val ecrite = actions.depot.exporterPlaylist(garnie, uri)
+                actions.message(if (ecrite) "Playlist exportée" else "L'export n'a pas pu être écrit")
             }
         }
     }
@@ -339,6 +338,9 @@ fun EcranPlaylist(id: Long) {
                 )
             }
             itemsIndexed(garnie.pistes, key = { index, piste -> "$index-${piste.uri}" }) { index, piste ->
+                // Le rang à l'écran n'est pas celui de la playlist : on désigne le titre, et sa combientième
+                // apparition.
+                val apparition = { garnie.pistes.take(index).count { it.uri == piste.uri } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         LignePiste(
@@ -351,17 +353,19 @@ fun EcranPlaylist(id: Long) {
                             onMenu = { actions.ouvrirMenuPiste(piste) }
                         )
                     }
+                    // Elle se remplit et se range seule : il n'y a rien à déplacer ni à retirer.
+                    if (garnie.playlist.intelligente) return@Row
                     Column {
                         IconButton(
-                            onClick = { portee.launch { actions.depot.deplacerDansPlaylist(id, index, index - 1) } },
+                            onClick = { portee.launch { actions.depot.deplacerOccurrence(id, piste.uri, apparition(), -1) } },
                             enabled = index > 0
                         ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Monter", Modifier.size(18.dp)) }
                         IconButton(
-                            onClick = { portee.launch { actions.depot.deplacerDansPlaylist(id, index, index + 1) } },
+                            onClick = { portee.launch { actions.depot.deplacerOccurrence(id, piste.uri, apparition(), 1) } },
                             enabled = index < garnie.pistes.lastIndex
                         ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "Descendre", Modifier.size(18.dp)) }
                     }
-                    IconButton(onClick = { portee.launch { actions.depot.retirerDePlaylist(id, index) } }) {
+                    IconButton(onClick = { portee.launch { actions.depot.retirerOccurrence(id, piste.uri, apparition()) } }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Retirer", Modifier.size(18.dp))
                     }
                 }
@@ -384,10 +388,14 @@ fun EcranPlaylist(id: Long) {
 
     if (suppression) {
         DialogueConfirmation(
-            titre = "Supprimer la playlist ?",
-            message = "Les fichiers audio ne sont pas touchés, seule la liste disparaît.",
+            titre = "Supprimer « ${garnie?.playlist?.nom.orEmpty()} » ?",
+            message = if (garnie?.playlist?.source == null)
+                "Les fichiers audio ne sont pas touchés, seule la liste disparaît."
+            else "Les fichiers audio ne sont pas touchés. Son fichier reste sur l'appareil, mais 36Music ne " +
+                "l'importera plus.",
             onConfirmer = {
-                portee.launch { actions.depot.supprimerPlaylist(id) }
+                // Par l'application : cet écran se ferme aussitôt, et sa portée avec lui.
+                actions.app.portee.launch { actions.depot.supprimerPlaylist(id) }
                 suppression = false
                 Navigateur.retour()
             },

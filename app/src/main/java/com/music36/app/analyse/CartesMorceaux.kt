@@ -62,13 +62,18 @@ class CartesMorceaux(private val contexte: Context) {
                 val carte = fichier.takeIf { it.exists() }
                     ?.let { f -> runCatching { CarteMorceau.lire(f.inputStream()) }.getOrNull() }
                     ?: calculer(piste) { isActive }?.also { enregistrer(fichier, it) }
-                // Une annulation n'est pas un échec : on recommencera.
-                if (carte == null && isActive) illisibles.add(cle)
+                // Une annulation n'est pas un échec : on recommencera. Un fichier hors d'atteinte non plus :
+                // la carte mémoire reviendra peut-être.
+                if (carte == null && isActive && accessible(piste)) illisibles.add(cle)
                 if (carte != null) synchronized(recentes) { recentes[cle] = carte }
                 carte
             }
         }
     }
+
+    private fun accessible(piste: Piste): Boolean = runCatching {
+        contexte.contentResolver.openFileDescriptor(Uri.parse(piste.uri), "r")?.use { true }
+    }.getOrNull() == true
 
     private fun calculer(piste: Piste, actif: () -> Boolean): CarteMorceau? {
         val debut = System.nanoTime()

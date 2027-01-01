@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -202,7 +208,9 @@ internal fun Molette(
                             // ⚠️ Le relevé qui suit un appui long ne doit **rien** déclencher de
                             // plus : le menu est déjà ouvert, valider par-dessus ouvrirait la
                             // première ligne de ce menu dans la foulée.
-                            if (appuiLongDeclenche) break
+                            // Un relevé déjà consommé n'est pas un doigt qui se lève : c'est Android qui
+                            // retire le geste (fenêtre par-dessus, écran éteint).
+                            if (appuiLongDeclenche || doigt.isConsumed) break
                             // Relevé sans rotation ni glissement : c'est un appui.
                             if (crans == 0 && glissement < viewConfiguration.touchSlop) {
                                 zoneDe(doigt.position, largeur, hauteur)?.let { zone ->
@@ -284,6 +292,7 @@ internal fun Molette(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 18.dp)
+                .bouton { zoneCourante(ZoneMolette.MENU) }
         )
         Icon(
             Icons.Rounded.SkipPrevious,
@@ -293,6 +302,7 @@ internal fun Molette(
                 .align(Alignment.CenterStart)
                 .padding(start = 16.dp)
                 .size(26.dp)
+                .bouton { zoneCourante(ZoneMolette.PRECEDENT) }
         )
         Icon(
             Icons.Rounded.SkipNext,
@@ -302,6 +312,7 @@ internal fun Molette(
                 .align(Alignment.CenterEnd)
                 .padding(end = 16.dp)
                 .size(26.dp)
+                .bouton { zoneCourante(ZoneMolette.SUIVANT) }
         )
         Icon(
             if (enLecture) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -311,8 +322,22 @@ internal fun Molette(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp)
                 .size(26.dp)
+                .bouton { zoneCourante(ZoneMolette.LECTURE) }
+        )
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxSize(RAYON_INTERNE)
+                .semantics { contentDescription = "Valider" }
+                .bouton { zoneCourante(ZoneMolette.CENTRE) }
         )
     }
+}
+
+/** ⚠️ Pour un lecteur d'écran seulement : le doigt, lui, est suivi par le détecteur de l'anneau. */
+private fun Modifier.bouton(action: () -> Unit) = semantics {
+    role = Role.Button
+    onClick { action(); true }
 }
 
 /**

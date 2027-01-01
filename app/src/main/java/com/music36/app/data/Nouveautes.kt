@@ -36,6 +36,52 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 56, nom = "7.2", date = "janvier 2027",
+            lignes = listOf(
+                correction(
+                    "Playlists : ce que 36Music ne connaît pas dans vos fichiers .m3u (remarques, radios, titres " +
+                        "absents) reste en place quand vous ajoutez, déplacez ou retirez un titre."
+                ),
+                correction(
+                    "Un titre présent deux fois dans une playlist, ou deux fichiers de même nom : c'est bien " +
+                        "celui que vous désignez qui bouge."
+                ),
+                correction(
+                    "Un titre rangé ailleurs depuis l'ordinateur reste dans ses playlists. Un dossier ou une carte " +
+                        "mémoire qui ne répond plus un instant ne fait plus disparaître de titres."
+                ),
+                correction(
+                    "Le bouton du casque relance la musique là où elle en était, même quand l'application était " +
+                        "fermée depuis longtemps."
+                ),
+                correction(
+                    "Livres audio et longues émissions : la position est mieux gardée, et l'application ne se " +
+                        "ferme plus sur un fichier ALAC abîmé."
+                ),
+                correction(
+                    "Un titre illisible est sauté avec un message, au lieu de disparaître sans un mot."
+                ),
+                correction("Android 8 : lire un MP3 ne ferme plus l'application."),
+                correction(
+                    "Vue Rétro : une confirmation s'ouvre toujours sur « Annuler », une playlist cochée puis " +
+                        "abandonnée ne l'est plus pour le titre suivant, et quitter la recherche reste sur le titre " +
+                        "trouvé."
+                ),
+                correction(
+                    "Jeux musicaux : la partie attend quand l'application est cachée, et se termine avec le " +
+                        "morceau."
+                ),
+                ajout(
+                    "Le minuteur de sommeil se règle à la molette : centre maintenu pendant la lecture, puis « " +
+                        "Minuteur de sommeil »."
+                ),
+                amelioration(
+                    "Écran partagé : les menus gardent la moitié de la place. Les lecteurs d'écran atteignent " +
+                        "toutes les commandes de la molette."
+                )
+            )
+        ),
+        Nouveaute(
             code = 55, nom = "7.1", date = "décembre 2026",
             lignes = listOf(
                 ajout(

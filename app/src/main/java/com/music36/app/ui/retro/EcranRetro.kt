@@ -52,6 +52,7 @@ import com.music36.app.data.FondLecteur
 import com.music36.app.data.VUE_PAROLES
 import com.music36.app.data.Piste
 import com.music36.app.lecture.SortieAudio
+import com.music36.app.ui.rememberPortee
 import com.music36.app.ui.LocalActions
 import com.music36.app.ui.LocalEtatLecture
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,7 +60,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.music36.app.data.messageDeplacement
 import com.music36.app.data.messageEffacement
 import com.music36.app.data.messageRangement
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.MusicNote
@@ -93,6 +93,8 @@ import com.music36.app.data.avecTri
 import com.music36.app.data.MotifRecherche
 import com.music36.app.data.MotifTolerant
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import com.music36.app.lecture.EcouteSon
 import com.music36.app.data.NatureChamp
 import com.music36.app.jeux.Jeu
@@ -174,9 +176,7 @@ fun EcranRetro(
     // Le bouton ABC : la molette saute alors d'une lettre à l'autre au lieu d'avancer ligne à
     // ligne. Sur trois mille titres, atteindre le M demandait des centaines de crans.
     var modeAlphabet by remember { mutableStateOf(false) }
-    // Les fichiers dont on attend le dossier de destination : le sélecteur d'Android ne
-    // rend la main qu'après coup, il faut donc garder la cible entre-temps.
-    var deplacementEnAttente by remember { mutableStateOf<List<String>>(emptyList()) }
+    val demandes = actions.app.demandes
     var remiseAZeroDemandee by remember { mutableStateOf(false) }
     // Le bilan d'analyse ne s'affiche que pour une analyse **demandée ici** : celle du
     // démarrage ne doit pas ouvrir une fenêtre par-dessus la bibliothèque.
@@ -277,7 +277,17 @@ fun EcranRetro(
         else -> true
     }
 
+    /** Les playlists cochées dans l'écran de choix, remises à zéro à chaque ouverture. */
+    val choixPlaylists = remember { mutableStateListOf<Long>() }
+
     fun ouvrir(suivant: NiveauRetro) {
+        // ⚠️ Toujours sur la première ligne : deux confirmations de même titre partagent leur place, et la
+        // seconde s'ouvrait avec « Effacer définitivement » déjà surligné.
+        if (suivant is NiveauRetro.Confirmation || suivant is NiveauRetro.ActionsLongues) {
+            selections.remove(suivant.cleSelection)
+        }
+        // ⚠️ Ici et nulle part ailleurs : cochées pour un titre puis abandonnées, elles servaient au suivant.
+        if (suivant is NiveauRetro.ChoixPlaylist || suivant is NiveauRetro.ChoixExport) choixPlaylists.clear()
         if (pile.lastOrNull() != suivant) pile.add(suivant)
     }
 
@@ -295,28 +305,27 @@ fun EcranRetro(
     // Le souvenir des listes triées survit aux recompositions — il y en a deux par seconde
     // pendant la lecture, et la bibliothèque n'a pas à être retriée à chacune.
     val memo = remember { MemoRetro() }
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
 
-    /** Les playlists cochées dans l'écran de choix, remises à zéro à chaque ouverture. */
-    val choixPlaylists = remember { mutableStateListOf<Long>() }
-
-    var formatExportEnAttente by remember {
-        mutableStateOf<Pair<FormatExport, List<Long>>?>(null)
-    }
-
-    var urisNouvellePlaylist by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val creerM3u = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("audio/x-mpegurl")
     ) { destination ->
-        val uris = urisNouvellePlaylist
-        urisNouvellePlaylist = emptyList()
+        val uris = demandes.titresARanger()
         if (destination == null) return@rememberLauncherForActivityResult
+        if (uris == null) {
+            actions.app.portee.launch { actions.depot.retirerFichierVide(destination) }
+            actions.message(DemandesEnAttente.PERDUE)
+            return@rememberLauncherForActivityResult
+        }
         portee.launch {
-            val nom = actions.depot.creerPlaylistDansFichier(destination, uris)
+            val (nom, ecriture) = actions.depot.creerPlaylistDansFichier(destination, uris)
             actions.message(
-                if (uris.isEmpty()) "Playlist « $nom » créée"
-                else "Playlist « $nom » créée avec ${uris.size} titre${pluriel(uris.size)}"
+                listOfNotNull(
+                    if (uris.isEmpty()) "Playlist « $nom » créée"
+                    else "Playlist « $nom » créée avec ${uris.size} titre${pluriel(uris.size)}",
+                    avertissementReecriture(ecriture)
+                ).joinToString(" — ")
             )
             fermer()
         }
@@ -327,12 +336,18 @@ fun EcranRetro(
     ) { fichier ->
         if (fichier == null) return@rememberLauncherForActivityResult
         portee.launch {
-            actions.depot.importerPlaylist(
+            val reconnus = actions.depot.importerPlaylist(
                 fichier,
                 fichier.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
                     ?: "Playlist importée"
             )
-            actions.message("Playlist importée")
+            actions.message(
+                when (reconnus) {
+                    null -> "Ce fichier n'a pas pu être lu comme une playlist"
+                    0 -> "Aucun titre de cette playlist n'est dans la bibliothèque"
+                    else -> "Playlist importée : $reconnus titre${pluriel(reconnus)}"
+                }
+            )
         }
     }
 
@@ -357,16 +372,19 @@ fun EcranRetro(
                 dossier, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }.isSuccess
-        if (garde) actions.depot.modifierReglages { it.copy(dossierDiaporama = dossier.toString()) }
+        if (garde) actions.depot.choisirDossierDImages(dossier.toString())
         else actions.message("Ce dossier n'est pas accessible")
     }
 
     val dossierExport = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { destination ->
-        val demande = formatExportEnAttente
-        formatExportEnAttente = null
-        if (destination == null || demande == null) return@rememberLauncherForActivityResult
+        val demande = demandes.playlistsAExporter()
+        if (destination == null) return@rememberLauncherForActivityResult
+        if (demande == null) {
+            actions.message(DemandesEnAttente.PERDUE)
+            return@rememberLauncherForActivityResult
+        }
         val (format, ids) = demande
         portee.launch {
             actions.message(
@@ -378,9 +396,12 @@ fun EcranRetro(
     val choixDossier = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { destination ->
-        val aDeplacer = deplacementEnAttente
-        deplacementEnAttente = emptyList()
-        if (destination == null || aDeplacer.isEmpty()) return@rememberLauncherForActivityResult
+        val aDeplacer = demandes.fichiersADeplacer()
+        if (destination == null) return@rememberLauncherForActivityResult
+        if (aDeplacer == null) {
+            actions.message(DemandesEnAttente.PERDUE)
+            return@rememberLauncherForActivityResult
+        }
         val visees = actions.depot.pistes.value.filter { it.uri in aDeplacer.toHashSet() }
         portee.launch {
             actions.message(messageDeplacement(actions.depot.deplacerFichiers(visees, destination)))
@@ -479,7 +500,7 @@ fun EcranRetro(
                 actions.depot.modifierReglages { it.copy(lisereLecteur = action.actif) }
 
             is ActionRetro.Deplacer -> {
-                deplacementEnAttente = action.uris
+                demandes.deplacer(action.uris)
                 choixDossier.launch(null)
             }
 
@@ -519,6 +540,11 @@ fun EcranRetro(
                 if (refuses > 0) ecritureADemander = true
             }
 
+            is ActionRetro.ReprendreEcartes -> {
+                portee.launch { actions.depot.reprendreLesFichiersEcartes() }
+                actions.message("Analyse lancée : les playlists écartées vont revenir")
+            }
+
             is ActionRetro.NettoyerPlaylists -> portee.launch {
                 actions.message(messageDoublons(actions.depot.nettoyerLesPlaylists()))
             }
@@ -526,7 +552,7 @@ fun EcranRetro(
             is ActionRetro.ImporterM3u -> choixM3u.launch(arrayOf("*/*"))
 
             is ActionRetro.NouvellePlaylist -> {
-                urisNouvellePlaylist = action.uris
+                demandes.ranger(action.uris)
                 // Le sélecteur d'Android demande le dossier **et** le nom : rien à saisir à la
                 // molette, et le fichier est créé là où l'utilisateur l'a voulu.
                 creerM3u.launch("Ma playlist.m3u")
@@ -553,7 +579,7 @@ fun EcranRetro(
                 if (action.ids.isEmpty()) {
                     actions.message("Cochez au moins une playlist")
                 } else {
-                    formatExportEnAttente = action.format to action.ids
+                    demandes.exporter(action.format, action.ids.toList())
                     dossierExport.launch(null)
                 }
             }
@@ -613,18 +639,23 @@ fun EcranRetro(
             is ActionRetro.Executer -> {
                 val demande = action.demande
                 // On referme d'abord la confirmation : le geste est parti, l'écran n'a plus à
-                // proposer de le refaire.
+                // proposer de le refaire. Le menu d'où il est parti non plus : il vise un élément disparu.
                 fermer()
+                if (pile.lastOrNull() is NiveauRetro.ActionsLongues) fermer()
                 portee.launch {
                     when (demande.genre) {
                         GenreAction.RETIRER_DE_PLAYLISTS -> {
                             val uri = (demande.cible as? CibleAction.Titre)?.uri
                             if (uri != null) {
-                                actions.depot.retirerDesPlaylists(uri, demande.playlists)
+                                val sorts = actions.depot.retirerDesPlaylists(uri, demande.playlists)
                                 actions.message(
-                                    if (demande.playlists.size == 1) "Retiré de la playlist"
-                                    else "Retiré de ${demande.playlists.size} playlists"
+                                    listOfNotNull(
+                                        if (demande.playlists.size == 1) "Retiré de la playlist"
+                                        else "Retiré de ${demande.playlists.size} playlists",
+                                        sorts.firstNotNullOfOrNull(::avertissementReecriture)
+                                    ).joinToString(" — ")
                                 )
+                                if (ResultatReecriture.LECTURE_SEULE in sorts) ecritureADemander = true
                             }
                         }
 
@@ -644,14 +675,11 @@ fun EcranRetro(
                                     id, titre.uri, titre.occurrence
                                 )
                                 actions.message(
-                                    when (resultat) {
-                                        ResultatReecriture.ECHEC ->
-                                            "Ce titre n'était déjà plus dans la playlist"
-                                        else -> listOfNotNull(
-                                            "Retiré de la playlist",
-                                            avertissementReecriture(resultat)
-                                        ).joinToString(" — ")
-                                    }
+                                    if (resultat == null) "Ce titre n'était déjà plus dans la playlist"
+                                    else listOfNotNull(
+                                        "Retiré de la playlist",
+                                        avertissementReecriture(resultat)
+                                    ).joinToString(" — ")
                                 )
                                 if (resultat == ResultatReecriture.LECTURE_SEULE) {
                                     ecritureADemander = true
@@ -757,13 +785,26 @@ fun EcranRetro(
     val selection = (selections[cleNiveau] ?: 0).coerceIn(0, maxOf(entrees.lastIndex, 0))
 
 
+    /** Referme la recherche en restant sur la ligne visée, retrouvée dans la liste entière. */
+    fun quitterLaRecherche(ouvert: NiveauRetro) {
+        if (recherche == null) return
+        val toutes = entreesPour(
+            ouvert, actions, actions.lecteur.etat.value, ::ouvrir, ::fermer, ::jouer,
+            choixPlaylists = choixPlaylists.toSet(), agir = ::agir, memo = memo, depuisModerne = depuisModerne
+        )
+        val visee = filtrer(toutes).getOrNull(selections[ouvert.cleSelection] ?: 0)
+        recherche = null
+        if (visee != null) selections[ouvert.cleSelection] = toutes.indexOfFirst { it === visee }
+    }
+
     /** Chaque lettre tapée repart du haut des résultats : l'ancienne position ne veut plus rien dire. */
     fun chercher(texte: String?) {
+        if (texte == null) return quitterLaRecherche(pile.last())
         recherche = texte
         selections[cleNiveau] = 0
     }
 
-    BackHandler(enabled = recherche != null) { recherche = null }
+    BackHandler(enabled = recherche != null) { quitterLaRecherche(pile.last()) }
     BackHandler(enabled = recherche == null && pile.size > 1) {
         // En pleine partie, le premier retour ne fait que suspendre.
         if (arcade?.menu() != false) pile.removeAt(pile.lastIndex)
@@ -775,7 +816,6 @@ fun EcranRetro(
         recherche = null
         val ouvert = niveau
         valeurApercu = if (cadranDe(ouvert) != null) valeurDe(ouvert) else null
-        if (ouvert is NiveauRetro.ChoixExport) choixPlaylists.clear()
         teinteApercu = if (ouvert is NiveauRetro.TeintePaletteRetro) {
             if (ouvert.theme.ordinal == reglages.themeCouleurRetro) reglages.teinteRetro
             else ouvert.theme.teinteParDefaut
@@ -804,7 +844,7 @@ fun EcranRetro(
 
     LaunchedEffect(etat.piste?.uri) {
         ligneChoisie = null
-        session?.let { if (it.piste.uri != etat.piste?.uri) it.finir() }
+        session?.let { if (it.piste.uri != etat.piste?.uri) it.interrompre() }
     }
 
     // La partie couvre le morceau entier : pas de fondu enchaîné sur ses dernières mesures.
@@ -814,6 +854,7 @@ fun EcranRetro(
     }
 
     // Une partie commence par écouter le morceau, puis le reprend au début.
+    val cycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(niveau, relances) {
         val ouvert = niveau as? NiveauExtra.Partie
         val piste = actions.lecteur.etat.value.piste
@@ -829,9 +870,16 @@ fun EcranRetro(
         )
         session = neuve
         val carte = actions.app.cartes.obtenir(piste)
+        // Application cachée pendant l'écoute : la partie attend qu'on la voie.
+        cycle.withStarted {}
+        // Le titre a changé entre-temps : cette carte n'est pas la sienne, on recommence avec lui.
+        if (actions.lecteur.etat.value.piste?.uri != piste.uri) {
+            relances++
+            return@LaunchedEffect
+        }
         actions.lecteur.effacerLaBoucle()
         actions.lecteur.allerA(0)
-        neuve.preparer(carte)
+        neuve.preparer(carte, actuels.decalageJeu)
         if (!actions.lecteur.etat.value.enLecture) actions.lecteur.basculerLecture()
     }
     LaunchedEffect(niveau) {
@@ -861,7 +909,7 @@ fun EcranRetro(
     LaunchedEffect(session, session?.phase) {
         val finie = session?.takeIf { it.phase == PhaseJeu.FIN } ?: return@LaunchedEffect
         val feuille = finie.feuille ?: return@LaunchedEffect
-        finie.record = !finie.perdu && actions.app.records.proposer(
+        finie.record = !finie.perdu && !finie.interrompue && actions.app.records.proposer(
             finie.piste.uri, finie.jeu, finie.niveau, finie.molette, feuille
         )
     }
@@ -940,7 +988,7 @@ fun EcranRetro(
                 ModeMolette.VITESSE -> {
                     val vitesse = (actions.depot.etatReglages.value.vitesse + sens * 0.05f)
                         .coerceIn(0.5f, 2.5f)
-                    actions.lecteur.reglerVitesse((vitesse * 20).toInt() / 20f)
+                    actions.lecteur.reglerVitesse(Math.round(vitesse * 20) / 20f)
                 }
 
                 ModeMolette.TONALITE -> actions.depot.modifierReglages {
@@ -1006,7 +1054,16 @@ fun EcranRetro(
         ))
         val choix = (selections[ouvert.cleSelection] ?: 0).coerceIn(0, maxOf(liste.lastIndex, 0))
         val cible = liste.getOrNull(choix)?.cible ?: return
+        quitterLaRecherche(ouvert)
         ouvrir(NiveauRetro.ActionsLongues(cible))
+    }
+
+    /** Le même menu, pour un lecteur d'écran : il ne sait pas maintenir le centre de la molette. */
+    fun actionsDe(ligne: EntreeRetro) {
+        ligne.cible?.let {
+            quitterLaRecherche(pile.last())
+            ouvrir(NiveauRetro.ActionsLongues(it))
+        }
     }
 
     fun suivreLePouce(pouce: Pouce) {
@@ -1026,7 +1083,7 @@ fun EcranRetro(
     fun appuyer(zone: ZoneMolette) {
         val ouvert = pile.last()
         // Un tout petit va-et-vient n'est pas un appui sur le bouton qui se trouvait dessous.
-        if (prise.aTourne) return prise.poser()
+        if (prise.aTourne) return
         // En jeu, le pouce qui se place en haut, tient là, puis se relève ne demandait pas MENU.
         val place = zone != ZoneMolette.CENTRE && SystemClock.elapsedRealtime() - poucePose > DUREE_PLACEMENT
         if (place && (arcade?.enJeu == true || session?.enJeuALaMolette == true)) return
@@ -1047,7 +1104,7 @@ fun EcranRetro(
         when (zone) {
             // ⚠️ MENU ferme d'abord la recherche : on revient au menu entier, pas au précédent.
             ZoneMolette.MENU -> when {
-                recherche != null -> recherche = null
+                recherche != null -> quitterLaRecherche(ouvert)
                 // À la molette, le haut est aussi une place où jouer : MENU suspend d'abord.
                 session?.enJeuALaMolette == true && actions.lecteur.etat.value.enLecture ->
                     actions.lecteur.basculerLecture()
@@ -1105,6 +1162,7 @@ fun EcranRetro(
                     val choix = (selections[ouvert.cleSelection] ?: 0)
                         .coerceIn(0, maxOf(liste.lastIndex, 0))
                     liste.getOrNull(choix)?.action?.invoke()
+                    if (pile.last() != ouvert) quitterLaRecherche(ouvert)
                 }
 
             // En jeu, « précédent » recommence la partie, et « suivant » ne la gâche pas.
@@ -1164,7 +1222,6 @@ fun EcranRetro(
                             onInfos = { ouvrir(NiveauRetro.ActionsPiste) },
                             onAjouterAPlaylist = {
                                 etat.piste?.let {
-                                    choixPlaylists.clear()
                                     ouvrir(NiveauRetro.ChoixPlaylist(listOf(it.uri)))
                                 }
                             },
@@ -1222,6 +1279,7 @@ fun EcranRetro(
                         enLecture = etat.enLecture,
                         recherche = recherche,
                         onRecherche = ::chercher,
+                        onActions = ::actionsDe,
                         actionSupplementaire = {
                             // ⚠️ Au doigt, pas à la molette : c'est un geste qu'on ne doit
                             // pas pouvoir déclencher en tournant distraitement.
@@ -1283,7 +1341,7 @@ fun EcranRetro(
                                         MaterialTheme.colorScheme.outlineVariant
                                     )
                                 ) {
-                                    ListeRetro(entrees, selection)
+                                    ListeRetro(entrees, selection, ::actionsDe)
                                 }
                             }
                         }
@@ -1297,6 +1355,7 @@ fun EcranRetro(
                         // Une confirmation n'a que deux lignes : y chercher n'aurait pas de sens.
                         recherche = recherche,
                         onRecherche = if (niveau is NiveauRetro.Confirmation) null else ::chercher,
+                        onActions = ::actionsDe,
                         actionSupplementaire = if (niveau is NiveauRetro.Playlist) {
                             {
                                 BoutonTriRetro(triDe(reglages, niveau.id)) {
@@ -1344,14 +1403,33 @@ fun EcranRetro(
         // Les quatre boutons occupent les coins que la molette laisse libres : avance/recul et
         // vitesse en haut, aléatoire et répétition en bas.
         // Bornée ici : sur une tablette, la molette prendrait la moitié de l'écran.
-        Box(Modifier.widthIn(max = 520.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // Et debout, jamais plus de la moitié de la hauteur : en écran partagé, il ne restait qu'une ligne de menu.
+        val fenetre = LocalConfiguration.current
+        val largeurMax = if (fenetre.orientation == Configuration.ORIENTATION_LANDSCAPE) 520.dp
+        else minOf(520f, fenetre.screenHeightDp * 0.5f / 0.70f).dp
+        // ⚠️ Tourner l'appareil refait la molette sans dire que le doigt s'est levé : le disque restait tenu,
+        // et le bouton central muet.
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose {
+                if (prise.aTourne) platine.lacher()
+                prise.poser()
+            }
+        }
+        Box(Modifier.widthIn(max = largeurMax).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Molette(
                 enLecture = etat.enLecture,
                 onCran = ::cranDuDoigt,
                 onZone = ::appuyer,
                 onAppuiLong = ::appuiLong,
                 onPouce = ::suivreLePouce,
-                onPouceLeve = { if (prise.aTourne) platine.lacher() },
+                // ⚠️ Le relevé, et lui seul, rend le disque : rendu plus tôt, il restait tenu et la musique
+                // coupée ; rendu plus tard, le premier appui au centre se perdait.
+                onPouceLeve = {
+                    if (prise.aTourne) {
+                        platine.lacher()
+                        prise.poser()
+                    }
+                },
                 modifier = Modifier
                     .testTag("molette")
                     .fillMaxWidth(0.70f)
@@ -1365,7 +1443,10 @@ fun EcranRetro(
                     description = "Revenir à la lecture en cours",
                     actif = etat.enLecture,
                     modifier = Modifier.align(Alignment.TopStart).testTag("bouton_lecture_en_cours")
-                ) { ouvrir(NiveauRetro.Lecture) }
+                ) {
+                    quitterLaRecherche(pile.last())
+                    ouvrir(NiveauRetro.Lecture)
+                }
             }
 
             // Hors de l'écran de lecture, le coin haut-droit porte le saut alphabétique.
@@ -1485,8 +1566,9 @@ fun EcranRetro(
                 title = { Text("Remettre les compteurs à zéro ?") },
                 text = {
                     Text(
-                        "Le classement des plus écoutés repartira de rien. Vos morceaux, vos " +
-                            "playlists et vos favoris ne sont pas touchés."
+                        "Le classement des plus écoutés repartira de rien, et les titres longs " +
+                            "reprendront au début. Vos morceaux et vos favoris ne sont pas touchés ; les " +
+                            "playlists intelligentes qui comptent les écoutes se recalculeront."
                     )
                 },
                 confirmButton = {
@@ -1566,7 +1648,10 @@ fun EcranRetro(
         .padding(horizontal = 16.dp, vertical = 10.dp)
         .then(moletteReelle)
     if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        val large = (configuration.screenHeightDp * 0.86f).coerceIn(230f, 400f).dp
+        // La moitié de la largeur au plus : en écran partagé, les menus n'avaient plus que vingt points.
+        val large = minOf(
+            (configuration.screenHeightDp * 0.86f).coerceIn(230f, 400f), configuration.screenWidthDp * 0.5f
+        ).dp
         Row(racine, verticalAlignment = Alignment.CenterVertically) {
             ecran(Modifier.weight(1f).fillMaxHeight())
             Spacer(Modifier.width(14.dp))

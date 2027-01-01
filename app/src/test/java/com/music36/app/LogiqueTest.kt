@@ -3,6 +3,7 @@ package com.music36.app
 import com.music36.app.data.Analyseur
 import com.music36.app.data.M3u
 import com.music36.app.data.Piste
+import com.music36.app.data.reparerAccents
 import com.music36.app.data.Tri
 import com.music36.app.data.formaterDuree
 import com.music36.app.data.normaliser
@@ -244,6 +245,17 @@ class LogiqueTest {
         val texte = M3u.ecrire("Ma liste", pistes)
         assertTrue(texte.startsWith("#EXTM3U"))
         assertEquals(pistes.map { it.uri }, M3u.resoudre(texte, pistes))
+    }
+
+    @Test
+    fun `un titre court mal lu par Android retrouve ses accents`() {
+        assertEquals("Île", reparerAccents("ÃŽle"))
+        assertEquals("Été", reparerAccents("Ã‰tÃ©"))
+        assertEquals("À", reparerAccents("Ã\u0080"))
+        // Un texte juste ne bouge pas, accentué ou non.
+        listOf("Île", "Été sans fin", "L’Œuvre", "Ã", "São Paulo", "Ärzte", "日本", "Plain", "", "100 €").forEach {
+            assertEquals(it, reparerAccents(it))
+        }
     }
 
     @Test

@@ -24,6 +24,7 @@ d'`EtatReglages` — il n'y a pas deux jeux de réglages.
 | --- | --- | --- |
 | Tourner sur l'anneau | déplace la sélection | **volume**, ou avance/recul, ou vitesse |
 | Appui central | ouvre l'entrée sélectionnée | lecture / pause |
+| Centre maintenu deux secondes | menu de la ligne : noter, ranger, déplacer, effacer | menu du morceau : paroles, A/B, tonalité, minuteur, jeux |
 | MENU (haut) | remonte d'un niveau | revient au menu |
 | ⏮ / ⏭ (gauche / droite) | piste précédente / suivante | idem |
 | ▶⏸ (bas) | lecture / pause | idem |
@@ -37,6 +38,12 @@ Chaque ligne porte sa valeur **au bout**, alignée à droite — un décompte da
 pour un titre. C'est là qu'on la cherche sur un baladeur à molette, et la liste se lit d'un coup d'œil.
 
 Le bouton retour d'Android est câblé sur MENU, et n'est actif que s'il reste un niveau à remonter.
+
+Pour un lecteur d'écran, chaque ligne s'active et porte « Autres actions » (le centre maintenu), et les cinq zones de la
+roue sont des boutons. Le doigt n'y voit aucune différence.
+
+⚠️ Une confirmation et un menu de ligne s'ouvrent **toujours sur leur première ligne** (`ouvrir`, `EcranRetro`) : leur
+place n'est pas mémorisée, sinon la suivante s'ouvrirait sur « Effacer ».
 
 ## L'écran de lecture et ses six commandes
 
@@ -395,19 +402,19 @@ ceux qui se chevauchent déjà.
 
 ## Exports et `.m3u8` (4.8)
 
-⚠️ **Un dossier d'export n'est pas relu.** Exporter dans un dossier surveillé y écrit des copies
+⚠️ **Une copie exportée n'est pas relue.** Exporter dans un dossier surveillé y écrit des copies
 des playlists ; à l'analyse suivante, elles revenaient comme de nouvelles playlists et tout
-apparaissait en double (signalé le 28/09/2026 : 14 playlists devenues 28). Les destinations
-d'export sont donc retenues (`EtatReglages.dossiersExportes`) et `importerPlaylists` les ignore.
-**Sauf** si la destination est elle-même un dossier surveillé : l'utilisateur a alors demandé
-explicitement qu'on la lise. Les copies déjà importées sont retirées au moment de l'export
-(`oublierLesPlaylistsDe`), ce qui répare aussi les bibliothèques déjà encombrées.
+apparaissait en double (signalé le 28/09/2026 : 14 playlists devenues 28). Chaque **copie** est donc
+retenue (`EtatReglages.dossiersExportes`, `Depot.ecarter`) et `importerPlaylists` l'ignore. ⚠️ La copie,
+jamais le dossier (7.2) : il peut abriter les vraies playlists, qui disparaissaient toutes.
 
 Une playlist réécrite est renommée en **`.m3u8`** (`nomEnM3u8`, `DocumentsContract.renameDocument`) :
 36Music écrit toujours en UTF-8, et un `.m3u` est censé ne pas l'être — les accents ressortaient
 en charabia ailleurs. ⚠️ Le renommage change l'URI du document : `marquerSource` met la playlist
 à jour dans la foulée, sinon elle perdrait son fichier. Un échec de renommage n'est pas fatal :
 on garde l'ancienne URI, qui reste valable.
+⚠️ Seulement dans un dossier surveillé (7.2) : ailleurs, le droit d'écriture est attaché à l'ancien nom, et Android
+n'en accorde pas de durable sur le nouveau.
 
 ## Le ménage des playlists (4.9)
 
@@ -449,7 +456,7 @@ ménage pourtant complet (journal du 28/09/2026 à l'appui).
 (un carrousel, pas un menu) et les confirmations. Elle ouvre un champ et le clavier : ⚠️ c'est la
 seule saisie au doigt des menus, parce que composer « rat*emi » à la molette serait un supplice.
 Une fois le clavier rangé, la molette reprend la main dans les résultats. MENU ferme d'abord la
-recherche, puis seulement remonte d'un niveau ; changer de menu la referme.
+recherche, en restant sur la ligne trouvée, puis seulement remonte d'un niveau ; changer de menu la referme.
 
 ⚠️ **Le filtre (`filtrer` dans `EcranRetro`) s'applique aux quatre endroits qui construisent la
 liste** : affichage, molette, bouton central, appui long. Si un seul voyait la liste entière, la

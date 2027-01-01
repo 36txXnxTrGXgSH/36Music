@@ -2,12 +2,13 @@
 
 **Votre musique, à la molette.** Un lecteur de musique local pour Android, piloté par une molette
 cliquable, à l'ancienne. Il lit les fichiers de vos propres dossiers — FLAC, ALAC, Hi-Res — sans compte, sans
-réseau, sans permission de stockage, et sans rien altérer du son.
+réseau, sans permission de stockage, et sans traitement du son que vous n'ayez demandé.
 
 **[⬇ Télécharger l'APK](https://github.com/36txXnxTrGXgSH/36Music/releases/latest)** · **[Page de présentation](https://36txXnxTrGXgSH.github.io/36Music/)**
 
 > 🔒 **Aucune connexion internet** — l'application n'a aucune permission réseau : Android lui
-> interdit tout accès à internet. Rien n'est envoyé, rien n'est reçu.
+> interdit tout accès à internet. 36Music n'envoie rien et ne reçoit rien. Seule la sauvegarde d'Android,
+> si vous l'avez allumée, copie vos playlists et vos réglages dans votre compte Google.
 >
 > 🇫🇷 **Application en français uniquement** — menus, messages et documentation n'existent qu'en
 > français.
@@ -51,7 +52,7 @@ depuis le code (`CapturesPresentationTest`), les animations 3D par le banc d'ess
   progression, 3 configurations enregistrées.
 - **Le vinyle se scratche** comme sur une platine de DJ, au doigt ou à la molette.
 - **29 scènes animées**, des mondes en 3D et un diaporama de vos images, qui suivent le son ; six jeux.
-- **Rien ne quitte le téléphone** : aucune connexion internet (aucune permission réseau),
+- **36Music n'envoie rien** : aucune connexion internet (aucune permission réseau),
   aucun compte, aucune publicité.
 
 L'interface moderne (onglets, lecteur plein écran) reste disponible depuis *Réglages → Interface
@@ -66,7 +67,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 55 · versionName 7.1
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 56 · versionName 7.2
 
 ---
 
@@ -255,8 +256,8 @@ ouvre la fiche du fichier (rang, décodeur employé). Tout le détail, limites c
 
 Le point de départ : **ne rien abîmer**.
 
-- Sortie **32 bits flottante** activée par défaut (`DefaultRenderersFactory.setEnableAudioFloatOutput`) :
-  un fichier 24 ou 32 bits n'est pas tronqué à 16 bits.
+- Sortie **32 bits flottante** activée par défaut à partir d'Android 9 (`DefaultRenderersFactory.setEnableAudioFloatOutput`) :
+  un fichier 24 ou 32 bits n'est pas tronqué à 16 bits, **sauf en ALAC** : notre décodeur rend du 16 bits.
 - **Aucun effet audio n'est instancié tant que l'égaliseur est éteint** : le flux part au décodeur
   sans retouche.
 - Changement de vitesse confié au matériel (`setEnableAudioTrackPlaybackParams`), sans
@@ -286,8 +287,8 @@ Le détail est dans
 
 ### Formats
 
-Lus : **MP3, AAC (.m4a, .m4b, .aac), MP4, FLAC, **ALAC** (décodeur embarqué), WAV, AIFF, Ogg Vorbis, Opus, Matroska
-(MKA/MKV), WebM, AC3/E-AC3, AMR, MIDI**, et tout ce que le téléphone sait décoder — le repli sur
+Lus : **MP3, AAC (.m4a, .m4b, .aac), MP4, FLAC, **ALAC** (décodeur embarqué), WAV, Ogg Vorbis, Opus, Matroska
+(MKA/MKV), WebM, AC3/E-AC3, AMR** (le FLAC à partir d'Android 8.1), et tout ce que le téléphone sait décoder — le repli sur
 le décodeur logiciel est activé, et chaque piste annonce le type de son conteneur pour aiguiller
 l'extracteur.
 
@@ -302,7 +303,8 @@ décodeur ALAC** (`lecture/alac/`, en Kotlin) : ces fichiers se lisent partout, 
 téléphone. La fiche du fichier indique quel décodeur travaille — `36music.alac` quand c'est le
 nôtre. Détails et pièges dans [docs/SORTIE-AUDIO.md](docs/SORTIE-AUDIO.md).
 
-⚠️ **WMA et WMV ne sont décodés par aucun appareil Android** : ces fichiers apparaissent bien dans
+⚠️ **AIFF, APE, WavPack et MIDI ne s'ouvrent pas dans 36Music, et WMA et WMV ne sont décodés par aucun
+appareil Android** : ces fichiers apparaissent bien dans
 la bibliothèque (l'analyse les reconnaît), mais la lecture échoue, et 36Music le dit franchement
 au lieu de rester muet (« Format non pris en charge par Android »). Il n'existe pas de décodeur
 Windows Media redistribuable côté Android ; la seule solution est de convertir ces fichiers, par
@@ -318,7 +320,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 455 tests
+./gradlew testDebugUnitTest    # 597 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -382,9 +384,9 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 455 tests, dont :
+`./gradlew testDebugUnitTest` — 597 tests, dont :
 
-- vingt et un qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
+- environ cent soixante qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,
   appui central, retour MENU, validation de la bonne entrée, boutons de l'écran de lecture,
   descente jusqu'à Cover Flow et ouverture d'un album) ;

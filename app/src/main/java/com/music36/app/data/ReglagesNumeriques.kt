@@ -87,7 +87,8 @@ enum class ReglageNumerique(
         ENCHAINEMENT -> reglages.copy(enchainementMs = valeur.toInt())
         // ⚠️ Arrondi au vingtième : la vitesse est ensuite multipliée par la durée d'un morceau,
         // et un 1,0499999 traîné par les flottants se lirait « 1,05× » en affichant autre chose.
-        VITESSE -> reglages.copy(vitesse = (valeur * 20).toInt() / 20f)
+        // Arrondi, et non tronqué : 1,05 + 0,05 vaut 1,0999999, et la vitesse restait bloquée à 1,05×.
+        VITESSE -> reglages.copy(vitesse = Math.round(valeur * 20) / 20f)
         TONALITE -> reglages.copy(tonalite = Math.round(valeur * 2) / 2f)
         BASS_BOOST -> reglages.copy(bassBoost = valeur.toInt())
         VIRTUALISEUR -> reglages.copy(virtualiseur = valeur.toInt())

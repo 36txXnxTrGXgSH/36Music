@@ -2,12 +2,15 @@ package com.music36.app
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,6 +18,7 @@ import androidx.media3.common.util.UnstableApi
 import com.music36.app.data.Piste
 import com.music36.app.ui.EcranRacine
 import com.music36.app.ui.ThemeMusique
+import com.music36.app.ui.estSombre
 import com.music36.app.data.StyleInterface
 import com.music36.app.data.ThemeApplication
 import com.music36.app.data.ThemeCouleur
@@ -46,14 +50,17 @@ class MainActivity : ComponentActivity() {
             // dans le noir, la vue classique en plein jour : leur imposer le même thème
             // desservait l'une ou l'autre.
             val molette = reglages.style == StyleInterface.RETRO
+            val theme = if (molette) {
+                ThemeApplication.entries.getOrElse(reglages.themeRetro) {
+                    ThemeApplication.SOMBRE
+                }
+            } else {
+                reglages.theme
+            }
+            val sombre = estSombre(theme)
+            LaunchedEffect(sombre) { accorderLesBarres(sombre) }
             ThemeMusique(
-                theme = if (molette) {
-                    ThemeApplication.entries.getOrElse(reglages.themeRetro) {
-                        ThemeApplication.SOMBRE
-                    }
-                } else {
-                    reglages.theme
-                },
+                theme = theme,
                 dynamique = if (molette) reglages.dynamiqueRetro else reglages.couleursDynamiques,
                 palette = reglages.palette,
                 // L'ambiance ne vaut que pour la molette : donnée, elle l'emporte sur la palette.
@@ -72,8 +79,23 @@ class MainActivity : ComponentActivity() {
 
         // ⚠️ Une activité recréée (taille de police, langue) reçoit la même demande : la rejouer
         // relancerait le fichier depuis le début.
-        if (savedInstanceState == null) ouvrirFichierDemande(intent)
+        // ⚠️ Rouverte par les tâches récentes, elle reçoit encore la demande d'hier : le vieux fichier
+        // remplaçait la file en cours.
+        val dejaServie = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !dejaServie) ouvrirFichierDemande(intent)
     }
+
+    /**
+     * L'heure, la batterie et les boutons du système, lisibles sur le fond de l'application.
+     *
+     * ⚠️ Laissé à lui-même, Android règle leurs icônes d'après le thème du **téléphone** : en plein
+     * jour, elles étaient noires sur la vue Rétro, presque noire elle aussi.
+     */
+    private fun accorderLesBarres(sombre: Boolean) = enableEdgeToEdge(
+        SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { sombre },
+        // Les voiles d'origine d'`enableEdgeToEdge`, qu'Android 8 et 9 posent derrière les boutons.
+        SystemBarStyle.auto(Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { sombre }
+    )
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

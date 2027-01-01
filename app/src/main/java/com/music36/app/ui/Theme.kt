@@ -203,6 +203,14 @@ private fun construire(
     }
 }
 
+/** Ce thème est-il sombre en ce moment ? « Système » suit le téléphone. */
+@Composable
+fun estSombre(theme: ThemeApplication): Boolean = when (theme) {
+    ThemeApplication.SYSTEME -> isSystemInDarkTheme()
+    ThemeApplication.CLAIR -> false
+    ThemeApplication.SOMBRE, ThemeApplication.AMOLED -> true
+}
+
 /**
  * Le thème de l'application.
  *
@@ -227,11 +235,7 @@ fun ThemeMusique(
     teinte: Float = 0f,
     contenu: @Composable () -> Unit
 ) {
-    val sombre = when (theme) {
-        ThemeApplication.SYSTEME -> isSystemInDarkTheme()
-        ThemeApplication.CLAIR -> false
-        ThemeApplication.SOMBRE, ThemeApplication.AMOLED -> true
-    }
+    val sombre = estSombre(theme)
     val contexte = LocalContext.current
 
     val couleurs = when {

@@ -8,8 +8,8 @@ Du fichier jusqu'à `AudioTrack`, l'application **n'ajoute aucune perte** :
 
 | Étape | Ce qui est fait |
 | --- | --- |
-| Décodage | ExoPlayer, décodage exact des formats sans perte (FLAC, ALAC, WAV, AIFF) |
-| Profondeur | **sortie 32 bits flottante** (`setEnableAudioFloatOutput`) : une source 24 ou 32 bits n'est pas tronquée à 16 |
+| Décodage | ExoPlayer, décodage exact des formats sans perte (FLAC, WAV, ALAC jusqu'à 16 bits) ; AIFF, APE, WavPack et MIDI ne s'ouvrent pas ; Android 8.0 n'a pas de décodeur FLAC |
+| Profondeur | **sortie 32 bits flottante** (`setEnableAudioFloatOutput`) : une source 24 ou 32 bits n'est pas tronquée à 16, sauf l'ALAC. Android 9 et plus : le décodeur MP3 d'Android 8 en plante |
 | Fréquence | l'`AudioTrack` est ouvert **à la fréquence de la source** — l'application ne rééchantillonne jamais |
 | Traitement | **aucun effet audio instancié** tant que l'égaliseur est éteint : ni égaliseur, ni correcteur de graves, ni gain |
 | Volume | `player.volume` reste à 1,0 — seuls les fondus et le volume égalisé, **éteints par défaut**, y touchent |

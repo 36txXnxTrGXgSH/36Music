@@ -7,13 +7,16 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -21,6 +24,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
 import com.music36.app.data.contient
 import com.music36.app.data.avecDossierExporte
+import java.io.File
+import java.io.IOException
 
 /**
  * Le point d'entrée unique sur la bibliothèque : tout l'écran lit ces flux, personne n'interroge
@@ -91,10 +96,12 @@ class Depot(
 
     val favoris: StateFlow<Set<String>> = base.favoris().uris()
         .map { it.toSet() }
+        .sansFaireTomberLApplication("favoris")
         .stateIn(portee, SharingStarted.Eagerly, emptySet())
 
     val statistiques: StateFlow<Map<String, Statistique>> = base.statistiques().toutes()
         .map { liste -> liste.associateBy { it.uri } }
+        .sansFaireTomberLApplication("statistiques")
         .stateIn(portee, SharingStarted.Eagerly, emptyMap())
 
     // Les regroupements sont calculés hors du fil principal : sur une bibliothèque de plusieurs
@@ -201,15 +208,25 @@ class Depot(
      *
      * Le morceau reste dans la bibliothèque et sur la carte : seule son appartenance disparaît.
      */
-    suspend fun retirerDesPlaylists(uri: String, ids: List<Long>) = withContext(Dispatchers.IO) {
-        ids.forEach { id ->
+    suspend fun retirerDesPlaylists(uri: String, ids: List<Long>): List<ResultatReecriture> = sousVerrou {
+        ids.map { id ->
+            reprendreLeFichier(id)
             val restantes = base.playlists().liens(id).sortedBy { it.position }
                 .map { it.uri }
                 .filterNot { it == uri }
             base.playlists().remplacerContenu(id, restantes)
-            repercuterDansLeFichier(id)
+            reecrireLeFichier(id)
         }
     }
+
+    /**
+     * Une seule main à la fois sur les playlists, et le geste commencé va au bout.
+     *
+     * ⚠️ Lancé depuis un écran, il s'arrêtait avec lui : des fichiers effacés restaient affichés, une
+     * playlist modifiée n'atteignait jamais son fichier.
+     */
+    private suspend fun <T> sousVerrou(geste: suspend () -> T): T =
+        withContext(NonCancellable + Dispatchers.IO) { verrouPlaylists.withLock { geste() } }
 
     /**
      * Réécrit le `.m3u` d'origine après une modification faite dans l'application.
@@ -219,38 +236,58 @@ class Depot(
      * à jour dans la foulée, sinon l'analyse suivante prendrait notre propre écriture pour une
      * modification extérieure et réimporterait par-dessus.
      */
-    suspend fun repercuterDansLeFichier(id: Long): ResultatReecriture {
-        if (!etatReglages.value.repercuterM3u) return ResultatReecriture.DESACTIVE
+    suspend fun repercuterDansLeFichier(id: Long): ResultatReecriture = sousVerrou { reecrireLeFichier(id) }
+
+    /** À n'appeler que sous [verrouPlaylists]. [reprise] : on refait une écriture coupée, réglage ou pas. */
+    private suspend fun reecrireLeFichier(id: Long, reprise: Boolean = false): ResultatReecriture {
+        if (!etatReglages.value.repercuterM3u && !reprise) return ResultatReecriture.DESACTIVE
         val playlist = base.playlists().parId(id) ?: return ResultatReecriture.SANS_FICHIER
         val source = playlist.source ?: return ResultatReecriture.SANS_FICHIER
+        // Importée d'un `.pls` avant la 7.2 : y écrire du M3U le rendait illisible partout.
+        if (cleDeFichier(source).endsWith(".pls", ignoreCase = true)) return ResultatReecriture.SANS_FICHIER
         return runCatching {
-            val uri = Uri.parse(source)
-            val parUri = base.pistes().toutesMaintenant().associateBy { it.uri }
-            val pistes = base.playlists().liens(id).sortedBy { it.position }
-                .mapNotNull { parUri[it.uri] }
+            val resolveur = contexte.contentResolver
+            val uri = resolveur.parUnDossier(Uri.parse(source))
+            val garde = copieAvantEcriture(contexte, id)
+            // ⚠️ Un fichier qu'on ne sait pas relire n'est pas écrasé : on ignore ce qu'il contient.
+            val octets = (if (garde.exists()) garde.readBytes() else resolveur.lireOctetsPlaylist(uri))
+                ?: return@runCatching ResultatReecriture.ECHEC
 
+            val toutes = base.pistes().toutesMaintenant()
+            val parUri = toutes.associateBy { it.uri }
+            val parNom = M3u.index(toutes)
             // ⚠️ Les chemins sont écrits **relativement au dossier du fichier** : un `.m3u`
             // désigne ses pistes depuis sa propre place, et non depuis la racine surveillée.
-            val dossier = DocumentsContract.getDocumentId(uri).substringBeforeLast('/')
-            val contenu = M3u.ecrire(playlist.nom, pistes) { piste ->
-                cheminRelatif(dossier, identifiantDe(piste.uri) ?: piste.nomFichier)
+            val dossier = dossierDuDocument(DocumentsContract.getDocumentId(uri))
+            val situation = dossier.substringAfter(':')
+            val ancien = M3u.lire(Paroles.decoder(octets), parNom, situation)
+            fun nomDe(chemin: String) = chemin.replace('\\', '/').substringAfterLast('/').lowercase()
+            val inconnus = ancien.filter { it.uri == null }.mapTo(HashSet()) { nomDe(it.chemin) }
+            val liens = base.playlists().liens(id).sortedBy { it.position }.map { it.uri }
+            val surveilles = base.racines().toutesMaintenant().mapNotNull { racine ->
+                runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(racine.uri)) }.getOrNull()
+            }
+            fun ailleurs(entree: M3u.Entree) = documentVise(entree.chemin, dossier)
+                ?.let { vise -> surveilles.none { contient(it, vise) } } == true
+            val contenu = M3u.reecrire(playlist.nom, ancien, liens, ::ailleurs) { adresse ->
+                val piste = parUri[adresse]
+                val document = identifiantDe(adresse)
+                when {
+                    piste != null -> M3u.lignesDe(
+                        piste, document?.let { cheminRelatif(dossier, it) } ?: piste.nomFichier
+                    )
+                    // Un titre que la bibliothèque n'a plus (dossier retiré, carte absente) garde sa place.
+                    document == null || nomDe(document) in inconnus -> emptyList()
+                    else -> listOf(M3u.cheminSur(cheminRelatif(dossier, document)))
+                }
             }
 
-            // « wt » tronque : sans cela, une playlist raccourcie garderait la fin de l'ancien
-            // contenu derrière la nouvelle.
-            val ecrit = contexte.contentResolver.openOutputStream(uri, "wt")?.use { flux ->
-                flux.write(contenu.toByteArray(Charsets.UTF_8))
-                true
-            } ?: false
-            if (!ecrit) return@runCatching ResultatReecriture.ECHEC
+            ecrireEnGardantCopie(uri, garde, octets, contenu.toByteArray(Charsets.UTF_8))
 
             // Le fichier prend le nom qui dit ce qu'il contient : du M3U en UTF-8.
-            val renomme = convertirEnM3u8(uri)
-            if (renomme != null) {
-                base.playlists().marquerSource(id, renomme.toString(), empreinteDe(renomme))
-            } else {
-                base.playlists().marquerEmpreinte(id, empreinteDe(uri))
-            }
+            val final = convertirEnM3u8(uri) ?: uri
+            val manquantes = M3u.manquantes(M3u.lire(contenu, parNom, situation))
+            base.playlists().marquerSource(id, final.toString(), empreinteDe(final)?.let { "$it?$manquantes" })
             ResultatReecriture.ECRIT
         }.getOrElse { erreur ->
             Log.w("36Music/Depot", "Réécriture du .m3u refusée : ${playlist.nom}", erreur)
@@ -265,6 +302,67 @@ class Depot(
     }
 
     /**
+     * Remplace le contenu d'un fichier, l'ancien mis à l'abri **avant** d'y toucher.
+     *
+     * Mémoire pleine, la copie ne s'écrit pas et le fichier n'est même pas ouvert ; coupé en route, il
+     * est refait à l'analyse suivante (voir [copieAvantEcriture]).
+     */
+    private fun ecrireEnGardantCopie(uri: Uri, garde: File, avant: ByteArray, apres: ByteArray) {
+        // ⚠️ Une copie déjà là vient d'une écriture coupée : carte absente aujourd'hui, c'est la seule trace du
+        // fichier d'origine. On ne jette que celle que l'on vient de faire.
+        val neuve = !garde.exists()
+        if (neuve) {
+            garde.parentFile?.mkdirs()
+            val brouillon = File(garde.path + ".tmp")
+            // Forcée jusqu'au disque : batterie retirée, elle se retrouvait vide.
+            brouillon.outputStream().use {
+                it.write(avant)
+                it.fd.sync()
+            }
+            if (!brouillon.renameTo(garde)) throw IOException("copie impossible : $garde")
+        }
+        val resolveur = contexte.contentResolver
+        // « wt » tronque : sans cela, une playlist raccourcie garderait la fin de l'ancien
+        // contenu derrière la nouvelle.
+        val flux = runCatching { resolveur.openOutputStream(uri, "wt") }.getOrElse {
+            if (neuve) garde.delete()
+            throw it
+        }
+        if (flux == null) {
+            if (neuve) garde.delete()
+            throw IOException("écriture refusée : $uri")
+        }
+        flux.use { it.write(apres) }
+        // Certains fournisseurs avalent l'erreur : on relit ce qu'on vient d'écrire.
+        if (resolveur.lireOctetsPlaylist(uri)?.contentEquals(apres) != true) {
+            throw IOException("écriture incomplète : $uri")
+        }
+        garde.delete()
+    }
+
+    /**
+     * Repart du fichier s'il a changé **hors de l'application** depuis qu'on l'a lu.
+     *
+     * ⚠️ L'analyse ne passe qu'au démarrage. Une playlist complétée depuis l'ordinateur pendant que la
+     * musique tournait était écrasée, sans un mot, par le premier titre ajouté ici.
+     */
+    private suspend fun reprendreLeFichier(id: Long) {
+        if (!etatReglages.value.repercuterM3u || copieAvantEcriture(contexte, id).exists()) return
+        val playlist = base.playlists().parId(id) ?: return
+        val connue = playlist.empreinte?.substringBefore('?') ?: return
+        val uri = contexte.contentResolver.parUnDossier(Uri.parse(playlist.source ?: return))
+        val actuelle = empreinteDe(uri) ?: return
+        if (actuelle == connue) return
+        val texte = runCatching { contexte.contentResolver.lirePlaylist(uri) }.getOrNull() ?: return
+        val dossier = dossierDuDocument(identifiantDe(uri.toString()) ?: return).substringAfter(':')
+        val entrees = M3u.lire(texte, M3u.index(base.pistes().toutesMaintenant()), dossier)
+        val uris = entrees.mapNotNull { it.uri }
+        if (uris.isEmpty()) return
+        base.playlists().remplacerContenu(id, uris)
+        base.playlists().marquerEmpreinte(id, "$actuelle?${M3u.manquantes(entrees)}")
+    }
+
+    /**
      * Renomme un `.m3u` en `.m3u8` après réécriture, et rend sa nouvelle URI.
      *
      * ⚠️ Rend `null` quand il n'y a rien à faire **ou** quand le renommage échoue : l'appelant
@@ -272,15 +370,19 @@ class Depot(
      * que de garder un nom imparfait.
      */
     private fun convertirEnM3u8(uri: Uri): Uri? {
+        // ⚠️ Hors d'un dossier surveillé, le droit porte sur ce nom-là. Android n'en donne pas de durable sur le
+        // nouveau : après un redémarrage du téléphone, le fichier ne suivait plus sa playlist.
+        if (!DocumentsContract.isTreeUri(uri)) return null
         val identifiant = identifiantDe(uri.toString()) ?: return null
-        val nouveau = nomEnM3u8(identifiant.substringAfterLast('/')) ?: return null
+        val nouveau = nomEnM3u8(nomDeFichierLisible(identifiant)) ?: return null
 
         // ⚠️ Un fichier de ce nom existe déjà : **ne pas renommer**. Le fournisseur d'Android
         // rend alors le document existant, et deux playlists se retrouvent sur le même fichier
         // — c'est exactement ce qui a produit les doublons du 28/09/2026. On garde le `.m3u`,
         // que le ménage des doublons n'a pas à réparer.
-        val voisin = identifiant.substringBeforeLast('/') + "/" + nouveau
-        if (fichierExiste(DocumentsContract.buildDocumentUri(uri.authority, voisin))) {
+        // ⚠️ Demandé **par le dossier** : une adresse isolée est refusée, et le voisin passait pour absent.
+        val voisin = identifiant.take(identifiant.lastIndexOfAny(charArrayOf('/', ':')) + 1) + nouveau
+        if (contexte.contentResolver.repond(DocumentsContract.buildDocumentUriUsingTree(uri, voisin))) {
             Log.i("36Music/Depot", "Renommage évité, « $nouveau » existe déjà")
             return null
         }
@@ -334,7 +436,7 @@ class Depot(
             it.uri.toString() == uriRacine && it.isWritePermission
         }
 
-    suspend fun effacerFichiers(uris: List<String>): ResultatEffacement = withContext(Dispatchers.IO) {
+    suspend fun effacerFichiers(uris: List<String>): ResultatEffacement = sousVerrou {
         val effacees = mutableListOf<String>()
         var echecs = 0
         uris.forEach { uri ->
@@ -346,7 +448,19 @@ class Depot(
             }
             if (parti) effacees += uri else echecs++
         }
-        if (effacees.isNotEmpty()) base.pistes().supprimer(effacees)
+        if (effacees.isNotEmpty()) {
+            // Un titre effacé pour de bon quitte aussi ses playlists et leurs fichiers. Avant de quitter la
+            // bibliothèque : c'est elle qui permet de reconnaître sa ligne.
+            val parties = effacees.toHashSet()
+            playlistsAvec(parties).keys.forEach { id ->
+                // ⚠️ Comme tout geste sur une playlist : ce que l'ordinateur y a ajouté entre d'abord.
+                reprendreLeFichier(id)
+                val liens = base.playlists().liens(id).sortedBy { it.position }.map { it.uri }
+                base.playlists().remplacerContenu(id, liens.filterNot { it in parties })
+                reecrireLeFichier(id)
+            }
+            effacees.chunked(400).forEach { base.pistes().supprimer(it) }
+        }
         ResultatEffacement(
             effaces = effacees.size,
             echecs = echecs,
@@ -356,6 +470,12 @@ class Depot(
         )
     }
 
+    /** Les playlists qui contiennent l'un de ces titres, avec leur contenu dans l'ordre. */
+    private suspend fun playlistsAvec(uris: Set<String>): Map<Long, List<String>> =
+        base.playlists().tousLesLiensMaintenant().groupBy { it.playlistId }
+            .mapValues { (_, liens) -> liens.sortedBy { it.position }.map { it.uri } }
+            .filterValues { liens -> liens.any { it in uris } }
+
     /**
      * Déplace des fichiers vers [destination], un dossier choisi par l'utilisateur.
      *
@@ -364,33 +484,48 @@ class Depot(
      * qu'aucune API ne donne — on le reconstruit depuis l'identifiant du document, dont le dernier
      * segment est le nom du fichier. Les refus sont comptés, jamais masqués.
      */
-    suspend fun deplacerFichiers(pistes: List<Piste>, destination: Uri): ResultatDeplacement =
-        withContext(Dispatchers.IO) {
-            var deplaces = 0
-            var echecs = 0
-            pistes.forEach { piste ->
-                val fait = runCatching {
-                    val source = Uri.parse(piste.uri)
-                    val parent = DocumentsContract.buildDocumentUriUsingTree(
-                        Uri.parse(piste.racine),
-                        DocumentsContract.getDocumentId(source).substringBeforeLast('/')
-                    )
-                    DocumentsContract.moveDocument(
-                        contexte.contentResolver, source, parent, destination
-                    ) != null
-                }.getOrElse {
-                    Log.w("36Music/Depot", "Déplacement refusé : ${piste.nomFichier}", it)
-                    false
-                }
-                if (fait) deplaces++ else echecs++
+    suspend fun deplacerFichiers(pistes: List<Piste>, destination: Uri): ResultatDeplacement = sousVerrou {
+        var echecs = 0
+        val deplaces = HashSet<String>()
+        // ⚠️ Le dossier d'arrivée se donne comme un **document** : l'adresse brute du sélecteur n'en est pas
+        // une, et tout déplacement échouait.
+        val cible = DocumentsContract.buildDocumentUriUsingTree(
+            destination, DocumentsContract.getTreeDocumentId(destination)
+        )
+        pistes.forEach { piste ->
+            val nouvelle = runCatching {
+                val source = Uri.parse(piste.uri)
+                val parent = DocumentsContract.buildDocumentUriUsingTree(
+                    Uri.parse(piste.racine),
+                    dossierDuDocument(DocumentsContract.getDocumentId(source))
+                )
+                DocumentsContract.moveDocument(contexte.contentResolver, source, parent, cible)
+            }.getOrElse {
+                Log.w("36Music/Depot", "Déplacement refusé : ${piste.nomFichier}", it)
+                null
             }
-            if (deplaces > 0) analyser()
-            ResultatDeplacement(
-                deplaces = deplaces,
-                echecs = echecs,
-                lectureSeule = echecs > 0 && racinesEnLectureSeule().isNotEmpty()
-            )
+            if (nouvelle == null) {
+                echecs++
+            } else {
+                // Son adresse change : playlists, favori, note et compteurs le suivent.
+                base.playlists().suivre(piste.uri, nouvelle.toString())
+                deplaces += nouvelle.toString()
+            }
         }
+        if (deplaces.isNotEmpty()) {
+            val touchees = playlistsAvec(deplaces).keys
+            portee.launch {
+                analyserMaintenant()
+                // Les fichiers des playlists désignent les titres par leur chemin : il vient de changer.
+                touchees.forEach { repercuterDansLeFichier(it) }
+            }
+        }
+        ResultatDeplacement(
+            deplaces = deplaces.size,
+            echecs = echecs,
+            lectureSeule = echecs > 0 && racinesEnLectureSeule().isNotEmpty()
+        )
+    }
 
     /**
      * Écrit les playlists choisies dans [destination], au format demandé.
@@ -398,32 +533,52 @@ class Depot(
      * Le dossier vient du sélecteur d'Android : l'application n'écrit jamais ailleurs que là où
      * l'utilisateur l'a autorisée. Un fichier de même nom est **remplacé** — réexporter après
      * avoir modifié une playlist est le geste le plus courant, et accumuler des « (2) » serait
-     * plus pénible qu'utile.
+     * plus pénible qu'utile — mais seulement si c'est une copie que l'application a faite : une playlist
+     * qu'elle n'a pas su lire (des radios, par exemple) n'est pas à elle.
      */
     suspend fun exporterPlaylists(
         ids: List<Long>,
         destination: Uri,
         format: FormatExport
-    ): ResultatExport = withContext(Dispatchers.IO) {
+    ): ResultatExport = sousVerrou {
         val garnies = playlists.value.filter { it.playlist.id in ids.toHashSet() }
+        val resolveur = contexte.contentResolver
+        val idDestination = DocumentsContract.getTreeDocumentId(destination)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(destination, idDestination)
+        val sources = base.playlists().toutesMaintenant().mapNotNullTo(HashSet()) { it.source?.let(::cleDeFichier) }
+        val copiesConnues = dossiersExportesDe(reglages.flux.first()).mapNotNull {
+            runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(it)) }.getOrNull()
+        }
+        val presents = fichiersDe(parent)
+        val pris = HashSet<String>()
+        val copies = mutableListOf<Uri>()
         var ecrites = 0
         var echecs = 0
         garnies.forEach { garnie ->
-            val nom = nomFichierExport(garnie.playlist.nom, format)
+            val sienne = garnie.playlist.source?.let(::cleDeFichier)
+            val nom = generateSequence(1) { it + 1 }
+                .map { n -> nomFichierExport(garnie.playlist.nom + if (n == 1) "" else " ($n)", format) }
+                .first { nom ->
+                    val present = presents[nom.lowercase()]
+                    nom.lowercase() !in pris && (present == null || present == sienne ||
+                        present !in sources && copiesConnues.any { contient(it, present) })
+                }
+            pris += nom.lowercase()
+            val present = presents[nom.lowercase()]
             val fait = runCatching {
-                val parent = DocumentsContract.buildDocumentUriUsingTree(
-                    destination, DocumentsContract.getTreeDocumentId(destination)
-                )
-                supprimerSiPresent(parent, nom)
-                val fichier = DocumentsContract.createDocument(
-                    contexte.contentResolver, parent, format.mime, nom
-                ) ?: return@runCatching false
-                contexte.contentResolver.openOutputStream(fichier, "wt")?.use { flux ->
+                if (present != null && present == sienne) {
+                    return@runCatching remettreAJourSonFichier(garnie.playlist.id)
+                }
+                val fichier = present?.let { DocumentsContract.buildDocumentUriUsingTree(destination, it) }
+                    ?: DocumentsContract.createDocument(resolveur, parent, format.mime, nom)
+                    ?: return@runCatching false
+                resolveur.openOutputStream(fichier, "wt")?.use { flux ->
                     flux.write(
-                        contenuExport(garnie.playlist.nom, garnie.pistes, format)
+                        contenuExport(garnie.playlist.nom, garnie.pistes, format, cheminDepuis(idDestination))
                             .toByteArray(charset(format.codage))
                     )
-                }
+                } ?: return@runCatching false
+                copies += fichier
                 true
             }.getOrElse {
                 Log.w("36Music/Depot", "Export refusé : $nom", it)
@@ -433,64 +588,46 @@ class Depot(
         }
         // ⚠️ Retenu pour que l'analyse **n'importe pas** ce qu'on vient d'écrire : sinon chaque
         // playlist exportée dans un dossier surveillé revient en double à l'analyse suivante.
-        // Un dossier surveillé pour lui-même n'entre pas dans la liste : l'utilisateur a
-        // explicitement demandé qu'on le lise.
-        if (ecrites > 0 && racines.value.none { it.uri == destination.toString() }) {
-            reglages.modifier { it.avecDossierExporte(destination.toString()) }
-            oublierLesPlaylistsDe(destination.toString())
-        }
+        // ⚠️ Les copies, jamais le dossier : il peut abriter des playlists, qui disparaissaient toutes sans
+        // retour, ou d'autres fichiers, que l'export suivant aurait pris pour des copies à remplacer.
+        copies.forEach { ecarter(it) }
         ResultatExport(ecrites = ecrites, echecs = echecs, dossier = destination.toString())
     }
 
-    /**
-     * Retire de la bibliothèque les playlists **déjà importées** depuis un dossier d'export.
-     *
-     * Elles n'auraient jamais dû y entrer : ce sont nos propres copies. Les fichiers, eux, ne
-     * sont pas touchés — c'est l'export de l'utilisateur, il en fait ce qu'il veut.
-     */
-    private suspend fun oublierLesPlaylistsDe(dossier: String) {
-        val idDossier = runCatching {
-            DocumentsContract.getTreeDocumentId(Uri.parse(dossier))
-        }.getOrNull() ?: return
-        base.playlists().toutesMaintenant()
-            .filter { playlist ->
-                val source = playlist.source ?: return@filter false
-                runCatching {
-                    contient(idDossier, DocumentsContract.getDocumentId(Uri.parse(source)))
-                }.getOrDefault(false)
-            }
-            .forEach { playlist ->
-                base.playlists().viderContenu(playlist.id)
-                base.playlists().supprimer(playlist.id)
-                Log.i("36Music/Depot", "Playlist d'export oubliée : ${playlist.nom}")
-            }
+    /** Exportée à sa propre place : on met son fichier à jour, sans rien perdre de ce qu'il contient d'autre. */
+    private suspend fun remettreAJourSonFichier(id: Long): Boolean {
+        reprendreLeFichier(id)
+        return reecrireLeFichier(id, reprise = true) == ResultatReecriture.ECRIT
     }
 
-    /** Efface un homonyme déjà présent, pour que l'export remplace au lieu de s'empiler. */
-    private fun supprimerSiPresent(parent: Uri, nom: String) {
-        val enfants = DocumentsContract.buildChildDocumentsUriUsingTree(
-            parent, DocumentsContract.getDocumentId(parent)
-        )
-        runCatching {
-            contexte.contentResolver.query(
-                enfants,
-                arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                ),
-                null, null, null
-            )?.use { curseur ->
-                while (curseur.moveToNext()) {
-                    if (curseur.getString(1) == nom) {
-                        DocumentsContract.deleteDocument(
-                            contexte.contentResolver,
-                            DocumentsContract.buildDocumentUriUsingTree(parent, curseur.getString(0))
-                        )
-                    }
-                }
+    /** Demande à l'analyse de ne plus importer ce fichier-là. Le fichier, lui, n'est pas touché. */
+    private suspend fun ecarter(fichier: Uri) {
+        val document = identifiantDe(fichier.toString()) ?: return
+        val seul = DocumentsContract.buildTreeDocumentUri(fichier.authority, document).toString()
+        reglages.modifier { it.avecDossierExporte(seul) }
+    }
+
+    /** Oublie tout ce qui était écarté de l'import : playlists supprimées et copies exportées reviennent. */
+    suspend fun reprendreLesFichiersEcartes() {
+        reglages.modifier { it.copy(dossiersExportes = "") }
+        analyser()
+    }
+
+    /** Les fichiers posés dans ce dossier : leur nom en minuscules, et leur identifiant. */
+    private fun fichiersDe(parent: Uri): Map<String, String> = runCatching {
+        contexte.contentResolver.query(
+            DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent)),
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            ),
+            null, null, null
+        )?.use { curseur ->
+            buildMap {
+                while (curseur.moveToNext()) put(curseur.getString(1).orEmpty().lowercase(), curseur.getString(0))
             }
         }
-    }
+    }.getOrNull().orEmpty()
 
     // ------------------------------------------------------------------ dossiers, en arbre
 
@@ -544,8 +681,12 @@ class Depot(
 
         // ⚠️ Un sous-dossier d'un dossier déjà surveillé n'est **pas** ajouté : sa musique est
         // déjà dans la bibliothèque, et l'ajouter la compterait deux fois.
+        // ⚠️ Encore faut-il qu'il réponde : sur un téléphone neuf, les dossiers reviennent de la sauvegarde
+        // sans leur autorisation, et le sous-dossier choisi était refusé au nom d'un parent illisible.
+        val lisibles = contexte.contentResolver.persistedUriPermissions
+            .filter { it.isReadPermission }.mapTo(HashSet()) { it.uri.toString() }
         val parent = choisi?.let { id ->
-            existantes.firstOrNull { racine ->
+            existantes.filter { it.uri in lisibles }.firstOrNull { racine ->
                 runCatching {
                     contient(DocumentsContract.getTreeDocumentId(Uri.parse(racine.uri)), id)
                 }.getOrDefault(false)
@@ -592,21 +733,30 @@ class Depot(
     suspend fun supprimerRacine(racine: Racine) = withContext(Dispatchers.IO) {
         base.pistes().viderRacine(racine.uri)
         base.racines().supprimer(racine)
+        // Un dossier plus large les contient peut-être encore : favoris, notes et playlists suivent.
+        base.suivreLesFichiers()
+        // ⚠️ Les deux droits : ne rendre que la lecture laissait écrire dans des fichiers illisibles.
         runCatching {
+            // Le diaporama s'en sert peut-être encore : il garde la lecture.
+            val lecture = if (reglages.flux.first().dossierDiaporama == racine.uri) 0
+            else Intent.FLAG_GRANT_READ_URI_PERMISSION
             contexte.contentResolver.releasePersistableUriPermission(
-                Uri.parse(racine.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                Uri.parse(racine.uri), lecture or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
         }
     }
 
     /** Relance une analyse ; [complet] relit les métadonnées même des fichiers inchangés. */
     fun analyser(complet: Boolean = false) {
-        portee.launch {
-            analyseur.analyser(etatReglages.value, complet)
-            // ⚠️ Après chaque analyse, et pas seulement à la demande : c'est le seul moment où
-            // l'on sait ce qui existe encore sur l'appareil.
-            nettoyerLesPlaylists()
-        }
+        portee.launch { analyserMaintenant(complet) }
+    }
+
+    private suspend fun analyserMaintenant(complet: Boolean = false) {
+        // Lus, et non supposés : au démarrage, [etatReglages] porte encore les valeurs d'origine.
+        analyseur.analyser(reglages.flux.first(), complet)
+        // ⚠️ Après chaque analyse, et pas seulement à la demande : c'est le seul moment où
+        // l'on sait ce qui existe encore sur l'appareil.
+        nettoyerLesPlaylists()
     }
 
     /**
@@ -623,7 +773,9 @@ class Depot(
      *    figurer dans la bibliothèque. Les playlists créées dans l'application n'ont pas de
      *    fichier : elles ne sont jamais concernées.
      */
-    suspend fun nettoyerLesPlaylists(): ResultatDoublons = withContext(Dispatchers.IO) {
+    suspend fun nettoyerLesPlaylists(): ResultatDoublons = sousVerrou {
+        base.suivreLesFichiers()
+        refaireLesEcrituresCoupees()
         val toutes = base.playlists().toutesMaintenant()
         val liens = base.playlists().tousLesLiensMaintenant().groupBy { it.playlistId }
         val menage = deciderLeMenage(
@@ -639,13 +791,12 @@ class Depot(
         // de jeter.
         var reecrites = 0
         menage.aReecrire.forEach { id ->
-            if (repercuterDansLeFichier(id) == ResultatReecriture.ECRIT) reecrites++
+            if (reecrireLeFichier(id) == ResultatReecriture.ECRIT) reecrites++
         }
 
         val parId = toutes.associateBy { it.id }
         (menage.doublons + menage.disparues).forEach { id ->
-            base.playlists().viderContenu(id)
-            base.playlists().supprimer(id)
+            base.playlists().effacer(id)
             Log.i("36Music/Depot", "Playlist retirée du ménage : ${parId[id]?.nom}")
         }
 
@@ -656,12 +807,14 @@ class Depot(
         )
     }
 
-    /** Le document existe-t-il encore ? Une requête vide vaut « non ». */
-    private fun fichierExiste(uri: Uri): Boolean = runCatching {
-        contexte.contentResolver.query(
-            uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null
-        )?.use { it.moveToFirst() } ?: false
-    }.getOrDefault(false)
+    /** Une réécriture coupée — mémoire pleine, batterie retirée — se refait d'après la base. */
+    private suspend fun refaireLesEcrituresCoupees() {
+        copieAvantEcriture(contexte, 0).parentFile?.listFiles()?.forEach { garde ->
+            val id = garde.name.toLongOrNull()
+            if (id == null || base.playlists().parId(id)?.source == null) garde.delete()
+            else reecrireLeFichier(id, reprise = true)
+        }
+    }
 
     // ------------------------------------------------------------------ favoris
 
@@ -738,31 +891,31 @@ class Depot(
      * deux fois le même morceau n'a aucun sens dans une playlist, mais ne rien dire laisserait
      * croire que l'ajout a échoué.
      */
-    suspend fun ajouterAPlaylist(id: Long, uris: List<String>): ResultatAjout =
-        withContext(Dispatchers.IO) {
-            val demandees = uris.distinct()
-            // Le contenu d'une playlist intelligente se calcule : y ranger un titre à la main
-            // créerait un lien que rien ne montrerait jamais.
-            if (base.playlists().parId(id)?.intelligente == true) {
-                return@withContext ResultatAjout(0, 0, ResultatReecriture.SANS_FICHIER)
-            }
-            val presentes = base.playlists().liens(id).mapTo(HashSet()) { it.uri }
-            val nouvelles = demandees.filterNot { it in presentes }
-            // ⚠️ Le sort du fichier d'origine **remonte avec le résultat** : quand la
-            // réécriture échoue, l'écran doit pouvoir le dire. Elle échouait en silence
-            // jusqu'à la 4.7, et le fichier restait dans son état d'avant sans un mot.
-            val reecriture = if (nouvelles.isEmpty()) {
-                ResultatReecriture.SANS_FICHIER
-            } else {
-                base.playlists().ajouterAuBout(id, nouvelles)
-                repercuterDansLeFichier(id)
-            }
-            ResultatAjout(
-                ajoutees = nouvelles.size,
-                deja = demandees.size - nouvelles.size,
-                reecriture = reecriture
-            )
+    suspend fun ajouterAPlaylist(id: Long, uris: List<String>): ResultatAjout = sousVerrou {
+        val demandees = uris.distinct()
+        // Le contenu d'une playlist intelligente se calcule : y ranger un titre à la main
+        // créerait un lien que rien ne montrerait jamais.
+        if (base.playlists().parId(id)?.intelligente == true) {
+            return@sousVerrou ResultatAjout(0, 0, ResultatReecriture.SANS_FICHIER)
         }
+        reprendreLeFichier(id)
+        val presentes = base.playlists().liens(id).mapTo(HashSet()) { it.uri }
+        val nouvelles = demandees.filterNot { it in presentes }
+        // ⚠️ Le sort du fichier d'origine **remonte avec le résultat** : quand la
+        // réécriture échoue, l'écran doit pouvoir le dire. Elle échouait en silence
+        // jusqu'à la 4.7, et le fichier restait dans son état d'avant sans un mot.
+        val reecriture = if (nouvelles.isEmpty()) {
+            ResultatReecriture.SANS_FICHIER
+        } else {
+            base.playlists().ajouterAuBout(id, nouvelles)
+            reecrireLeFichier(id)
+        }
+        ResultatAjout(
+            ajoutees = nouvelles.size,
+            deja = demandees.size - nouvelles.size,
+            reecriture = reecriture
+        )
+    }
 
     /**
      * Retire **une seule** apparition d'un titre d'une playlist.
@@ -771,45 +924,67 @@ class Depot(
      * tous ; on désigne donc l'apparition par son rang parmi celles de ce titre (`occurrence`,
      * à partir de zéro, dans l'ordre du fichier). Ce rang ne dépend pas du tri affiché, ni des
      * titres disparus de la bibliothèque — c'est ce qui le rend sûr.
+     *
+     * Rend `null` quand le titre n'y était déjà plus, et sinon le sort de son fichier.
      */
     suspend fun retirerOccurrence(
         id: Long,
         uri: String,
         occurrence: Int
-    ): ResultatReecriture = withContext(Dispatchers.IO) {
-        val liens = base.playlists().liens(id).sortedBy { it.position }
-        val visee = indexDeLApparition(liens.map { it.uri }, uri, occurrence)
-            ?: return@withContext ResultatReecriture.ECHEC
-        base.playlists().remplacerContenu(
-            id,
-            liens.filterIndexed { index, _ -> index != visee }.map { it.uri }
-        )
-        repercuterDansLeFichier(id)
+    ): ResultatReecriture? = sousVerrou {
+        reprendreLeFichier(id)
+        val uris = base.playlists().liens(id).sortedBy { it.position }.map { it.uri }
+        val visee = indexDeLApparition(uris, uri, occurrence) ?: return@sousVerrou null
+        base.playlists().remplacerContenu(id, uris.filterIndexed { index, _ -> index != visee })
+        reecrireLeFichier(id)
     }
 
-    suspend fun retirerDePlaylist(id: Long, position: Int) = withContext(Dispatchers.IO) {
-        val restantes = base.playlists().liens(id).sortedBy { it.position }
-            .filterIndexed { index, _ -> index != position }
-            .map { it.uri }
-        base.playlists().remplacerContenu(id, restantes)
-        repercuterDansLeFichier(id)
-    }
-
-    suspend fun deplacerDansPlaylist(id: Long, de: Int, vers: Int) = withContext(Dispatchers.IO) {
-        val uris = base.playlists().liens(id).sortedBy { it.position }.map { it.uri }.toMutableList()
-        if (de !in uris.indices || vers !in uris.indices) return@withContext
-        uris.add(vers, uris.removeAt(de))
-        base.playlists().remplacerContenu(id, uris)
-        repercuterDansLeFichier(id)
+    /**
+     * Fait monter ([sens] = −1) ou descendre (+1) cette apparition d'un titre, d'une place **à l'écran**.
+     *
+     * ⚠️ Un titre absent de la bibliothèque garde sa place dans la playlist sans être affiché : le rang
+     * lu à l'écran n'est donc pas le rang du lien, et c'est un autre titre qui bougeait.
+     */
+    suspend fun deplacerOccurrence(id: Long, uri: String, occurrence: Int, sens: Int) = sousVerrou {
+        reprendreLeFichier(id)
+        val uris = base.playlists().liens(id).sortedBy { it.position }.map { it.uri }
+        val connues = base.pistes().toutesMaintenant().mapTo(HashSet()) { it.uri }
+        val depart = indexDeLApparition(uris, uri, occurrence) ?: return@sousVerrou
+        val arrivee = generateSequence(depart + sens) { it + sens }.takeWhile { it in uris.indices }
+            .firstOrNull { uris[it] in connues } ?: return@sousVerrou
+        val deplacee = uris.toMutableList().apply { add(arrivee, removeAt(depart)) }
+        base.playlists().remplacerContenu(id, deplacee)
+        reecrireLeFichier(id)
     }
 
     suspend fun renommerPlaylist(id: Long, nom: String) = withContext(Dispatchers.IO) {
         base.playlists().renommer(id, nom)
     }
 
-    suspend fun supprimerPlaylist(id: Long) = withContext(Dispatchers.IO) {
-        base.playlists().viderContenu(id)
-        base.playlists().supprimer(id)
+    /**
+     * Retire une playlist de l'application. Son fichier, s'il y en a un, reste sur l'appareil.
+     *
+     * ⚠️ Et il n'est plus importé : l'analyse du démarrage le retrouvait, et la playlist supprimée
+     * revenait au lancement suivant.
+     */
+    suspend fun supprimerPlaylist(id: Long) = sousVerrou {
+        base.playlists().parId(id)?.source?.let { ecarter(Uri.parse(it)) }
+        base.playlists().effacer(id)
+        copieAvantEcriture(contexte, id).delete()
+        Unit
+    }
+
+    /**
+     * Retire le fichier qu'Android vient de créer pour une demande perdue en route.
+     *
+     * ⚠️ On lit le fichier au lieu de croire sa taille, que certains supports ne donnent pas : l'utilisateur a
+     * pu désigner une playlist à lui, et elle ne doit pas partir.
+     */
+    suspend fun retirerFichierVide(fichier: Uri) = withContext(Dispatchers.IO) {
+        runCatching {
+            val vide = contexte.contentResolver.openInputStream(fichier)?.use { it.read() } == -1
+            if (vide) DocumentsContract.deleteDocument(contexte.contentResolver, fichier)
+        }
     }
 
     /**
@@ -821,8 +996,10 @@ class Depot(
      * ⚠️ La permission est rendue persistante : sans cela, la playlist ne pourrait plus être
      * réécrite au prochain démarrage, et le fichier divergerait en silence.
      */
-    suspend fun creerPlaylistDansFichier(destination: Uri, uris: List<String>): String =
-        withContext(Dispatchers.IO) {
+    suspend fun creerPlaylistDansFichier(
+        destination: Uri, uris: List<String>
+    ): Pair<String, ResultatReecriture> =
+        sousVerrou {
             runCatching {
                 contexte.contentResolver.takePersistableUriPermission(
                     destination,
@@ -838,13 +1015,18 @@ class Depot(
                 Playlist(
                     nom = nom,
                     dateCreation = System.currentTimeMillis(),
-                    source = destination.toString()
+                    source = contexte.contentResolver.parUnDossier(destination).toString()
                 )
             )
+            // Un fichier de ce nom a pu être écarté de l'import : il redevient celui d'une playlist.
+            identifiantDe(destination.toString())?.let { document ->
+                val seul = DocumentsContract.buildTreeDocumentUri(destination.authority, document).toString()
+                reglages.modifier { it.sansDossierExporte(seul) }
+            }
             val uniques = uris.distinct()
             if (uniques.isNotEmpty()) base.playlists().ajouterAuBout(id, uniques)
-            repercuterDansLeFichier(id)
-            nom
+            // Même si la répercussion est éteinte : ce fichier-là, on vient de demander de le créer.
+            nom to reecrireLeFichier(id, reprise = true)
         }
 
     /**
@@ -856,14 +1038,17 @@ class Depot(
      */
     suspend fun preparerPartage(ids: List<Long>, format: FormatExport): List<Uri> =
         withContext(Dispatchers.IO) {
-            val dossier = java.io.File(contexte.cacheDir, "partage")
+            val dossier = File(contexte.cacheDir, "partage")
             dossier.listFiles()?.forEach { it.delete() }
             dossier.mkdirs()
             playlists.value.filter { it.playlist.id in ids.toHashSet() }.mapNotNull { garnie ->
                 runCatching {
-                    val fichier = java.io.File(
-                        dossier, nomFichierExport(garnie.playlist.nom, format)
-                    )
+                    // Deux playlists de même nom font deux fichiers : la seconde écrasait la première.
+                    val fichier = generateSequence(1) { it + 1 }.map { n ->
+                        File(
+                            dossier, nomFichierExport(garnie.playlist.nom + if (n == 1) "" else " ($n)", format)
+                        )
+                    }.first { !it.exists() }
                     fichier.writeText(
                         contenuExport(garnie.playlist.nom, garnie.pistes, format),
                         charset(format.codage)
@@ -877,27 +1062,48 @@ class Depot(
             }
         }
 
-    /** Écrit une playlist dans le fichier `.m3u` choisi par l'utilisateur. */
-    suspend fun exporterPlaylist(garnie: PlaylistGarnie, destination: Uri) =
-        withContext(Dispatchers.IO) {
-            contexte.contentResolver.openOutputStream(destination)?.use { flux ->
-                flux.write(M3u.ecrire(garnie.playlist.nom, garnie.pistes).toByteArray())
+    /** Écrit une playlist dans le fichier choisi par l'utilisateur ; `false` si ce n'est pas passé. */
+    suspend fun exporterPlaylist(garnie: PlaylistGarnie, destination: Uri): Boolean = sousVerrou {
+        runCatching {
+            val cle = cleDeFichier(destination.toString())
+            if (garnie.playlist.source?.let(::cleDeFichier) == cle) {
+                return@runCatching remettreAJourSonFichier(garnie.playlist.id)
             }
+            // « wt » : sans lui, la fin d'un ancien fichier plus long resterait derrière.
+            contexte.contentResolver.openOutputStream(destination, "wt")?.use { flux ->
+                val chemin = cheminDepuis(dossierDuDocument(cle))
+                flux.write(M3u.ecrire(garnie.playlist.nom, garnie.pistes, chemin).toByteArray())
+            } ?: return@runCatching false
+            // Une copie, comme pour l'export en lot : elle ne doit pas revenir en double.
+            if (base.playlists().toutesMaintenant().none { it.source?.let(::cleDeFichier) == cle }) ecarter(destination)
+            true
+        }.getOrElse {
+            Log.w("36Music/Depot", "Export refusé : ${garnie.playlist.nom}", it)
+            false
         }
+    }
 
-    /** Lit un `.m3u` choisi par l'utilisateur et en fait une playlist. */
-    suspend fun importerPlaylist(source: Uri, nom: String) = withContext(Dispatchers.IO) {
-        val contenu = contexte.contentResolver.openInputStream(source)
-            ?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@withContext
+    /**
+     * Lit un `.m3u` choisi par l'utilisateur et en fait une playlist.
+     *
+     * Rend le nombre de titres reconnus (à zéro, aucune playlist n'est créée), ou `null` si le fichier
+     * n'a pas pu être lu.
+     */
+    suspend fun importerPlaylist(source: Uri, nom: String): Int? = withContext(Dispatchers.IO) {
+        val contenu = runCatching { contexte.contentResolver.lirePlaylist(source) }.getOrNull()
+            ?: return@withContext null
         val uris = M3u.resoudre(contenu, base.pistes().toutesMaintenant())
         if (uris.isNotEmpty()) creerPlaylist(nom, uris)
+        uris.size
     }
 
     // ------------------------------------------------------------------ statistiques
 
-    fun compterUneLecture(uri: String) {
+    fun compterUneLecture(uri: String, reprise: Long = 0) {
         portee.launch(Dispatchers.IO) {
             base.statistiques().compterUneLecture(uri, System.currentTimeMillis())
+            // Compter remet la reprise à zéro : sur un long titre repris en route, on la repose aussitôt.
+            if (reprise > 0) base.statistiques().enregistrerReprise(uri, reprise)
         }
     }
 
@@ -920,6 +1126,19 @@ class Depot(
 
     fun modifierReglages(bloc: (EtatReglages) -> EtatReglages) {
         portee.launch { reglages.modifier(bloc) }
+    }
+
+    /** Le dossier d'images du diaporama, vide pour les pochettes. L'ancien rend son droit, sauf s'il sert à la musique. */
+    fun choisirDossierDImages(nouveau: String) = portee.launch {
+        val ancien = reglages.flux.first().dossierDiaporama
+        reglages.modifier { it.copy(dossierDiaporama = nouveau) }
+        if (ancien.isEmpty() || ancien == nouveau) return@launch
+        if (base.racines().toutesMaintenant().any { it.uri == ancien }) return@launch
+        runCatching {
+            contexte.contentResolver.releasePersistableUriPermission(
+                Uri.parse(ancien), Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
     }
 
     /** Mémoire de la file en cours, relue au démarrage suivant. */

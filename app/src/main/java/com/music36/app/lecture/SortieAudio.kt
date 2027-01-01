@@ -1,12 +1,22 @@
 package com.music36.app.lecture
 
+import android.os.Build
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
+import com.music36.app.data.EtatReglages
 import com.music36.app.data.formaterFrequence
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * ⚠️ Le décodeur MP3 d'Android 8 plante quand on lui demande du 32 bits flottant, et ferme l'application avec
+ * lui. Avant Android 9, on reste en 16 bits, comme les autres lecteurs.
+ */
+val sortieFlottantePossible: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
+val EtatReglages.sortieEn32Bits: Boolean get() = sortieFlottante && sortieFlottantePossible
 
 /** Ce que le décodeur reçoit vraiment, par opposition à ce que les étiquettes du fichier annoncent. */
 data class InfoSortie(

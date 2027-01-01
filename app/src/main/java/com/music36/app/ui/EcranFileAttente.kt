@@ -21,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,6 +40,7 @@ fun EcranFileAttente() {
     val favoris by actions.depot.favoris.collectAsStateWithLifecycle()
     val enPlaylist by actions.depot.urisEnPlaylist.collectAsStateWithLifecycle()
     val liste = rememberLazyListState()
+    var vidage by remember { mutableStateOf(false) }
 
     LaunchedEffect(etat.index) {
         if (etat.index >= 0 && etat.index < etat.file.size) {
@@ -47,7 +51,7 @@ fun EcranFileAttente() {
     EchafaudageDetail(
         titre = "File d'attente",
         actionsBarre = {
-            IconButton(onClick = { actions.lecteur.viderLaFile() }) {
+            IconButton(onClick = { vidage = true }, enabled = etat.file.isNotEmpty()) {
                 Icon(Icons.Rounded.DeleteSweep, contentDescription = "Vider la file")
             }
         }
@@ -84,16 +88,18 @@ fun EcranFileAttente() {
                             onMenu = { actions.ouvrirMenuPiste(piste) }
                         )
                     }
+                    // ⚠️ Seul ce qui attend se déplace : passé avant le titre en cours, un titre
+                    // disparaissait de la file et n'était jamais joué.
                     Column {
                         IconButton(
                             onClick = { actions.lecteur.deplacerDansLaFile(index, index - 1) },
-                            enabled = index > 0
+                            enabled = index > etat.index + 1
                         ) {
                             Icon(Icons.Rounded.ArrowUpward, "Monter", Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = { actions.lecteur.deplacerDansLaFile(index, index + 1) },
-                            enabled = index < etat.file.lastIndex
+                            enabled = index > etat.index && index < etat.file.lastIndex
                         ) {
                             Icon(Icons.Rounded.ArrowDownward, "Descendre", Modifier.size(18.dp))
                         }
@@ -105,5 +111,16 @@ fun EcranFileAttente() {
             }
             item { Box(Modifier.height(90.dp)) }
         }
+    }
+
+    if (vidage) {
+        DialogueConfirmation(
+            titre = "Vider la file ?",
+            message = "La lecture s'arrête, et la file ne pourra pas être retrouvée. " +
+                "Vos playlists ne changent pas.",
+            libelleConfirmer = "Vider",
+            onConfirmer = { vidage = false; actions.lecteur.viderLaFile() },
+            onFermer = { vidage = false }
+        )
     }
 }

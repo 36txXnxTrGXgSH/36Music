@@ -46,6 +46,8 @@ data class EtatAnalyse(
     val playlistsRetirees: Int = 0,
     /** Dossiers qui n'ont pas répondu : ce qu'ils contenaient est gardé tel quel. */
     val inaccessibles: List<String> = emptyList(),
+    /** Titres retirés parce qu'ils sont plus courts que la durée minimale choisie. */
+    val ecartees: Int = 0,
     val erreur: String? = null
 )
 
@@ -62,6 +64,9 @@ fun resumeAnalyse(etat: EtatAnalyse): String {
         if (etat.ajoutees > 0) add("${etat.ajoutees} titre${pluriel(etat.ajoutees)} ajouté${pluriel(etat.ajoutees)}")
         if (etat.retirees > 0) {
             add("${etat.retirees} titre${pluriel(etat.retirees)} retiré${pluriel(etat.retirees)} (fichiers disparus)")
+        }
+        if (etat.ecartees > 0) {
+            add("${etat.ecartees} titre${pluriel(etat.ecartees)} écarté${pluriel(etat.ecartees)} (durée minimale)")
         }
         if (etat.playlistsAjoutees > 0) {
             add("${etat.playlistsAjoutees} playlist${pluriel(etat.playlistsAjoutees)} importée${pluriel(etat.playlistsAjoutees)}")
@@ -124,6 +129,7 @@ class Analyseur(
         illisibles.set(0)
         _etat.value = EtatAnalyse(enCours = true)
         try {
+            base.pistes().supprimerSansRacine()
             val racines = base.racines().toutesMaintenant().filter { it.active }
             if (racines.isEmpty()) {
                 _etat.value = EtatAnalyse(termineeLe = System.currentTimeMillis())
@@ -132,6 +138,12 @@ class Analyseur(
 
             var ajoutees = 0
             var retirees = 0
+            var ecartees = 0
+            val courts = lireLesCourts()
+            // ⚠️ Android vide le cache quand la place manque, et une base restaurée sur un téléphone neuf
+            // cite des pochettes qu'il n'a pas : sans ce contrôle, elles ne revenaient jamais.
+            dossierPochettes.mkdirs()
+            pochettesEnCache = dossierPochettes.list().orEmpty().toHashSet()
             val playlistsTrouvees = mutableListOf<FichierTrouve>()
             val inaccessibles = mutableListOf<String>()
 
@@ -157,22 +169,32 @@ class Analyseur(
                 inaccessibles += muets.values
 
                 val connues = base.pistes().empreintes(racine.uri).associateBy { it.uri }
+                val minimum = reglages.dureeMinimale * 1000L
                 val aLire = trouves.filter { f ->
-                    val connue = connues[f.uri.toString()]
-                    complet || connue == null ||
-                        connue.dateFichier != f.dateModif || connue.taille != f.taille
+                    val uri = f.uri.toString()
+                    val connue = connues[uri]
+                    complet || if (connue == null) {
+                        // Déjà mesuré, et trop court : inutile de le rouvrir à chaque lancement.
+                        val court = courts[uri]
+                        court == null || court.taille != f.taille || court.date != f.dateModif || court.duree >= minimum
+                    } else {
+                        connue.dateFichier != f.dateModif || connue.taille != f.taille || pochettePerdue(connue)
+                    }
                 }
                 _etat.value = _etat.value.copy(total = _etat.value.total + aLire.size)
 
-                val nouvelles = lireEnParallele(aLire, racine, connues, reglages, imagesDeDossier)
-                if (nouvelles.isNotEmpty()) {
-                    nouvelles.chunked(200).forEach { base.pistes().inserer(it) }
-                }
-                ajoutees += nouvelles.count { connues[it.uri] == null }
+                ajoutees += lireEnParallele(aLire, racine, connues, minimum, reglages, imagesDeDossier, courts)
+
+                val trouvees = trouves.mapTo(HashSet()) { it.uri.toString() }
+                // La durée minimale vaut aussi pour les titres déjà là : ils restaient pour toujours.
+                val tropCourts = connues.values.filter { it.uri in trouvees && it.duree in 1 until minimum }
+                tropCourts.forEach { courts[it.uri] = Court(it.taille, it.dateFichier, it.duree) }
+                tropCourts.map { it.uri }.chunked(400).forEach { base.pistes().supprimer(it) }
+                ecartees += tropCourts.size
 
                 // ⚠️ Un dossier qui n'a pas répondu n'est pas un dossier vide : carte SD retirée ou pas
                 // encore montée. Ses titres restent, avec leur date d'ajout.
-                val disparues = (connues.keys - trouves.map { it.uri.toString() }.toSet())
+                val disparues = (connues.keys - trouvees)
                     .filterNot { uri ->
                         muets.isNotEmpty() && runCatching {
                             val id = DocumentsContract.getDocumentId(Uri.parse(uri))
@@ -184,6 +206,12 @@ class Analyseur(
                     retirees += disparues.size
                 }
             }
+
+            if (courts.isNotEmpty()) garderLesCourts(courts)
+            // Un dossier retiré pendant qu'on le lisait : ses derniers titres viennent d'arriver après lui.
+            base.pistes().supprimerSansRacine()
+            // Avant les playlists : elles doivent retrouver leurs titres sous leur nouvelle adresse.
+            base.suivreLesFichiers()
 
             // ⚠️ Appelé même sans playlist trouvée : c'est aussi là que sont retirées celles
             // dont le fichier a disparu, et zéro fichier trouvé peut vouloir dire qu'on les a
@@ -204,9 +232,11 @@ class Analyseur(
                 playlistsMisesAJour = bilanPlaylists.misesAJour,
                 playlistsRetirees = bilanPlaylists.retirees,
                 inaccessibles = inaccessibles,
+                ecartees = ecartees,
                 fichiersLus = _etat.value.fichiersLus,
                 fichiersVus = _etat.value.fichiersVus
             )
+            if (inaccessibles.isEmpty()) purgerLesPochettes()
             Log.i(TAG, "Analyse terminée en ${System.currentTimeMillis() - debut} ms")
         } catch (e: Exception) {
             Log.e(TAG, "Analyse interrompue", e)
@@ -282,7 +312,9 @@ class Analyseur(
                         _etat.value = _etat.value.copy(fichiersVus = _etat.value.fichiersVus + 1)
                     }
 
-                    nom.substringAfterLast('.', "").lowercase() in EXTENSIONS_PLAYLIST ->
+                    // Un `.pls` n'est pas du M3U : importé, il finissait réécrit dans un format que plus
+                    // aucun lecteur n'y attendait.
+                    nom.substringAfterLast('.', "").lowercase() in EXTENSIONS_M3U ->
                         playlists += FichierTrouve(uri, nom, chemin, taille, dateModif, mime)
 
                     estImage(nom, mime) -> {
@@ -309,10 +341,20 @@ class Analyseur(
         fichiers: List<FichierTrouve>,
         racine: Racine,
         connues: Map<String, Empreinte>,
+        minimum: Long,
         reglages: EtatReglages,
-        images: Map<String, Uri>
-    ): List<Piste> = coroutineScope {
-        val resultat = mutableListOf<Piste>()
+        images: Map<String, Uri>,
+        courts: MutableMap<String, Court>
+    ): Int = coroutineScope {
+        var ajoutees = 0
+        val enAttente = mutableListOf<Piste>()
+        // ⚠️ Rangées au fur et à mesure : la première analyse d'une grande bibliothèque dure des minutes,
+        // et si Android fermait l'application avant la fin, tout était à refaire.
+        suspend fun ranger() {
+            base.pistes().inserer(enAttente)
+            ajoutees += enAttente.count { connues[it.uri] == null }
+            enAttente.clear()
+        }
         // Quatre lectures de front : au-delà, les décodeurs matériels se marchent dessus et le
         // gain disparaît.
         for (paquet in fichiers.chunked(LOT)) {
@@ -336,14 +378,48 @@ class Analyseur(
                     piste
                 }
             }.awaitAll().filterNotNull()
-            resultat += pistes.filter {
-                // Une durée inconnue (0) n'est pas une durée courte : ne pas la filtrer.
-                reglages.dureeMinimale <= 0 || it.duree == 0L ||
-                    it.duree >= reglages.dureeMinimale * 1000L
-            }
+            // Une durée inconnue (0) n'est pas une durée courte : ne pas la filtrer.
+            val (trop, bonnes) = pistes.partition { it.duree in 1 until minimum }
+            trop.forEach { courts[it.uri] = Court(it.taille, it.dateFichier, it.duree) }
+            enAttente += bonnes
+            if (enAttente.size >= RANGEMENT) ranger()
             yield()
         }
-        resultat
+        if (enAttente.isNotEmpty()) ranger()
+        ajoutees
+    }
+
+    /** Un titre plus court que la durée minimale : mesuré une fois, pas à chaque lancement. */
+    private class Court(val taille: Long, val date: Long, val duree: Long)
+
+    private val memoireDesCourts get() = File(contexte.cacheDir, "titres-courts.txt")
+
+    private fun lireLesCourts(): MutableMap<String, Court> = runCatching {
+        memoireDesCourts.readLines().map { it.split('\t') }
+            .associateTo(mutableMapOf()) { (uri, taille, date, duree) ->
+                uri to Court(taille.toLong(), date.toLong(), duree.toLong())
+            }
+    }.getOrElse { mutableMapOf() }
+
+    private fun garderLesCourts(courts: Map<String, Court>) {
+        runCatching {
+            memoireDesCourts.writeText(
+                courts.entries.joinToString("\n") { (uri, c) -> "$uri\t${c.taille}\t${c.date}\t${c.duree}" }
+            )
+        }
+    }
+
+    private var pochettesEnCache: Set<String> = emptySet()
+
+    private fun pochettePerdue(connue: Empreinte): Boolean =
+        connue.pochette?.startsWith("file:") == true &&
+            connue.pochette.substringAfterLast('/') !in pochettesEnCache
+
+    /** Les pochettes que plus aucun titre ne montre : album corrigé, jaquette changée, titre effacé. */
+    private suspend fun purgerLesPochettes() {
+        val utiles = base.pistes().toutesMaintenant()
+            .mapNotNullTo(HashSet()) { it.pochette?.substringAfterLast('/') }
+        dossierPochettes.listFiles()?.filter { it.name !in utiles }?.forEach { it.delete() }
     }
 
     private fun lireMetadonnees(
@@ -371,7 +447,10 @@ class Analyseur(
 
         try {
             lecteur.setDataSource(contexte, fichier.uri)
-            fun cle(k: Int) = runCatching { lecteur.extractMetadata(k) }.getOrNull()?.trim().orEmpty()
+            // ⚠️ Bornée : au-delà de 2 Mo, une ligne ne se relit plus de la base, et une seule étiquette
+            // démesurée vidait toute la bibliothèque.
+            fun cle(k: Int) = runCatching { lecteur.extractMetadata(k) }.getOrNull()
+                ?.trim()?.take(ETIQUETTE_MAXIMALE)?.let(::reparerAccents).orEmpty()
 
             titre = cle(MediaMetadataRetriever.METADATA_KEY_TITLE)
             artiste = cle(MediaMetadataRetriever.METADATA_KEY_ARTIST)
@@ -589,14 +668,16 @@ class Analyseur(
         if (octets != null && octets.isNotEmpty()) {
             val nom = empreinte(fichier.chemin + '|' + cleAlbum + '|' + octets.size) + ".jpg"
             val cible = File(dossierPochettes, nom)
-            if (!cible.exists()) {
-                runCatching { ecrireVignette(octets, cible) }.onFailure { cible.delete() }
+            // ⚠️ Mémoire pleine, la vignette ne s'écrit pas : on retient quand même son adresse, et le prochain
+            // lancement la refera. Retenir « pas de pochette » la perdait pour de bon.
+            if (cible.exists() || runCatching { ecrireVignette(octets, cible) }.isSuccess) {
+                return Uri.fromFile(cible).toString()
             }
-            if (cible.exists()) return Uri.fromFile(cible).toString()
         }
         return null
     }
 
+    /** Échoue si l'image ne se lit pas ; une écriture ratée, elle, se retentera. */
     private fun ecrireVignette(octets: ByteArray, cible: File) {
         val mesure = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(octets, 0, octets.size, mesure)
@@ -607,8 +688,13 @@ class Analyseur(
         val options = BitmapFactory.Options().apply { inSampleSize = echelle }
         val image = BitmapFactory.decodeByteArray(octets, 0, octets.size, options)
             ?: throw IllegalStateException("pochette indécodable")
-        cible.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        // Écrite à côté puis renommée : coupée en route, une moitié d'image resservait pour toujours.
+        val brouillon = File(cible.path + ".${Thread.currentThread().id}.tmp")
+        val entiere = runCatching {
+            brouillon.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        }.getOrDefault(false)
         image.recycle()
+        if (!entiere || !brouillon.renameTo(cible)) brouillon.delete()
     }
 
     /** Reprend les `.m3u` trouvés dans les dossiers analysés et en fait de vraies playlists. */
@@ -624,6 +710,8 @@ class Analyseur(
         reglages: EtatReglages
     ): BilanPlaylists {
         val pistes = base.pistes().toutesMaintenant()
+        val parNom = M3u.index(pistes)
+        val dateAjouts = pistes.associate { it.uri to it.dateAjout }
         // ⚠️ Ce que l'application a elle-même exporté n'est pas réimporté : ce sont des copies
         // de playlists déjà présentes, et les relire les ferait toutes apparaître en double.
         val exportes = dossiersExportesDe(reglages).mapNotNull { dossier ->
@@ -643,7 +731,9 @@ class Analyseur(
             .associateByTo(mutableMapOf()) { cleDeFichier(it.source!!) }
         // Un même fichier atteint par deux dossiers surveillés n'est lu qu'une fois.
         for (fichier in fichiers.distinctBy { cleDeFichier(it.uri.toString()) }) {
-            if (exportes.any { dossier ->
+            // ⚠️ Sauf s'il porte une playlist : recréée sous le nom d'une playlist supprimée, elle ne suivait
+            // plus son fichier.
+            if (cleDeFichier(fichier.uri.toString()) !in parFichier && exportes.any { dossier ->
                     runCatching {
                         contient(dossier, DocumentsContract.getDocumentId(fichier.uri))
                     }.getOrDefault(false)
@@ -652,35 +742,95 @@ class Analyseur(
                 continue
             }
             runCatching {
-                val contenu = contexte.contentResolver.openInputStream(fichier.uri)
-                    ?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return@runCatching
-                val uris = M3u.resoudre(contenu, pistes)
-                if (uris.isEmpty()) return@runCatching
-                val source = fichier.uri.toString()
-                val empreinte = "${fichier.taille}:${fichier.dateModif}"
-                val existante = parFichier[cleDeFichier(source)]
-
-                // ⚠️ **On ne relit le fichier que s'il a changé.** Auparavant, chaque analyse
-                // remplaçait le contenu de la playlist par celui du fichier : un titre retiré
-                // dans l'application revenait au scan suivant, en silence.
-                if (existante != null && existante.empreinte == empreinte) return@runCatching
-
-                val id = existante?.id ?: base.playlists().creer(
-                    Playlist(
-                        nom = fichier.nom.substringBeforeLast('.'),
-                        dateCreation = System.currentTimeMillis(),
-                        source = source,
-                        empreinte = empreinte
-                    )
-                )
-                if (existante == null) ajoutees++ else misesAJour++
-                base.playlists().remplacerContenu(id, uris)
-                base.playlists().marquerEmpreinte(id, empreinte)
-                // Connue pour la suite de cette analyse, même si elle vient d'être créée.
-                base.playlists().parId(id)?.let { parFichier[cleDeFichier(source)] = it }
+                verrouPlaylists.withLock {
+                    when (importer(fichier, parNom, dateAjouts, parFichier, reglages.repercuterM3u)) {
+                        true -> ajoutees++
+                        false -> misesAJour++
+                        null -> Unit
+                    }
+                }
             }.onFailure { Log.w(TAG, "Playlist ignorée : ${fichier.nom}", it) }
         }
         return BilanPlaylists(ajoutees, misesAJour, retirerLesPlaylistsDisparues(fichiers))
+    }
+
+    /**
+     * Lit un fichier et met sa playlist à jour : `true` si elle vient de naître, `false` si elle a
+     * changé, `null` s'il n'y avait rien à faire.
+     *
+     * ⚠️ **On ne relit le fichier que s'il a changé.** Auparavant, chaque analyse remplaçait le contenu
+     * de la playlist par celui du fichier : un titre retiré dans l'application revenait au scan suivant,
+     * en silence. L'empreinte retient aussi combien de titres manquaient : copiés après leur playlist,
+     * ils n'y entraient jamais.
+     */
+    private suspend fun importer(
+        fichier: FichierTrouve,
+        parNom: Map<String, List<Piste>>,
+        dateAjouts: Map<String, Long>,
+        parFichier: MutableMap<String, Playlist>,
+        repercuter: Boolean
+    ): Boolean? {
+        val playlists = base.playlists()
+        val source = fichier.uri.toString()
+        val cle = cleDeFichier(source)
+        // Relue maintenant : elle a pu changer depuis le début de l'analyse.
+        val existante = parFichier[cle]?.let { playlists.parId(it.id) }
+        if (existante?.source != null && existante.source != source) {
+            val ancienne = Uri.parse(existante.source)
+            val resolveur = contexte.contentResolver
+            // L'ancienne adresse ne répond plus (dossier retiré), ou n'est qu'une adresse isolée, dont le
+            // droit d'écrire se perd au premier changement de nom : la playlist passe par le dossier.
+            if (!resolveur.repond(ancienne) ||
+                (!DocumentsContract.isTreeUri(ancienne) && resolveur.peutEcrire(fichier.uri))
+            ) {
+                playlists.marquerSource(existante.id, source, existante.empreinte)
+            }
+        }
+        // Une réécriture a été coupée : c'est la base qui a raison, et le ménage refera le fichier.
+        if (existante != null && copieAvantEcriture(contexte, existante.id).exists()) return null
+
+        // Un titre rangé ailleurs depuis l'ordinateur a changé d'adresse : le fichier désigne toujours son nom,
+        // mais le lien en base était mort, et il quittait la playlist à l'écran.
+        fun nomDe(adresse: String) = nomDeFichierLisible(cleDeFichier(adresse)).lowercase()
+        val avant = existante?.let { playlists.liens(it.id).sortedBy { l -> l.position }.map { l -> l.uri } }.orEmpty()
+        val egares = avant.filterTo(HashSet()) { it !in dateAjouts && nomDe(it) in parNom }
+
+        val etat = "${fichier.taille}:${fichier.dateModif}"
+        if (existante?.empreinte == "$etat?0" && egares.isEmpty()) return null
+        val contenu = contexte.contentResolver.lirePlaylist(fichier.uri) ?: return null
+        val entrees = M3u.lire(contenu, parNom, fichier.chemin)
+        val uris = entrees.mapNotNull { it.uri }
+        if (uris.isEmpty()) return null
+        val empreinte = "$etat?${M3u.manquantes(entrees)}"
+        if (existante?.empreinte == empreinte && egares.isEmpty()) return null
+
+        // Le fichier n'a pas bougé, la bibliothèque si : seuls les titres arrivés depuis entrent.
+        if (existante != null && existante.empreinte?.substringBefore('?') == etat) {
+            // ⚠️ La 7.1 ne retenait pas ce qui manquait. Là où le fichier ne pouvait pas suivre la playlist, un
+            // titre absent a aussi pu être retiré exprès : dans le doute, il ne revient pas.
+            val sur = '?' in existante.empreinte || (repercuter && contexte.contentResolver.peutEcrire(fichier.uri))
+            val nouveaux = uris.filterTo(HashSet()) {
+                (dateAjouts[it] ?: 0) > existante.dateCreation && (sur || egares.any { e -> nomDe(e) == nomDe(it) })
+            }
+            val revenus = nouveaux.filter { it !in avant }.mapTo(HashSet(), ::nomDe)
+            val complete = M3u.completer(avant, uris, nouveaux).filterNot { it in egares && nomDe(it) in revenus }
+            if (complete != avant) playlists.remplacerContenu(existante.id, complete)
+            playlists.marquerEmpreinte(existante.id, empreinte)
+            return if (complete != avant) false else null
+        }
+
+        val id = existante?.id ?: playlists.creer(
+            Playlist(
+                nom = fichier.nom.substringBeforeLast('.'),
+                dateCreation = System.currentTimeMillis(),
+                source = source
+            )
+        )
+        playlists.remplacerContenu(id, uris)
+        playlists.marquerEmpreinte(id, empreinte)
+        // Connue pour la suite de cette analyse, même si elle vient d'être créée.
+        playlists.parId(id)?.let { parFichier[cle] = it }
+        return existante == null
     }
 
     /**
@@ -693,15 +843,21 @@ class Analyseur(
      * elles ne sont jamais concernées.
      */
     private suspend fun retirerLesPlaylistsDisparues(trouvees: List<FichierTrouve>): Int {
-        val sourcesVues = trouvees.map { it.uri.toString() }.toHashSet()
+        // Des documents, pas des adresses : le même fichier en a plusieurs.
+        val sourcesVues = trouvees.mapTo(HashSet()) { cleDeFichier(it.uri.toString()) }
         var retirees = 0
         base.playlists().toutesMaintenant()
-            .filter { it.source != null && it.source !in sourcesVues }
+            .filter { it.source != null && cleDeFichier(it.source) !in sourcesVues }
             .forEach { playlist ->
                 val source = playlist.source ?: return@forEach
                 if (!contexte.contentResolver.aDisparu(Uri.parse(source))) return@forEach
-                base.playlists().viderContenu(playlist.id)
-                base.playlists().supprimer(playlist.id)
+                // Créée ou déplacée pendant qu'on regardait : ce n'est plus la même.
+                val partie = verrouPlaylists.withLock {
+                    (base.playlists().parId(playlist.id)?.source == source).also {
+                        if (it) base.playlists().effacer(playlist.id)
+                    }
+                }
+                if (!partie) return@forEach
                 retirees++
                 Log.i(TAG, "Playlist retirée, fichier disparu : ${playlist.nom}")
             }
@@ -717,6 +873,8 @@ class Analyseur(
         private const val TAG = "36Music/Analyse"
         private const val PROFONDEUR_MAX = 24
         private const val LOT = 4
+        private const val RANGEMENT = 400
+        private const val ETIQUETTE_MAXIMALE = 500
         private const val POCHETTE_MAX = 720
 
         /** Extensions acceptées, au-delà de ce que le type MIME du fournisseur annonce. */
@@ -726,7 +884,9 @@ class Analyseur(
             "webm", "amr", "awb", "3gp", "3gpp", "dsf", "dff", "wv", "mpc", "ac3", "eac3",
             "tta", "ra", "mid", "midi", "xmf", "ota", "imy", "mp2", "mpga", "caf", "au", "snd"
         )
+        /** Ce qui n'est pas de la musique, même annoncé comme de l'audio. */
         val EXTENSIONS_PLAYLIST = setOf("m3u", "m3u8", "pls")
+        val EXTENSIONS_M3U = setOf("m3u", "m3u8")
 
         /** Conteneurs qui peuvent abriter plusieurs codecs : leur extension ne dit rien. */
         /**
@@ -838,3 +998,21 @@ fun estUnAacInvraisemblable(format: String, nomFichier: String, debit: Int): Boo
     format.equals("AAC", ignoreCase = true) &&
         nomFichier.substringAfterLast('.', "").lowercase() in Analyseur.EXTENSIONS_MP4 &&
         debit > Analyseur.DEBIT_AAC_MAXIMUM
+
+/**
+ * Android prend parfois une étiquette très courte pour du texte de Windows, alors qu'elle est en UTF-8 :
+ * « Île » devient « ÃŽle ». On refait le chemin à l'envers ; un texte juste n'y survit pas, et reste tel quel.
+ */
+internal fun reparerAccents(texte: String): String {
+    if (texte.all { it.code < 0x80 }) return texte
+    val octets = ByteArray(texte.length)
+    texte.forEachIndexed { i, c ->
+        octets[i] = when {
+            c.code < 0x100 -> c.code.toByte()
+            else -> c.toString().toByteArray(WINDOWS).single().also { if (it == '?'.code.toByte()) return texte }
+        }
+    }
+    return runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(octets)).toString() }.getOrDefault(texte)
+}
+
+private val WINDOWS = charset("windows-1252")

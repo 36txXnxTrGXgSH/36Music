@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.music36.app.jeux.Des
+import com.music36.app.visuels.LecteurDImages
 import java.io.File
 
 /**
@@ -60,15 +61,8 @@ internal object FondBibliotheque {
                 }
             }
         }
-        val mesure = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contexte.contentResolver.openInputStream(source)?.use {
-            BitmapFactory.decodeStream(it, null, mesure)
-        }
-        var pas = 1
-        while (maxOf(mesure.outWidth, mesure.outHeight) / pas > COTE_MAX) pas *= 2
-        return contexte.contentResolver.openInputStream(source)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = pas })
-        }
+        // Avant Android 9, le lecteur du diaporama : il remet lui aussi la photo dans le bon sens.
+        return LecteurDImages(contexte, COTE_MAX).run { lire(source.toString(), COTE_MAX).also { fermer() } }
     }
 
     /** Des rayonnages le soir, sous une lampe de lecture. */

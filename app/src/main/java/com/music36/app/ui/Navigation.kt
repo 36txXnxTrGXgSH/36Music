@@ -1,6 +1,7 @@
 package com.music36.app.ui
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 
 /** Les écrans empilables au-dessus de la page principale. */
@@ -33,6 +34,9 @@ sealed interface Ecran {
  */
 object EtatAccueil {
     var page: Int = -1
+
+    /** Le texte cherché : il attend, lui aussi, qu'on revienne du résultat ouvert. */
+    val requete = mutableStateOf("")
     private val listes = mutableMapOf<String, androidx.compose.foundation.lazy.LazyListState>()
 
     fun liste(cle: String): androidx.compose.foundation.lazy.LazyListState =

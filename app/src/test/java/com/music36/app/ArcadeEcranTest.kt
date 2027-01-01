@@ -189,6 +189,9 @@ class ArcadeEcranTest {
         assertTrue(image.width >= 600 && image.height >= 600)
     }
 
+    /** ⚠️ Sous Windows, `Uri.fromFile` perd le chemin dès qu'on l'écrit en toutes lettres. */
+    private fun adresse(f: File) = android.net.Uri.parse("file:///" + f.path.replace('\\', '/').trimStart('/'))
+
     /** Sur Android 8 : le décodeur des versions suivantes n'existe pas dans ce simulateur. */
     @Test @Config(sdk = [26])
     fun `une image choisie remplace celle d'origine, un faux fichier est refuse`() {
@@ -196,14 +199,35 @@ class ArcadeEcranTest {
         Bitmap.createBitmap(3_000, 1_000, Bitmap.Config.ARGB_8888).also { b ->
             source.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        assertTrue(FondBibliotheque.choisir(app, android.net.Uri.fromFile(source)))
+        assertTrue(FondBibliotheque.choisir(app, adresse(source)))
         val gardee = FondBibliotheque.charger(app)
         assertTrue("${gardee.width}", gardee.width <= 1_440)
         source.writeText("ceci n'est pas une image")
-        assertFalse(FondBibliotheque.choisir(app, android.net.Uri.fromFile(source)))
+        assertFalse(FondBibliotheque.choisir(app, adresse(source)))
         assertTrue("l'ancienne reste", FondBibliotheque.fichier(app).exists())
         FondBibliotheque.retirer(app)
         assertFalse(FondBibliotheque.fichier(app).exists())
+    }
+
+    /** Avant Android 9, rien ne redresse la photo à notre place. */
+    @Test @Config(sdk = [26])
+    fun `une photo prise debout reste debout`() {
+        val source = File(app.cacheDir, "portrait.jpg")
+        Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888).also { b ->
+            source.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        }
+        // Le sens de prise de vue, tel qu'un appareil photo l'écrit juste après l'en-tête : un quart de tour.
+        val sens = intArrayOf(
+            0xFF, 0xE1, 0, 34, 'E'.code, 'x'.code, 'i'.code, 'f'.code, 0, 0, 'M'.code, 'M'.code, 0, 42, 0, 0, 0, 8,
+            0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0
+        ).map { it.toByte() }.toByteArray()
+        val octets = source.readBytes()
+        // Android 8 ne cherche pas le sens d'un fichier de moins de cinq mille octets : on le rallonge.
+        source.writeBytes(octets.copyOf(2) + sens + octets.copyOfRange(2, octets.size) + ByteArray(5_000))
+        assertTrue(FondBibliotheque.choisir(app, adresse(source)))
+        val gardee = FondBibliotheque.charger(app)
+        assertEquals("largeur et hauteur", 20 to 40, gardee.width to gardee.height)
+        FondBibliotheque.retirer(app)
     }
 
     // ------------------------------------------------------------------- petits et grands écrans

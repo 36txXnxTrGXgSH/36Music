@@ -36,7 +36,7 @@ class DecodeurAlacExo(
 ) {
     private val moteur = DecodeurAlac(config)
     private val echantillons = ShortArray(config.frameLength * maxOf(config.canaux, 1))
-    private val trame = ByteArray(config.maxFrameBytes.coerceAtLeast(tailleInitiale))
+    private var trame = ByteArray(config.maxFrameBytes.coerceAtLeast(tailleInitiale))
 
     init {
         setInitialInputBufferSize(tailleInitiale)
@@ -65,9 +65,8 @@ class DecodeurAlacExo(
         return try {
             val donnees = entree.data ?: return null
             val taille = donnees.limit()
-            if (taille > trame.size) {
-                return ExceptionAlac("Trame ALAC de $taille octets, au-delà du maximum annoncé")
-            }
+            // Zéro dans l'en-tête veut dire « inconnu » : la réserve grandit avec la trame.
+            if (taille > trame.size) trame = ByteArray(taille)
             donnees.position(0)
             donnees.get(trame, 0, taille)
 
@@ -112,6 +111,9 @@ class RendererAlac(
         // tout de suite plutôt que de décoder pour rien.
         if (!sinkSupportsFormat(formatPcm(format))) return C.FORMAT_UNSUPPORTED_SUBTYPE
         if (format.cryptoType != C.CRYPTO_TYPE_NONE) return C.FORMAT_UNSUPPORTED_DRM
+        // Le reste revient au décodeur du téléphone, s'il en a un : ici, un 5.1 ne rendait qu'un bourdonnement.
+        val config = format.initializationData.firstOrNull()?.let(ConfigAlac::lire)
+        if (config != null && !config.priseEnCharge) return C.FORMAT_UNSUPPORTED_SUBTYPE
         return C.FORMAT_HANDLED
     }
 

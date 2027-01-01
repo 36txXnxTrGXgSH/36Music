@@ -185,7 +185,7 @@ internal object Decodage {
     ): Boolean {
         val entete = format.getByteBuffer("csd-0") ?: return false
         val cookie = ByteArray(entete.remaining()).also { entete.get(it) }
-        val config = ConfigAlac.lire(cookie) ?: return false
+        val config = ConfigAlac.lire(cookie)?.takeIf { it.priseEnCharge } ?: return false
         val moteur = DecodeurAlac(config)
         sortie.regler(
             MediaFormat.createAudioFormat("audio/raw", config.echantillonnage, config.canaux)
@@ -223,8 +223,9 @@ internal object Decodage {
         format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 256 * 1024)
         // Les rappels ne font que déposer : tout le travail reste sur le fil d'analyse.
         val evenements = LinkedBlockingQueue<() -> Boolean>()
-        val rappels = HandlerThread("36Music-decodeur").apply { start() }
+        // ⚠️ Le décodeur d'abord : s'il n'existe pas, le fil des rappels resterait en vie derrière lui.
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+        val rappels = HandlerThread("36Music-decodeur").apply { start() }
         try {
             val trame = ByteBuffer.allocateDirect(256 * 1024)
             var fini = false

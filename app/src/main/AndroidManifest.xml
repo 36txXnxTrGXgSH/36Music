@@ -40,7 +40,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@style/Theme.Music36">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -89,8 +89,9 @@
             </intent-filter>
         </service>
 
+        <!-- Le bouton « lecture » du casque, application fermée : il relance la file d'hier. -->
         <receiver
-            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:name=".lecture.BoutonDuCasque"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

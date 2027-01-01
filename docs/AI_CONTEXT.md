@@ -1,6 +1,6 @@
 # Contexte pour reprendre 36Music
 
-> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : le minimum pour modifier le code sans rien casser.
+> **01/01/2027 · 36Music 7.2 (versionCode 56)** · Périmètre : le minimum pour modifier le code sans rien casser.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS_LOG.md](DECISIONS_LOG.md) · [DEV_SETUP.md](DEV_SETUP.md)
 
 ## En cinq lignes
@@ -28,13 +28,15 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 | --- | --- |
 | `Music36App.kt` | le conteneur ; impose la vue Rétro à l'installation |
 | `lecture/ServiceLecture.kt` | ExoPlayer, session, fondu, volume égalisé, mémoire de session |
+| `lecture/BoutonDuCasque.kt` | le bouton du casque quand l'application est fermée |
 | `lecture/Enchaineur.kt` | le second lecteur du fondu enchaîné |
 | `lecture/Lecteur.kt` | commandes, file affichée, historique, minuteur |
 | `lecture/EcouteSon.kt` | copie du son décodé, pour les animations |
 | `lecture/platine/` | le vinyle que l'on scratche : physique, son, relais avec ExoPlayer |
 | `lecture/alac/DecodeurAlac.kt` | décodeur ALAC maison |
 | `data/Analyseur.kt` | parcours SAF, étiquettes, pochettes, import M3U |
-| `data/Depot.kt` | flux de l'interface, playlists et réécriture des `.m3u8` |
+| `data/Depot.kt` | flux de l'interface, gestes sur les playlists |
+| `data/M3u.kt` · `data/FichiersPlaylists.kt` | lire et réécrire un `.m3u8` sans rien en perdre |
 | `data/Base.kt` · `data/Modeles.kt` | Room et migrations · types et fonctions pures |
 | `data/Reglages.kt` | tous les réglages (`EtatReglages`) |
 | `ui/retro/EcranRetro.kt` | pile de menus, gestes, assemblage |
@@ -53,7 +55,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 - À chaque version : `versionCode`, `versionName` et une entrée en tête de `data/Nouveautes.kt`
   (`NouveautesTest` l'exige).
 
-## Treize pièges
+## Dix-huit pièges
 
 1. **Un dossier muet n'est pas un dossier vide** : carte SD retirée ou pas encore montée. Ne rien effacer
    sans passer par `aDisparu` (`data/CheminSaf.kt`).
@@ -74,6 +76,18 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
     et `EtatLecture.enLecture` en tiennent compte ; ne pas lire le contrôleur directement.
 13. **Jamais `wm size` ni `wm density` sur un vrai téléphone** : le lanceur se croit sur une tablette et
     réorganise les icônes. Simuler les formats avec Robolectric.
+14. **Un `.m3u8` appartient à l'utilisateur** : n'y réécrire que par `M3u.reecrire`, sous `verrouPlaylists`
+    (`Depot.sousVerrou`), et **après** `reprendreLeFichier` : l'ordinateur a pu le changer entre-temps. Ce que
+    36Music ne reconnaît pas reste à sa place.
+15. **Un geste commencé va au bout** : `sousVerrou` ne s'annule pas quand l'écran se ferme. Dans un écran,
+    `rememberPortee()` et non `rememberCoroutineScope()` : elle dit l'échec au lieu de fermer l'application.
+16. **Le sélecteur d'Android peut recréer l'écran** : ce qu'il doit rapporter attend dans
+    `Music36App.demandes`, pas dans un `remember`.
+17. **Passer au titre suivant efface l'erreur** : ce qu'il faut annoncer malgré tout passe par `Lecteur.avis`.
+18. **Réveillé par un casque, le service est seul** : ni écran, ni `Lecteur` (`Music36App.lecteurOuvert`). Ce que
+    `Lecteur` fait après une erreur, le service doit alors le faire lui-même.
+19. **Jamais de sortie 32 bits sous Android 8** : son décodeur MP3 en plante et ferme l'application. Passer par
+    `sortieEn32Bits`, jamais par `reglages.sortieFlottante` seul.
 
 ## Commandes
 
@@ -87,6 +101,6 @@ MUSIC36_CAPTURES=/dossier ./gradlew testDebugUnitTest --tests '*CapturesPresenta
 ## Glossaire
 
 **Racine** : dossier désigné par l'utilisateur. **Vue** : ce que montre le lecteur (pochette, animation,
-paroles). **Cran** : un pas de molette, 1/96 de tour. **Carte** : ce qu'on sait du son d'un titre
+paroles). **Cran** : un pas de molette, 1/24 de tour. **Carte** : ce qu'on sait du son d'un titre
 (`CarteMorceau`). **Empreinte** : taille et date, pour savoir si un fichier a changé. **Relief** : rendu
 OpenGL ES 3. **Orpheline** : titre rangé dans aucune playlist.

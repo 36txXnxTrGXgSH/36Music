@@ -38,7 +38,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.lecture.EcouteSon
@@ -54,6 +57,7 @@ import com.music36.app.visuels.Entree
 import com.music36.app.visuels.JOURNAL
 import com.music36.app.visuels.LecteurDImages
 import com.music36.app.visuels.Moteur
+import com.music36.app.visuels.SCENES
 import com.music36.app.visuels.Visuel
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -137,16 +141,18 @@ private fun lirePochette(contexte: Context, chemin: String): PochetteLue? {
 
 /**
  * Les images du diaporama : celles du dossier choisi, sinon les pochettes de la bibliothèque, celle du
- * morceau en tête.
+ * morceau en tête. `null` tant que le dossier se lit, ou si elles ne sont pas [utile]s.
  */
 @UnstableApi
 @Composable
-private fun imagesDuDiaporama(utile: Boolean, dossier: String, pochette: String?): List<String> {
+internal fun imagesDuDiaporama(utile: Boolean, dossier: String, pochette: String?): List<String>? {
     val actions = LocalActions.current
     val contexte = LocalContext.current
-    val duDossier by produceState<List<String>>(emptyList(), utile, dossier) {
-        value = if (!utile || dossier.isEmpty()) emptyList()
-        else withContext(Dispatchers.IO) { DossierDImages.lister(contexte, dossier) }
+    val duDossier by produceState<List<String>?>(null, utile, dossier) {
+        value = null
+        if (utile && dossier.isNotEmpty()) {
+            value = withContext(Dispatchers.IO) { DossierDImages.lister(contexte, dossier) }
+        }
     }
     val pistes by actions.depot.pistes.collectAsState()
     val pochettes by produceState<List<String>>(emptyList(), utile, dossier, pistes) {
@@ -154,8 +160,8 @@ private fun imagesDuDiaporama(utile: Boolean, dossier: String, pochette: String?
             pistes.mapNotNull { it.pochette }.distinct().shuffled().take(400)
         }
     }
-    return remember(duDossier, pochettes, dossier, pochette) {
-        if (dossier.isNotEmpty()) duDossier
+    return remember(utile, duDossier, pochettes, dossier, pochette) {
+        if (!utile) null else if (dossier.isNotEmpty()) duDossier
         else listOfNotNull(pochette) + pochettes.filter { it != pochette }
     }
 }
@@ -225,20 +231,20 @@ internal fun VueVisuels(
         }
     }
     // Un appareil qui chauffe calcule moins finement : il refroidit sans que l'animation s'arrête.
-    if (Build.VERSION.SDK_INT >= 29) LaunchedEffect(rendu) {
-        val energie = contexte.getSystemService(Context.POWER_SERVICE) as PowerManager
-        while (isActive) {
-            rendu.entree.chaleur = energie.currentThermalStatus
-            delay(3_000)
-        }
+    if (Build.VERSION.SDK_INT >= 29) {
+        val energie = remember { contexte.getSystemService(Context.POWER_SERVICE) as PowerManager }
+        ReleveRegulier { rendu.entree.chaleur = energie.currentThermalStatus }
     }
 
     var cadence by remember { mutableIntStateOf(60) }
     var dessus by remember { mutableStateOf(emptyList<Dessus>()) }
     var sansImage by remember { mutableStateOf(false) }
     val pas = remember { floatArrayOf(0f) }
+    // Au retour dans l'application, le contexte d'OpenGL peut être neuf : tout est à redessiner.
+    var retours by remember { mutableIntStateOf(0) }
     val image = horlogeDImages(
-        demande, etat.enLecture, enMain, piste?.uri, carte, images, pochette, imagesParSeconde = cadence
+        demande, etat.enLecture, enMain, piste?.uri, carte, images, pochette, retours,
+        imagesParSeconde = cadence, auMoins = 15
     ) { dt ->
         rendu.entree.position = actions.lecteur.positionExacte() / 1_000.0
         rendu.entree.allure = platine.vitesse.coerceIn(-4f, 4f)
@@ -252,6 +258,7 @@ internal fun VueVisuels(
     LifecycleStartEffect(vue) {
         vue.onResume()
         vue.requestRender()
+        retours++
         onStopOrDispose { vue.onPause() }
     }
 
@@ -310,8 +317,27 @@ internal fun VueVisuels(
     }
 }
 
-private fun montreDesImages(d: Demande): Boolean = when (d) {
-    Demande.Automatique -> true
+/**
+ * [relever], toutes les trois secondes tant que l'application est visible.
+ *
+ * ⚠️ Application cachée, Compose retient les images mais pas `delay` : les relevés continueraient écran
+ * éteint, pendant des heures de musique.
+ */
+@Composable
+internal fun ReleveRegulier(relever: () -> Unit) {
+    val cycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(cycle) {
+        cycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                relever()
+                delay(3_000)
+            }
+        }
+    }
+}
+
+internal fun montreDesImages(d: Demande): Boolean = when (d) {
+    Demande.Automatique -> SCENES.any { s -> s.couches.any { it.visuel == Visuel.DIAPORAMA } }
     is Demande.Une -> d.visuel == Visuel.DIAPORAMA
     is Demande.UneScene -> d.scene.couches.any { it.visuel == Visuel.DIAPORAMA }
 }

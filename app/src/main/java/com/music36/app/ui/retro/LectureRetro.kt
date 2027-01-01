@@ -39,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.music36.app.data.formaterDuree
 import com.music36.app.lecture.SortieAudio
+import com.music36.app.ui.rememberPortee
 import com.music36.app.ui.LocalActions
 import com.music36.app.ui.LocalEtatLecture
 import com.music36.app.ui.Pochette
@@ -210,7 +210,7 @@ internal fun EcranLectureRetro(
 ) {
     val actions = LocalActions.current
     val etat = LocalEtatLecture.current
-    val portee = rememberCoroutineScope()
+    val portee = rememberPortee()
     val favoris by actions.depot.favoris.collectAsStateWithLifecycle()
     val sortieDecodee by SortieAudio.info.collectAsStateWithLifecycle()
     val materiel by SortieAudio.materiel.collectAsStateWithLifecycle()

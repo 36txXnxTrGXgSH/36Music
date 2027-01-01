@@ -164,10 +164,13 @@ internal class MoteurAnimation {
  *
  * ⚠️ Beaucoup de téléphones affichent 120 images par seconde : dessiner à cette allure doublerait la
  * consommation sans que l'œil gagne rien ici. Et quand rien ne bouge plus, elle s'arrête.
+ *
+ * [auMoins] : les images données d'office à chaque départ. Le fil d'OpenGL ne dit qu'il bouge qu'après avoir
+ * vu la demande ; arrêtée avant, l'horloge laisserait l'ancienne image à l'écran.
  */
 @Composable
 internal fun horlogeDImages(
-    vararg cles: Any?, imagesParSeconde: Int = 60, avancer: (Float) -> Boolean
+    vararg cles: Any?, imagesParSeconde: Int = 60, auMoins: Int = 1, avancer: (Float) -> Boolean
 ): LongState {
     // Deux millisecondes de marge : l'écran ne tombe jamais pile sur la cadence voulue.
     val ecart = 1_000_000_000L / imagesParSeconde - 2_600_000L
@@ -175,6 +178,7 @@ internal fun horlogeDImages(
     LaunchedEffect(*cles, imagesParSeconde) {
         var avant = 0L
         var continuer = true
+        var restent = auMoins
         // Sous cinquante images par seconde, on dort entre deux : attendre chaque battement de l'écran
         // réveillait le fil principal jusqu'à 120 fois par seconde pour rien.
         val sommeil = if (imagesParSeconde < 50) 1_000L / imagesParSeconde - 14L else 0L
@@ -183,7 +187,7 @@ internal fun horlogeDImages(
             withFrameNanos { t ->
                 if (avant == 0L) avant = t - 16_000_000L
                 if (t - avant >= ecart) {
-                    continuer = avancer(((t - avant) / 1e9f).coerceAtMost(0.1f))
+                    continuer = avancer(((t - avant) / 1e9f).coerceAtMost(0.1f)) || --restent > 0
                     avant = t
                     image.longValue = t
                 }

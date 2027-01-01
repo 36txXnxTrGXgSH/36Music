@@ -82,16 +82,32 @@ data class Paroles(val synchronisees: Boolean, val lignes: List<LigneParoles>) {
             return if (utiles.isEmpty()) null else Paroles(synchronisees = false, lignes = utiles)
         }
 
-        /** Décode les octets d'un `.lrc` : UTF-8, sinon l'encodage Windows des vieux fichiers. */
+        /**
+         * Décode les octets d'un `.lrc` ou d'un `.m3u` : UTF-8, sinon l'encodage Windows des vieux fichiers.
+         *
+         * ⚠️ Décidé **ligne par ligne** : une seule ligne ajoutée par un vieux logiciel faisait relire tout le
+         * fichier en codage Windows, et la playlist perdait tous ses titres accentués.
+         */
         fun decoder(octets: ByteArray): String = when {
             octets.size >= 2 && octets[0] == 0xFF.toByte() && octets[1] == 0xFE.toByte() ->
                 String(octets, 2, octets.size - 2, Charsets.UTF_16LE)
             octets.size >= 2 && octets[0] == 0xFE.toByte() && octets[1] == 0xFF.toByte() ->
                 String(octets, 2, octets.size - 2, Charsets.UTF_16BE)
-            else -> runCatching {
-                Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(octets)).toString()
-            }.getOrElse { String(octets, charset("windows-1252")) }
+            else -> enUtf8(octets) ?: buildString {
+                var debut = 0
+                while (debut < octets.size) {
+                    var fin = debut
+                    while (fin < octets.size && octets[fin] != '\n'.code.toByte()) fin++
+                    val ligne = octets.copyOfRange(debut, minOf(fin + 1, octets.size))
+                    append(enUtf8(ligne) ?: String(ligne, charset("windows-1252")))
+                    debut = fin + 1
+                }
+            }
         }
+
+        private fun enUtf8(octets: ByteArray): String? = runCatching {
+            Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(octets)).toString()
+        }.getOrNull()
 
         /** `Musique/Album/01 Titre.flac` → `Musique/Album/01 Titre.lrc`. */
         fun documentsVoisins(documentId: String): List<String> {
@@ -125,7 +141,7 @@ suspend fun parolesVoisines(contexte: Context, piste: Piste): Paroles? = withCon
 }
 
 /** `InputStream.readNBytes` n'existe qu'à partir d'Android 13. */
-private fun java.io.InputStream.readNBytesCompat(maximum: Int): ByteArray {
+internal fun java.io.InputStream.readNBytesCompat(maximum: Int): ByteArray {
     val sortie = java.io.ByteArrayOutputStream()
     val tampon = ByteArray(8_192)
     while (sortie.size() < maximum) {

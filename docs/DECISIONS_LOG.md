@@ -1,10 +1,14 @@
 # Journal des décisions
 
-> **30/12/2026 · 36Music 7.1 (versionCode 55)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
+> **01/01/2027 · 36Music 7.2 (versionCode 56)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [AI_CONTEXT.md](AI_CONTEXT.md)
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 01/01/2027 | Garder dans un `.m3u8` tout ce que 36Music ne connaît pas | un ajout effaçait remarques, radios et titres absents | ce fichier sert aussi à d'autres lecteurs | ne jamais réécrire un fichier importé | une ligne inconnue suit le titre qui la précédait | oui | en place |
+| 01/01/2027 | Supprimer une playlist met son fichier de côté, sans l'effacer | elle revenait à l'analyse suivante | aucun fichier de l'utilisateur ne part sans qu'il le demande | effacer le fichier | « Reprendre les fichiers écartés » dans les réglages des playlists | oui | en place |
+| 01/01/2027 | Une partie musicale se met en pause quand l'application est cachée | la musique faisait passer toutes les notes | on ne peut pas jouer sans voir | arrêter la partie | un saut de plus de trois secondes arrête la partie, sans record | oui | en place |
+| 01/01/2027 | Dire qu'AIFF, APE, WavPack et MIDI ne s'ouvrent pas, et que l'ALAC sort en 16 bits | les textes promettaient le contraire | media3 n'a pas de quoi les lire | écrire les extracteurs manquants | possible plus tard : AIFF et ALAC 24 bits d'abord | oui | en place |
 | 30/12/2026 | Au doigt, les jeux suivent la place du pouce, plus ses écarts | demande de l'utilisateur, pour Vortex | l'œil et la main au même endroit, rien ne dérive | un réglage pour choisir | la sensibilité ne sert plus qu'aux souris et boutons rotatifs | oui | en place |
 | 30/12/2026 | Scratch rendu par une sortie à part, ExoPlayer en silence | ExoPlayer ne lit ni à l'envers ni à vitesse libre | rien ne change tant qu'on ne touche pas le disque | un traitement dans la chaîne d'ExoPlayer, qui a 2 à 6 s d'avance | un second décodage pendant que Vinyle est affiché | oui | en place |
 | 30/12/2026 | Aucun réglage d'affichage du téléphone changé pour un essai | `wm size` a fait réorganiser l'écran d'accueil de l'utilisateur | les formats se simulent dans les tests | `wm size`, `wm density` | — | non | en place |

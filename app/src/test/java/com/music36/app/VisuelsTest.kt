@@ -4,6 +4,7 @@ import com.music36.app.analyse.CarteMorceau
 import com.music36.app.analyse.Humeur
 import com.music36.app.analyse.Moment
 import com.music36.app.analyse.Passage
+import com.music36.app.ui.retro.montreDesImages
 import com.music36.app.visuels.Allure
 import com.music36.app.visuels.AnalyseVisuelle
 import com.music36.app.visuels.Bloc36
@@ -63,6 +64,16 @@ class VisuelsTest {
     fun `chaque effet du diaporama est range une fois`() {
         assertEquals((1 until STYLES_DIAPORAMA.size).toList(), RAYONS_DIAPORAMA.flatMap { it.second.toList() }.sorted())
         for (n in 0 until STYLES_DIAPORAMA.size - 1) assertTrue(File(shaders, Diaporama.fichierDe(n)).exists())
+    }
+
+    /** Lister un dossier de trois mille images coûte : seulement si une scène possible en montre. */
+    @Test
+    fun `les images ne se cherchent que si elles peuvent se voir`() {
+        fun enMontre(s: com.music36.app.visuels.Scene) = s.couches.any { it.visuel == Visuel.DIAPORAMA }
+        assertEquals(SCENES.any(::enMontre), montreDesImages(Demande.Automatique))
+        assertTrue(montreDesImages(Demande.Une(Visuel.DIAPORAMA, 0)))
+        assertFalse(montreDesImages(Demande.Une(Visuel.MONDE, 0)))
+        for (s in SCENES) assertEquals(s.nom, enMontre(s), montreDesImages(Demande.UneScene(s)))
     }
 
     /** Grosse caisse à 120 temps par minute, sur un accord. */

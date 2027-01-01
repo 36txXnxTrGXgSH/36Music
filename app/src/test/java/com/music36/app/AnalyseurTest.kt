@@ -1,12 +1,6 @@
 package com.music36.app
 
-import android.content.ContentProvider
-import android.content.ContentValues
 import android.content.Intent
-import android.database.Cursor
-import android.database.MatrixCursor
-import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,8 +11,6 @@ import com.music36.app.data.Racine
 import com.music36.app.data.aDisparu
 import com.music36.app.data.estSous
 import com.music36.app.data.resumeAnalyse
-import java.io.File
-import java.io.FileNotFoundException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,57 +23,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Une carte SD de papier : des fichiers par identifiant, que l'on peut retirer d'un geste. */
-class FausseCarte : ContentProvider() {
-    /** Identifiant → (contenu, date). Un dossier a un contenu nul. */
-    val fichiers = sortedMapOf<String, Pair<String?, Long>>()
-    var retiree = false
-    val muets = mutableSetOf<String>()
-
-    override fun query(
-        uri: Uri, colonnes: Array<out String>?, s: String?, a: Array<out String>?, t: String?
-    ): Cursor {
-        val id = DocumentsContract.getDocumentId(uri)
-        if (retiree || id in muets) throw FileNotFoundException(id).let { IllegalArgumentException(it) }
-        val voulus = colonnes!!.toList().toTypedArray()
-        val curseur = MatrixCursor(voulus)
-        fun ajouter(cle: String) {
-            val (contenu, date) = fichiers.getValue(cle)
-            curseur.addRow(voulus.map {
-                when (it) {
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID -> cle
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME -> cle.substringAfterLast('/')
-                    DocumentsContract.Document.COLUMN_MIME_TYPE ->
-                        if (contenu == null) DocumentsContract.Document.MIME_TYPE_DIR else "application/octet-stream"
-                    DocumentsContract.Document.COLUMN_SIZE -> contenu?.length?.toLong() ?: 0L
-                    else -> date
-                }
-            })
-        }
-        if (uri.lastPathSegment == "children") {
-            if (id !in fichiers) throw IllegalArgumentException("$id n'existe pas")
-            fichiers.keys.filter { it.substringBeforeLast('/', "") == id }.forEach(::ajouter)
-        } else {
-            if (id !in fichiers) throw IllegalArgumentException("$id n'existe pas")
-            ajouter(id)
-        }
-        return curseur
-    }
-
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val contenu = fichiers[DocumentsContract.getDocumentId(uri)]?.first
-        if (retiree || contenu == null) throw FileNotFoundException("$uri")
-        val copie = File.createTempFile("carte", null, context!!.cacheDir).apply { writeText(contenu) }
-        return ParcelFileDescriptor.open(copie, ParcelFileDescriptor.MODE_READ_ONLY)
-    }
-
-    override fun onCreate() = true
-    override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, v: ContentValues?): Uri? = null
-    override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
-    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
-}
-
 /** L'analyse des dossiers : ce qu'elle relit, ce qu'elle garde, et surtout ce qu'elle n'efface pas. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -91,11 +32,11 @@ class AnalyseurTest {
     private lateinit var carte: FausseCarte
     private lateinit var base: BaseMusique
     private lateinit var analyseur: Analyseur
-    private val arbre = DocumentsContract.buildTreeDocumentUri(AUTORITE, "1A2B-3C4D:Music")
+    private val arbre = DocumentsContract.buildTreeDocumentUri(FausseCarte.AUTORITE, "1A2B-3C4D:Music")
 
     @Before
     fun preparer() = runBlocking<Unit> {
-        carte = Robolectric.buildContentProvider(FausseCarte::class.java).create(AUTORITE).get()
+        carte = Robolectric.buildContentProvider(FausseCarte::class.java).create(FausseCarte.AUTORITE).get()
         carte.fichiers["1A2B-3C4D:Music"] = null to 1L
         carte.fichiers["1A2B-3C4D:Music/Live"] = null to 1L
         carte.fichiers["1A2B-3C4D:Music/a.mp3"] = "aaa" to 10L
@@ -171,7 +112,7 @@ class AnalyseurTest {
     fun `on ne dit disparu que si le support repond`() {
         val liste = DocumentsContract.buildDocumentUriUsingTree(arbre, "1A2B-3C4D:Music/Liste.m3u")
         // Une playlist créée par « Enregistrer sous » n'a pas d'arbre dans son adresse.
-        val seule = DocumentsContract.buildDocumentUri(AUTORITE, "1A2B-3C4D:Music/Liste.m3u")
+        val seule = DocumentsContract.buildDocumentUri(FausseCarte.AUTORITE, "1A2B-3C4D:Music/Liste.m3u")
         val r = contexte.contentResolver
         assertFalse(r.aDisparu(liste) || r.aDisparu(seule))
         carte.retiree = true
@@ -187,9 +128,5 @@ class AnalyseurTest {
         assertTrue(estSous("X:a.mp3", "X:"))
         assertFalse(estSous("X:Musiques/a.mp3", "X:Music"))
         assertFalse(estSous("Y:a.mp3", "X:"))
-    }
-
-    private companion object {
-        const val AUTORITE = "com.music36.fausse.carte"
     }
 }

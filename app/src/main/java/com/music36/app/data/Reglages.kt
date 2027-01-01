@@ -2,9 +2,11 @@ package com.music36.app.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -13,7 +15,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.magasin: DataStore<Preferences> by preferencesDataStore(name = "reglages")
+// Un fichier de réglages abîmé repart des valeurs d'origine : sans cela, l'application se fermait à chaque
+// ouverture, et seul « Effacer les données » en sortait, playlists et favoris compris.
+private val Context.magasin: DataStore<Preferences> by preferencesDataStore(
+    name = "reglages",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
 
 /**
  * Tous les réglages de l'application, en un seul objet immuable.

@@ -105,6 +105,10 @@ fun dossiersExportesDe(reglages: EtatReglages): List<String> =
 fun EtatReglages.avecDossierExporte(uri: String): EtatReglages =
     copy(dossiersExportes = (dossiersExportesDe(this) + uri).distinct().joinToString("\n"))
 
+/** Les réglages, ce dossier (ou ce fichier) de nouveau importé. */
+fun EtatReglages.sansDossierExporte(uri: String): EtatReglages =
+    copy(dossiersExportes = (dossiersExportesDe(this) - uri).joinToString("\n"))
+
 /**
  * Le nom qu'une playlist réécrite doit porter.
  *
@@ -132,6 +136,16 @@ fun cleDeFichier(uri: String): String = runCatching {
     DocumentsContract.getDocumentId(Uri.parse(uri))
 }.getOrDefault(uri)
 
+/**
+ * Le dossier d'un document, écrit comme un identifiant.
+ *
+ * ⚠️ À la racine d'un volume, il n'y a pas de barre à couper : `1A2B-3C4D:Liste.m3u8` est dans
+ * `1A2B-3C4D:`, et non dans un dossier « Liste.m3u8 » qui ajoutait un `../` de trop à chaque chemin.
+ */
+fun dossierDuDocument(documentId: String): String =
+    if ('/' in documentId) documentId.substringBeforeLast('/')
+    else documentId.substringBefore(':', "") + ":"
+
 /** Le document [documentId] est-il le dossier [dossierId], ou rangé quelque part dessous ? */
 fun estSous(documentId: String, dossierId: String): Boolean =
     documentId == dossierId || documentId.startsWith("${dossierId.trimEnd('/')}/") ||
@@ -144,27 +158,54 @@ fun estSous(documentId: String, dossierId: String): Boolean =
  * ⚠️ Un refus ne suffit pas. Une carte SD retirée, ou pas encore montée au démarrage du téléphone,
  * répond exactement comme un fichier effacé : l'application en concluait que tout avait disparu, et
  * retirait de la bibliothèque les titres et les playlists de la carte. On ne conclut donc que si le
- * dossier choisi, lui, répond encore.
+ * dossier choisi, lui, répond encore — et s'il ne voit pas le fichier non plus : l'adresse isolée d'une
+ * playlist créée par « Nouvelle playlist » est refusée après un changement de nom ou de téléphone, alors
+ * que le fichier est bien là.
  */
 fun ContentResolver.aDisparu(uri: Uri): Boolean {
-    fun repond(u: Uri) = runCatching {
-        query(u, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
-            ?.use { it.moveToFirst() } ?: false
-    }.getOrDefault(false)
     if (repond(uri)) return false
     return runCatching {
         val arbre = if (DocumentsContract.isTreeUri(uri)) uri else arbreAutorisePour(uri)
-        arbre != null && repond(
-            DocumentsContract.buildDocumentUriUsingTree(arbre, DocumentsContract.getTreeDocumentId(arbre))
-        )
+        arbre != null &&
+            !repond(DocumentsContract.buildDocumentUriUsingTree(arbre, DocumentsContract.getDocumentId(uri))) &&
+            repond(DocumentsContract.buildDocumentUriUsingTree(arbre, DocumentsContract.getTreeDocumentId(arbre)))
     }.getOrDefault(false)
 }
 
+/**
+ * Le même document, atteint par un dossier autorisé **en écriture** ; à défaut, l'adresse donnée.
+ *
+ * ⚠️ L'adresse isolée que rend « Enregistrer sous » perd tout droit dès que le fichier change de nom.
+ * Par le dossier, le droit dure autant que le dossier.
+ */
+fun ContentResolver.parUnDossier(uri: Uri): Uri {
+    if (DocumentsContract.isTreeUri(uri)) return uri
+    return runCatching {
+        arbreAutorisePour(uri, pourEcrire = true)
+            ?.let { DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getDocumentId(uri)) }
+            ?.takeIf(::repond)
+    }.getOrNull() ?: uri
+}
+
 /** Un dossier autorisé qui contient ce document : le seul témoin de la présence de son support. */
-private fun ContentResolver.arbreAutorisePour(uri: Uri): Uri? {
+private fun ContentResolver.arbreAutorisePour(uri: Uri, pourEcrire: Boolean = false): Uri? {
     val id = DocumentsContract.getDocumentId(uri)
-    return persistedUriPermissions.map { it.uri }.firstOrNull {
+    return persistedUriPermissions.filter { it.isWritePermission || !pourEcrire }.map { it.uri }.firstOrNull {
         it.authority == uri.authority && DocumentsContract.isTreeUri(it) &&
             estSous(id, DocumentsContract.getTreeDocumentId(it))
+    }
+}
+
+/**
+ * Le document que désigne une ligne de playlist écrite dans [dossierId] ; `null` si rien ne permet de le dire
+ * (disque d'un ordinateur, adresse web).
+ */
+internal fun documentVise(ligne: String, dossierId: String): String? {
+    val chemin = ligne.replace('\\', '/')
+    return when {
+        chemin.startsWith("/storage/emulated/0/") -> "primary:" + chemin.removePrefix("/storage/emulated/0/")
+        chemin.startsWith("/storage/") -> chemin.removePrefix("/storage/").replaceFirst('/', ':')
+        chemin.startsWith("/") || ':' in chemin.substringBefore('/') -> null
+        else -> dossierId.substringBefore(':') + ":" + M3u.situer(dossierId.substringAfter(':'), chemin)
     }
 }

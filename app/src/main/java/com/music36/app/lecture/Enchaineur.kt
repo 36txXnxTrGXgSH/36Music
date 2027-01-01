@@ -63,6 +63,8 @@ class Enchaineur(
             val total = lecteur.mediaItemCount
             val sources = ArrayList<MediaSource>(total)
             while (sources.size < total) {
+                // Vidée ou remplacée pendant la copie : la suite n'existe plus. Le battement recommencera.
+                if (lecteur.mediaItemCount != total) return@launch
                 repeat(minOf(PAQUET, total - sources.size)) {
                     sources.add(fabrique.createMediaSource(lecteur.getMediaItemAt(sources.size)))
                 }

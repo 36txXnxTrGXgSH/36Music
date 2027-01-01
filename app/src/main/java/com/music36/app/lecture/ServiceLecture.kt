@@ -1,15 +1,21 @@
 package com.music36.app.lecture
 
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Handler
 import android.util.Log
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -34,16 +40,21 @@ import com.music36.app.Music36App
 import com.music36.app.R
 import com.music36.app.analyse.volumeEgalise
 import com.music36.app.data.EtatReglages
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 
 /**
  * Le service qui détient réellement la lecture.
@@ -69,7 +80,10 @@ class ServiceLecture : MediaSessionService() {
     private var paireSuivie = false
     private var dureeEntrante = 0L
     private var session: MediaSession? = null
-    private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val portee = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, erreur -> Log.e(TAG, "Tâche du service interrompue", erreur) }
+    )
     private val poignee = Handler(Looper.getMainLooper())
 
     private lateinit var application36: Music36App
@@ -78,6 +92,7 @@ class ServiceLecture : MediaSessionService() {
     /** URI de la piste déjà comptabilisée, pour ne pas compter deux fois la même écoute. */
     private var uriComptee: String? = null
     private var dernierEnregistrement = 0L
+    private var echecsSansEcran = 0
 
     /**
      * La file telle qu'elle a été mémorisée en dernier.
@@ -115,7 +130,9 @@ class ServiceLecture : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         application36 = application as Music36App
-        reglages = application36.depot.etatReglages.value
+        // ⚠️ Lus, et non supposés : réveillé par un casque, le service naît avant que les réglages ne
+        // soient chargés, et la sortie flottante ne se change plus une fois le lecteur construit.
+        reglages = runBlocking { withTimeoutOrNull(2_000) { application36.reglages.flux.first() } } ?: reglages
 
         lecteur = construireLecteur(reglages)
         lecteur.addListener(ecouteur)
@@ -155,7 +172,27 @@ class ServiceLecture : MediaSessionService() {
             .launchIn(portee)
 
         application36.platine.pont = pontPlatine
-        poignee.post(battement)
+        ContextCompat.registerReceiver(
+            this, sortieRetiree, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    /** ⚠️ Pendant un scratch, ExoPlayer est déjà en pause : casque débranché, c'est à nous d'arrêter le disque. */
+    private val sortieRetiree = object : BroadcastReceiver() {
+        override fun onReceive(contexte: Context, demande: Intent) {
+            if (application36.platine.enMain.value) application36.platine.basculerMoteur(false)
+        }
+    }
+
+    /**
+     * ⚠️ Un fichier illisible arrête le lecteur un instant, le temps de passer au suivant. Rendre le premier
+     * plan là, écran éteint, c'est le perdre : depuis Android 12, il ne se redemande pas en arrière-plan, et
+     * la musique finissait par s'arrêter toute seule.
+     */
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (::lecteur.isInitialized && lecteur.playerError != null && lecteur.playWhenReady) return
+        super.onUpdateNotification(session, startInForegroundRequired)
     }
 
     /** Vrai le temps d'un déplacement voulu par la platine : il ne doit pas la faire lâcher prise. */
@@ -264,6 +301,28 @@ class ServiceLecture : MediaSessionService() {
         ): ListenableFuture<MutableList<MediaItem>> {
             return Futures.immediateFuture(resoudre(elements).toMutableList())
         }
+
+        /**
+         * « Lecture » au casque ou dans la voiture, application morte : la file d'hier reprend où elle en était.
+         *
+         * ⚠️ Sans ce rappel, rien ne jouait, la file mémorisée s'effaçait, et Android annonçait que
+         * l'application ne répondait plus. Voir aussi [BoutonDuCasque], qui ne réveille rien pour rien.
+         */
+        override fun onPlaybackResumption(
+            session: MediaSession, controleur: MediaSession.ControllerInfo
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val futur = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            portee.launch {
+                runCatching { application36.fileDHier() }
+                    .onSuccess { (file, rang, position) ->
+                        // Oubliée, la musique s'arrêtait en fin de file, et le choix mémorisé s'effaçait.
+                        lecteur.repeatMode = application36.reglages.flux.first().repetitionMemorisee
+                        futur.set(MediaSession.MediaItemsWithStartPosition(file.map(::elementDe), rang, position))
+                    }
+                    .onFailure(futur::setException)
+            }
+            return futur
+        }
     }
 
     /**
@@ -307,7 +366,7 @@ class ServiceLecture : MediaSessionService() {
         val ecoute = Ecoute()
         val fabrique = FabriqueRendus36(this, ecoute)
             .setMediaCodecSelector(selecteurDecodeurs)
-            .setEnableAudioFloatOutput(reglages.sortieFlottante)
+            .setEnableAudioFloatOutput(reglages.sortieEn32Bits)
             .setEnableAudioTrackPlaybackParams(true)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
@@ -457,7 +516,29 @@ class ServiceLecture : MediaSessionService() {
             ParolesEtiquetees.relever(lecteur.currentMediaItem?.mediaId, pistes)
         }
 
+        /**
+         * ⚠️ Passer un fichier illisible est le travail de [Lecteur]. Réveillé par un casque, aucun écran ne l'a
+         * créé : le premier titre abîmé arrêtait la musique, et la notification restait figée dessus.
+         */
+        override fun onPlayerError(erreur: PlaybackException) {
+            if (application36.lecteurOuvert) return
+            if (actionApresEchec(++echecsSansEcran, lecteur.hasNextMediaItem()) == ActionEchec.SAUTER) {
+                lecteur.seekToNextMediaItem()
+                lecteur.prepare()
+                lecteur.play()
+            } else lecteur.pause()
+        }
+
         override fun onIsPlayingChanged(enLecture: Boolean) {
+            if (enLecture) {
+                echecsSansEcran = 0
+                poignee.removeCallbacks(battement)
+                poignee.post(battement)
+            } else {
+                // La position d'une émission se garde aussi à la pause, pas seulement de temps en temps.
+                uriComptee?.takeIf { it == lecteur.currentMediaItem?.mediaId && estLongue() }
+                    ?.let { application36.depot.memoriserReprise(it, lecteur.currentPosition) }
+            }
             // Dix scratchs d'affilée ne sont pas dix pauses.
             if (!application36.platine.enMain.value) enregistrerSession()
         }
@@ -594,7 +675,7 @@ class ServiceLecture : MediaSessionService() {
 
         fun publier() {
             SortieAudio.decrireDecodeur(decodeur)
-            format?.let { SortieAudio.decrire(it, reglages.sortieFlottante) }
+            format?.let { SortieAudio.decrire(it, reglages.sortieEn32Bits) }
             SortieAudio.decrireSource(source)
         }
 
@@ -621,7 +702,7 @@ class ServiceLecture : MediaSessionService() {
             this.format = format
             source = titreDe(eventTime)
             if (!enScene) return
-            SortieAudio.decrire(format, reglages.sortieFlottante)
+            SortieAudio.decrire(format, reglages.sortieEn32Bits)
             SortieAudio.decrireSource(source)
         }
 
@@ -656,12 +737,15 @@ class ServiceLecture : MediaSessionService() {
      */
     private val battement = object : Runnable {
         override fun run() {
-            if (::lecteur.isInitialized && lecteur.isPlaying) {
-                suivreLEnchainement()
-                if (!fonduManuel && enchaineur.sortant == null) appliquerFondu()
-                glisserVersLEgalisation()
-                comptabiliser()
-            }
+            // En pause, rien à suivre : [ecouteur] le relance à la reprise.
+            if (!lecteur.isPlaying) return
+            // ⚠️ Pas de relais pendant une pause en fondu : il annulerait la rampe, et la pause avec elle.
+            if (!fonduManuel) suivreLEnchainement()
+            if (!fonduManuel && enchaineur.sortant == null) appliquerFondu()
+            glisserVersLEgalisation()
+            comptabiliser()
+            // ⚠️ Un relais, dans ce tour-ci, a pu le relancer déjà : jamais deux battements à la fois.
+            poignee.removeCallbacks(this)
             poignee.postDelayed(this, prochainBattement())
         }
     }
@@ -673,7 +757,6 @@ class ServiceLecture : MediaSessionService() {
      * millisecondes près, une boucle posée sur un temps fort boiterait à chaque tour.
      */
     private fun prochainBattement(): Long {
-        if (!::lecteur.isInitialized || !lecteur.isPlaying) return 100
         val boucle = application36.boucle.value
         val attente = attenteAvantRetour(
             boucle, lecteur.currentMediaItem?.mediaId,
@@ -749,26 +832,29 @@ class ServiceLecture : MediaSessionService() {
     private fun comptabiliser() {
         val uri = lecteur.currentMediaItem?.mediaId ?: return
         val position = lecteur.currentPosition
-        val duree = lecteur.duration
 
         if (uri != uriComptee && position > SEUIL_ECOUTE) {
             uriComptee = uri
-            application36.depot.compterUneLecture(uri)
+            application36.depot.compterUneLecture(uri, if (estLongue()) position else 0)
         }
 
         val maintenant = System.currentTimeMillis()
         if (maintenant - dernierEnregistrement > INTERVALLE_ENREGISTREMENT) {
             dernierEnregistrement = maintenant
             enregistrerSession()
-            if (reglages.memoriserPositionLongues && duree != C.TIME_UNSET && duree > SEUIL_LONGUE) {
-                application36.depot.memoriserReprise(uri, position)
-            }
+            if (estLongue()) application36.depot.memoriserReprise(uri, position)
         }
     }
+
+    private fun estLongue() = reglages.memoriserPositionLongues &&
+        lecteur.duration != C.TIME_UNSET && lecteur.duration > SEUIL_LONGUE
 
     /** Mémorise la file en cours, pour la retrouver au prochain démarrage. */
     private fun enregistrerSession() {
         if (!::lecteur.isInitialized) return
+        // ⚠️ Réveillé par le Bluetooth ou un casque, le service n'a encore rien joué : son vide n'est pas un
+        // choix, et il effaçait la file mémorisée. Une file vidée exprès, elle, avait eu des titres.
+        if (lecteur.mediaItemCount == 0 && urisMemorisees.isEmpty()) return
         val chronologie = lecteur.currentTimeline
         if (chronologie !== chronologieMemorisee) {
             chronologieMemorisee = chronologie
@@ -876,6 +962,7 @@ class ServiceLecture : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(sortieRetiree)
         application36.platine.pont = null
         application36.platine.abandonner()
         poignee.removeCallbacks(battement)

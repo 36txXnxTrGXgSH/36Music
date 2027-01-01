@@ -82,7 +82,7 @@ val CRANS_PAR_SECONDE = floatArrayOf(6f, 9f, 13f, 17f)
 
 /** Une partie de « Cibles ». Aucune horloge ici : l'écran donne l'instant du morceau. */
 class PartieCibles(val cibles: List<Cible>, val niveau: NiveauJeu, val molette: Boolean) {
-    val feuille = Feuille()
+    val feuille = Feuille().also { it.prevues = cibles.size }
     private val jugees = arrayOfNulls<Jugement>(cibles.size)
     /** À la molette : le meilleur écart vu pendant que la cible était ouverte, en crans. */
     private val ecarts = IntArray(cibles.size) { PLACES }

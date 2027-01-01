@@ -59,11 +59,28 @@ fun nomFichierExport(nom: String, format: FormatExport): String {
     return "$propre.${format.extension}"
 }
 
+/**
+ * Comment désigner un titre dans une copie écrite dans [dossierId].
+ *
+ * Sur la même carte que la musique, le chemin part de la copie : c'est le seul qu'un autre lecteur suive.
+ * Ailleurs (clé USB, téléchargements), celui du dossier de musique, pour qui l'a recopié à côté.
+ */
+fun cheminDepuis(dossierId: String): (Piste) -> String = { piste ->
+    val document = cleDeFichier(piste.uri)
+    if (':' in document && document.substringBefore(':') == dossierId.substringBefore(':', "")) {
+        cheminRelatif(dossierId, document)
+    } else {
+        cheminExport(piste)
+    }
+}
+
 /** Le contenu du fichier, prêt à écrire. */
-fun contenuExport(nom: String, pistes: List<Piste>, format: FormatExport): String =
+fun contenuExport(
+    nom: String, pistes: List<Piste>, format: FormatExport, chemin: (Piste) -> String = ::cheminExport
+): String =
     when (format) {
-        FormatExport.M3U8, FormatExport.M3U -> contenuM3u(pistes)
-        FormatExport.XSPF -> contenuXspf(nom, pistes)
+        FormatExport.M3U8, FormatExport.M3U -> contenuM3u(pistes, chemin)
+        FormatExport.XSPF -> contenuXspf(nom, pistes, chemin)
     }
 
 /**
@@ -71,16 +88,14 @@ fun contenuExport(nom: String, pistes: List<Piste>, format: FormatExport): Strin
  *
  * La durée s'écrit en **secondes**, comme le veut le format — la nôtre est en millisecondes.
  */
-private fun contenuM3u(pistes: List<Piste>): String = buildString {
+private fun contenuM3u(pistes: List<Piste>, chemin: (Piste) -> String): String = buildString {
     append("#EXTM3U\n")
     pistes.forEach { piste ->
-        val secondes = (piste.duree / 1000).toInt()
-        append("#EXTINF:$secondes,${piste.artisteAffiche} - ${piste.titre}\n")
-        append(cheminExport(piste)).append('\n')
+        M3u.lignesDe(piste, chemin(piste)).forEach { append(it).append('\n') }
     }
 }
 
-private fun contenuXspf(nom: String, pistes: List<Piste>): String = buildString {
+private fun contenuXspf(nom: String, pistes: List<Piste>, chemin: (Piste) -> String): String = buildString {
     append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
     append("<playlist version=\"1\" xmlns=\"http://xspf.org/ns/0/\">\n")
     append("  <title>").append(echapperXml(nom)).append("</title>\n")
@@ -88,7 +103,7 @@ private fun contenuXspf(nom: String, pistes: List<Piste>): String = buildString 
     append("  <trackList>\n")
     pistes.forEach { piste ->
         append("    <track>\n")
-        append("      <location>").append(echapperXml(cheminExport(piste))).append("</location>\n")
+        append("      <location>").append(echapperXml(chemin(piste))).append("</location>\n")
         append("      <title>").append(echapperXml(piste.titre)).append("</title>\n")
         append("      <creator>").append(echapperXml(piste.artisteAffiche)).append("</creator>\n")
         if (piste.album.isNotBlank()) {

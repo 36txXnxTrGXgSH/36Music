@@ -50,7 +50,7 @@ contredire.
 
 - `Music36App.portee` : `SupervisorJob` + fil principal, avec un gestionnaire d'exceptions. Une tâche qui
   échoue se journalise et n'emporte pas les autres.
-- Base et fichiers sur `Dispatchers.IO` ; tris et regroupements sur `Dispatchers.Default`.
+- Base et fichiers sur `Dispatchers.IO` ; tris et regroupements du dépôt sur `Dispatchers.Default`.
 - L'analyse des dossiers est protégée par un `Mutex`, quatre lectures de front.
 - `EcouteSon` reçoit le son sur le fil d'ExoPlayer et ne fait que recopier.
 - Le relief dessine sur le fil d'OpenGL ; `SceneAnimation` et `SceneRelief` lui passent l'image sous verrou.

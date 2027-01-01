@@ -26,7 +26,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,10 +53,11 @@ fun EcranRecherche() {
     val pistes by actions.depot.pistes.collectAsStateWithLifecycle()
     val favoris by actions.depot.favoris.collectAsStateWithLifecycle()
     val enPlaylist by actions.depot.urisEnPlaylist.collectAsStateWithLifecycle()
-    var requete by remember { mutableStateOf("") }
+    var requete by EtatAccueil.requete
     val focus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Au retour d'un résultat, le clavier ne doit pas se rouvrir par-dessus la liste.
+    LaunchedEffect(Unit) { if (requete.isEmpty()) runCatching { focus.requestFocus() } }
 
     val resultats = remember(requete, pistes) { pistes.rechercher(requete) }
     val albums = remember(resultats) {
@@ -156,10 +156,14 @@ fun EcranRecherche() {
                             LigneCollection(
                                 nom = album,
                                 sousTitre = artiste,
-                                pochette = resultats.firstOrNull { it.album == album }?.pochette,
+                                pochette = resultats
+                                    .firstOrNull { it.album == album && it.artisteAffiche == artiste }
+                                    ?.pochette,
                                 icone = Icons.Rounded.Album,
                                 onClick = {
-                                    val piste = resultats.first { it.album == album }
+                                    // ⚠️ L'artiste aussi : deux « Greatest Hits » ne sont pas le même album.
+                                    val piste = resultats
+                                        .first { it.album == album && it.artisteAffiche == artiste }
                                     Navigateur.aller(
                                         Ecran.Album(
                                             "${piste.album}|${piste.artisteAlbum.ifBlank { piste.artisteAffiche }}"

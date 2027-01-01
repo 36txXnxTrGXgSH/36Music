@@ -25,7 +25,8 @@ class Entree {
     @Volatile var couleurs = intArrayOf(0x4FA3FF, 0xFF7AC6, 0x0A0C12)
     /** Couleur qui frappe le plus dans la pochette, ou −1. */
     @Volatile var dominante = -1
-    @Volatile var images: List<String> = emptyList()
+    /** Les images du diaporama, `null` tant qu'on les cherche ou si personne ne les montre. */
+    @Volatile var images: List<String>? = null
     @Volatile var secondesParImage = 8f
     @Volatile var auRythme = true
     @Volatile var economie = false

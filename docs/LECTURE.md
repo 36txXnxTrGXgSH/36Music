@@ -193,11 +193,21 @@ Un seul `Runnable` fait trois choses tant que la lecture tourne :
 
 1. les fondus, simple et enchaîné ;
 2. le **comptage d'écoute** au-delà de quinze secondes (une fois par piste, pas à chaque tour) ;
-3. toutes les cinq secondes, l'enregistrement de la file (pour la reprise au démarrage) et, pour
+3. toutes les trente secondes, l'enregistrement de la file (pour la reprise au démarrage) et, pour
    les pistes de plus de dix minutes, la **position de reprise**.
 
 Reprendre un morceau de trois minutes là où on l'avait laissé serait déroutant ; sur une heure
 d'enregistrement, repartir de zéro l'est bien davantage — d'où le seuil.
+
+## Le bouton du casque, application fermée (7.2)
+
+`BoutonDuCasque` remplace le récepteur de media3 dans le manifeste. ⚠️ Celui de media3 démarre le service au premier
+plan quoi qu'il arrive : sans file d'hier, le service ne joue rien et Android ferme l'application. Le nôtre ne le
+réveille que si une reprise est possible (`Music36App.fileDHier`). Le service rend cette file par
+`onPlaybackResumption`, à la position mémorisée.
+
+Un fichier illisible au milieu de la file est sauté ; `Lecteur.avis` l'annonce, parce que le titre suivant efface
+l'erreur de l'état avant que l'écran ait pu la montrer.
 
 ## Reprise de session
 

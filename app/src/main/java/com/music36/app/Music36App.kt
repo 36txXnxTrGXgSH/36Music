@@ -3,10 +3,12 @@ package com.music36.app
 import android.app.Application
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.media3.common.util.UnstableApi
+import com.music36.app.ui.retro.DemandesEnAttente
 import com.music36.app.analyse.CartesMorceaux
 import com.music36.app.data.BaseMusique
 import com.music36.app.data.Depot
 import com.music36.app.data.Reglages
+import com.music36.app.data.ReperesDuCache
 import com.music36.app.jeux.Records
 import com.music36.app.lecture.BoucleAB
 import com.music36.app.lecture.Egaliseur
@@ -85,9 +87,14 @@ class Music36App : Application() {
     /** Ce que l'on sait des morceaux déjà écoutés en entier : onde, niveau sonore, attaques. */
     val cartes: CartesMorceaux by lazy { CartesMorceaux(this) }
     val records: Records by lazy { Records(this, portee) }
+    internal val demandes = DemandesEnAttente()
     /** Le disque que l'on prend à la main. Ici, parce que l'écran le tourne et que le service lui prête le son. */
     val platine: Platine by lazy { Platine(this) }
-    val lecteur: Lecteur by lazy { Lecteur(this, depot, portee, boucle, finsEntieres, platine) }
+    private val lecteurDeLEcran = lazy { Lecteur(this, depot, portee, boucle, finsEntieres, platine) }
+    val lecteur: Lecteur by lecteurDeLEcran
+
+    /** Faux quand un casque a réveillé le service sans qu'aucun écran se soit ouvert. */
+    val lecteurOuvert: Boolean get() = lecteurDeLEcran.isInitialized()
 
     /**
      * La sortie audio branchée, surveillée pour toute l'application.
@@ -99,6 +106,7 @@ class Music36App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ReperesDuCache.oublierLesPerimes(dataDir)
 
         imposerLaVueRetroALaPremiereOuverture()
 
