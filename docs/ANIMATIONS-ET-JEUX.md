@@ -106,6 +106,29 @@ plusieurs. Pour les réglages, elles forment **une seule** entrée, `AnimationRe
   tient (`ImagesEnTexture.trier`), sinon l'image se remplit de blocs.
 - **Ne sont pas portées** la fiche d'artiste et celle de la radio : elles demandent Internet.
 
+### Les mots animés (7.5)
+
+Repris de 36MusicPC : vingt-huit effets, chacun en trois shaders. `texte_x` est une scène entière avec son décor
+(animation « Texte ») ; `texte_x_pose` dessine le mot seul, à poser sur autre chose ; `texte_x_fond` le dessine
+derrière une photo rétrécie.
+
+| Fichier | Son rôle |
+| --- | --- |
+| `data/Mots.kt` | les réglages, rangés en une seule ligne de texte ; le texte saisi est le dernier champ |
+| `visuels/Polices.kt` | cinq polices libres livrées, et celles que tout Android connaît |
+| `visuels/Planche.kt` | les lettres d'un mot, en carte des distances au contour ; la mise en lignes |
+| `visuels/MotsAnimes.kt` | quel mot, quel effet, à quel moment, à quelle place |
+| `visuels/Presse.kt` | la carte graphique : lettres, données, photos qui portent un mot |
+
+- ⚠️ **Une planche se prépare hors du fil d'OpenGL**, toujours un mot d'avance : elle prend plusieurs dizaines de
+  millisecondes. Un mot n'entre que si sa planche **et** son shader sont prêts.
+- **Le mot n'est pas dessiné sur la photo d'origine, mais sur sa copie** : les effets du diaporama le montrent alors
+  déformé et découpé comme le reste. `Diaporama.TROP_DECOUPES` liste ceux où il serait illisible ; il se pose
+  alors par-dessus, comme sur les autres animations.
+- Les shaders lisent le mot dans le bloc `Words`, branché à part (`Atelier.BLOC_DES_MOTS`) du bloc commun.
+- La pochette, le vinyle et les VU-mètres sont dessinés par l'écran, au-dessus d'OpenGL : pas de mot dessus.
+- Les rangs des effets, des polices et des places sont enregistrés : on ajoute à la fin, on ne réordonne pas.
+
 ### Le banc d'essai (`app/src/essai`)
 
 La variante `essai` s'installe à côté de l'application (`com.music36.app.essai`) et dessine hors de l'écran, sur
@@ -117,7 +140,7 @@ adb shell am instrument -w -r -e quoi shaders com.music36.app.essai/com.music36.
 ```
 
 `-e quoi` : `shaders` (tout compile-t-il ?), `images` (une capture par animation), `suite` (enchaînements),
-`vitesse` (durée d'une image), `analyse` (durée d'écoute d'un morceau de trois minutes). `-e seul paysage,scene` en choisit quelques-unes, `-e taille 1220x2200` la toile.
+`vitesse` (durée d'une image), `analyse` (durée d'écoute d'un morceau de trois minutes). `-e seul paysage,scene` en choisit quelques-unes, `-e taille 1220x2200` la toile, `-e mots` les mots animés, tels que `Mots.ecrire` les range.
 
 ## Scratcher (`lecture/platine/`, `ui/retro/Scratch.kt`, 7.1)
 

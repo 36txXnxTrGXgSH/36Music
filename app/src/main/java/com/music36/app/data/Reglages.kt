@@ -131,6 +131,8 @@ data class EtatReglages(
     val diaporamaSecondes: Int = 8,
     /** Les grandes animations suivent montées, drops, pauses et accents du morceau. */
     val reactionsAuMorceau: Boolean = true,
+    /** Les mots animés, tels que [Mots.ecrire] les range. */
+    val mots: Mots = Mots(),
     /** Le jeu du curseur pendant un scratch : un rang de `CoupeScratch`. */
     val coupeScratch: Int = 0,
     /** L'image change sur un temps fort, plutôt qu'à la montre. */
@@ -235,6 +237,7 @@ class Reglages(private val contexte: Context) {
         dossierDiaporama = p[Cles.dossierDiaporama] ?: "",
         diaporamaSecondes = p[Cles.diaporamaSecondes] ?: 8,
         reactionsAuMorceau = p[Cles.reactionsAuMorceau] ?: true,
+        mots = Mots.lire(p[Cles.mots]),
         coupeScratch = p[Cles.coupeScratch] ?: 0,
         diaporamaAuRythme = p[Cles.diaporamaAuRythme] ?: true,
         niveauJeu = p[Cles.niveauJeu] ?: 0,
@@ -320,6 +323,7 @@ class Reglages(private val contexte: Context) {
             p[Cles.dossierDiaporama] = nouveau.dossierDiaporama
             p[Cles.diaporamaSecondes] = nouveau.diaporamaSecondes
             p[Cles.reactionsAuMorceau] = nouveau.reactionsAuMorceau
+            p[Cles.mots] = nouveau.mots.ecrire()
             p[Cles.coupeScratch] = nouveau.coupeScratch
             p[Cles.diaporamaAuRythme] = nouveau.diaporamaAuRythme
             p[Cles.niveauJeu] = nouveau.niveauJeu
@@ -395,6 +399,7 @@ class Reglages(private val contexte: Context) {
         val dossierDiaporama = stringPreferencesKey("dossier_diaporama")
         val diaporamaSecondes = intPreferencesKey("diaporama_secondes")
         val reactionsAuMorceau = booleanPreferencesKey("reactions_au_morceau")
+        val mots = stringPreferencesKey("mots_animes")
         val coupeScratch = intPreferencesKey("coupe_scratch")
         val diaporamaAuRythme = booleanPreferencesKey("diaporama_au_rythme")
         val niveauJeu = intPreferencesKey("niveau_jeu")

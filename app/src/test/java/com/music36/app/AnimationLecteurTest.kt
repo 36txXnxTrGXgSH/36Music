@@ -31,7 +31,10 @@ import com.music36.app.ui.retro.AnimationRetro
 import com.music36.app.ui.retro.EcranRetro
 import com.music36.app.ui.retro.NiveauExtra
 import com.music36.app.ui.retro.NiveauRetro
+import com.music36.app.data.QuandMots
 import com.music36.app.visuels.RAYONS_DIAPORAMA
+import com.music36.app.visuels.RAYONS_TEXTE
+import com.music36.app.visuels.STYLES_TEXTE
 import com.music36.app.visuels.STYLES_DIAPORAMA
 import com.music36.app.visuels.Visuel
 import kotlinx.coroutines.flow.first
@@ -191,9 +194,7 @@ class AnimationLecteurTest {
     /** Sans carte graphique ici : on suit le choix jusqu'au réglage, pas jusqu'à l'image. */
     @Test
     fun `les grandes animations se choisissent de rayon en rayon`() {
-        val systeme = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-        org.robolectric.Shadows.shadowOf(systeme)
-            .setDeviceConfigurationInfo(android.content.pm.ConfigurationInfo().apply { reqGlEsVersion = 0x30000 })
+        avecRelief()
         afficher(NiveauRetro.ReglagesRetro)
         fun visuel() = app.depot.etatReglages.value.takeIf { it.vueLecteur == AnimationRetro.VISUEL.ordinal }?.visuel
         choisir("Animations")
@@ -209,6 +210,36 @@ class AnimationLecteurTest {
         choisir(RAYONS_DIAPORAMA.first { 44 in it.second }.first)
         choisir(STYLES_DIAPORAMA[44])
         attendre("l'effet est pris") { app.depot.etatReglages.value.visuel == "diaporama:44" }
+    }
+
+    /** Un appareil qui sait dessiner en volume. */
+    private fun avecRelief() {
+        val systeme = app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        org.robolectric.Shadows.shadowOf(systeme)
+            .setDeviceConfigurationInfo(android.content.pm.ConfigurationInfo().apply { reqGlEsVersion = 0x30000 })
+    }
+
+    @Test
+    fun `les mots animes se reglent a la molette`() {
+        avecRelief()
+        afficher(NiveauExtra.Animations)
+        choisir("Mots animés")
+        choisir("Sur les animations")
+        attendre("toujours") { app.depot.etatReglages.value.mots.quand == QuandMots.TOUJOURS }
+        choisir("Changer de mot")
+        attendre("trente-deux basses") { app.depot.etatReglages.value.mots.toutes == 32 }
+        choisir("Effet")
+        choisir(RAYONS_TEXTE.first { 10 in it.second }.first)
+        choisir(STYLES_TEXTE[10])
+        attendre("l'effet est pris") { app.depot.etatReglages.value.mots.effet == 10 }
+    }
+
+    @Test
+    fun `l'animation Texte a ses effets ranges par rayon`() {
+        afficher(NiveauExtra.Variantes(Visuel.TEXTE))
+        choisir(RAYONS_TEXTE.first { 23 in it.second }.first)
+        choisir(STYLES_TEXTE[23])
+        attendre("l'effet est pris") { app.depot.etatReglages.value.visuel == "texte:23" }
     }
 
     @Test

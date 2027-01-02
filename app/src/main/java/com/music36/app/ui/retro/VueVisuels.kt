@@ -225,6 +225,7 @@ internal fun VueVisuels(
             auRythme = reglages.diaporamaAuRythme
             this.economie = economie
             reactions = reglages.reactionsAuMorceau
+            mots = reglages.mots
             val dominante = pochette?.dominante
             this.dominante = dominante ?: -1
             couleurs = if (dominante != null) {

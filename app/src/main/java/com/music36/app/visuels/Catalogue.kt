@@ -103,14 +103,16 @@ enum class Visuel(
         "retro", "Pluie de code", "Téléviseur", "Radar"),
     DIAPORAMA("diaporama", "Diaporama", "Vos images, animées par la musique", Famille.IMAGES,
         "photo", *STYLES_DIAPORAMA),
+    TEXTE("texte", "Texte", "Vos mots, ou le titre, frappés par les basses", Famille.IMAGES,
+        "texte", *STYLES_TEXTE),
     PAROLES("paroles", "Paroles", "Les paroles, en grand", Famille.IMAGES, ""),
     VISAGE("visage", "Visage", "Un visage qui réagit à la musique", Famille.IMAGES, "");
 
     /** Le rang des variantes à proposer. */
     val proposees: List<Int> get() = variantes.indices.filter { variantes[it].isNotEmpty() }
 
-    /** Ses variantes peuvent se montrer à tour de rôle. Le diaporama a son propre choix automatique. */
-    val tourne: Boolean get() = this != DIAPORAMA && proposees.size > 1
+    /** Ses variantes peuvent se montrer à tour de rôle. Images et mots ont leur propre choix automatique. */
+    val tourne: Boolean get() = this != DIAPORAMA && this != TEXTE && proposees.size > 1
 
     /** Un monde 3D : calculé puis dessiné en plusieurs étapes. */
     val monde: Boolean get() = this == MONDE || this == NUEE || this == OBJET || this == GRILLE

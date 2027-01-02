@@ -161,6 +161,7 @@ class BancVisuels : Instrumentation() {
                 ?.map { it.path }?.sorted().orEmpty()
             entree.artiste = "Les Essais"
             entree.annee = 1975
+            entree.mots = com.music36.app.data.Mots.lire(args.getString("mots"))
             entree.dominante = 0xB4502D
             entree.couleurs = intArrayOf(0xFF7A3C, 0xFFC05A, 0x120A08)
         }
@@ -183,7 +184,7 @@ class BancVisuels : Instrumentation() {
         val tout = ArrayList<Pair<String, Demande>>()
         for (v in Visuel.entries) if (!v.dessine || v == Visuel.PLATEFORME) {
             for (n in 0 until maxOf(1, v.variantes.size)) {
-                if (v == Visuel.DIAPORAMA && n == 0 || v.variantes.getOrNull(n)?.isEmpty() == true) continue
+                if ((v == Visuel.DIAPORAMA || v == Visuel.TEXTE) && n == 0 || v.variantes.getOrNull(n)?.isEmpty() == true) continue
                 tout += "${v.id}-%02d".format(n) to Demande.Une(v, n)
             }
         }

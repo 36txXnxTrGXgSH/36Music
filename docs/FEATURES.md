@@ -1,6 +1,6 @@
 # Fonctionnalités
 
-> **02/01/2027 · 36Music 7.4 (versionCode 58)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
+> **02/01/2027 · 36Music 7.5 (versionCode 59)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
 > Voir aussi : [TESTING.md](TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md)
 
 « Téléphone » : essayé à la main sur un motorola edge 60, Android 15.
@@ -25,6 +25,7 @@
 | Molette, menus, Cover Flow | `ui/retro/` | `MoletteTest`, `EcranRetroTest`, `CoverFlowTest` |
 | Vues du lecteur : pochette, 9 animations, paroles | `ui/retro/VueLecteur.kt`, `AnimationsRetro.kt`, `ReliefAnime.kt` | `VueLecteurTest`, `AnimationLecteurTest`, `EcouteSonTest`, téléphone |
 | Grandes animations, scènes, diaporama | `visuels/`, `ui/retro/VueVisuels.kt`, `EntreesVisuels.kt` | `VisuelsTest`, `PlateformeTest`, `VueLecteurTest`, banc d'essai sur téléphone |
+| Mots animés : animation « Texte », mots sur les animations, dans et derrière les photos | `data/Mots.kt`, `visuels/MotsAnimes.kt`, `Planche.kt`, `Polices.kt`, `Presse.kt` | `MotsAnimesTest`, `AnimationLecteurTest`, banc d'essai sur téléphone et tablette |
 | Réactions au morceau, variantes à tour de rôle | `analyse/`, `visuels/Reactions.kt`, `Couches.kt` (`Tournee`) | `EvenementsTest`, banc d'essai sur téléphone et tablette |
 | Vinyle à scratcher, au doigt et à la molette | `lecture/platine/`, `ui/retro/Scratch.kt` | `PlatineTest`, `ScratchEcranTest`, téléphone ; second doigt simulé seulement |
 | Pistes, Cibles, Glisse, Esquive | `jeux/` | `JeuxTest`, `GlisseTest`, téléphone |

@@ -279,13 +279,17 @@ class ImagesEnTexture {
         return gardee != null
     }
 
-    /** Branche tout ce que lit un effet du diaporama. */
-    fun brancher(p: Diaporama.Vue) {
+    /** La texture d'une photo et celle du contour de son sujet. */
+    fun textures(p: Photo): Pair<Int, Int>? = envoyer(p)?.let { it.image to it.champ }
+
+    /** Branche tout ce que lit un effet du diaporama. [encree] : la photo avec le mot qu'elle porte, ou 0. */
+    fun brancher(p: Diaporama.Vue, encree: (Long) -> Int) {
         val a = envoyer(p.maintenant) ?: return
         val apres = p.apres?.let(::envoyer) ?: a
-        val avant = gardee?.texture ?: envoyer(p.avant)?.image ?: a.image
+        val avecMot = encree(p.avant.id)
+        val avant = gardee?.texture ?: if (avecMot != 0) avecMot else envoyer(p.avant)?.image ?: a.image
         remplirLaPile(p.pile)
-        Toile.brancher(0, a.image)
+        Toile.brancher(0, encree(p.maintenant.id).let { if (it != 0) it else a.image })
         Toile.brancher(1, avant)
         Toile.brancher(2, a.champ)
         Toile.brancher(4, apres.image)

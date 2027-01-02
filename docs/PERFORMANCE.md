@@ -70,6 +70,8 @@ Relevé dans l'application, sur motorola edge 60 (Mali-G615), morceau en lecture
 - ⚠️ **Ne pas mesurer avec `glFinish`** à chaque image : la puce s'endort entre deux et paraît deux à cinq fois
   plus lente. `Allure` se fie donc aux images en retard, et au chronomètre de la puce quand il existe (absent ici).
 
+- **Mots animés** (7.5), en 1220 × 1180 sur motorola edge 60 : 6 à 16 ms par image pour « Texte », 2 à 3 ms de plus
+  pour un mot simple posé sur une animation, jusqu'à 11 ms pour « Feu ».
 - **Écoute d'un morceau entier** (7.4), trois minutes en stéréo, sans le décodage : 1,5 s sur motorola edge 60,
   1,1 s sur la tablette TB373FU. Une fois par titre, puis la carte est gardée.
 

@@ -1,14 +1,25 @@
 package com.music36.app.ui.retro
 
 import androidx.media3.common.util.UnstableApi
+import com.music36.app.data.Mots
+import com.music36.app.data.PlaceMots
+import com.music36.app.data.ProfondeurMots
+import com.music36.app.data.QuandMots
 import com.music36.app.ui.ActionsUi
 import com.music36.app.visuels.Demande
 import com.music36.app.visuels.DossierDImages
+import com.music36.app.visuels.EFFETS_DE_TEXTE
+import com.music36.app.visuels.POLICES
 import com.music36.app.visuels.RAYONS_DIAPORAMA
+import com.music36.app.visuels.RAYONS_TEXTE
+import com.music36.app.visuels.STYLES_TEXTE
 import com.music36.app.visuels.Visuel
 
 /** Les durées proposées pour une image, en secondes. */
 private val DUREES = listOf(4, 6, 8, 12, 20, 30)
+/** Les coups de basse entre deux mots, et leurs tailles en pour cent. */
+private val BASSES = listOf(4, 8, 16, 32, 64)
+private val TAILLES = listOf(70, 85, 100, 120, 140)
 
 /** Les menus des grandes animations : un rayon, les variantes de l'une d'elles, les images à montrer. */
 @UnstableApi
@@ -60,6 +71,17 @@ internal fun entreesVisuels(
                         ) { ouvrir(NiveauExtra.EffetsDiaporama(n)) }
                     )
                 }
+            } else if (v == Visuel.TEXTE) {
+                add(
+                    EntreeRetro(
+                        "Les mots", detail = motsChoisis(reglages.mots), valeur = "régler", fleche = true
+                    ) { ouvrir(NiveauExtra.MotsAnimes) }
+                )
+                add(variante(v, 0, "Un autre effet à chaque mot"))
+                for ((n, rayon) in RAYONS_TEXTE.withIndex()) {
+                    val la = enVue && ici is Demande.Une && ici.visuel == v && ici.variante in rayon.second
+                    add(rayonDeTexte(n, if (la) ici.nuance else null) { ouvrir(NiveauExtra.EffetsTexte(n, true)) })
+                }
             } else {
                 if (v.tourne) {
                     val d = Demande.Une(v, Demande.TOUR)
@@ -76,6 +98,34 @@ internal fun entreesVisuels(
 
         is NiveauExtra.EffetsDiaporama ->
             RAYONS_DIAPORAMA[niveau.rayon].second.map { variante(Visuel.DIAPORAMA, it, null) }
+
+        is NiveauExtra.EffetsTexte -> RAYONS_TEXTE[niveau.rayon].second.map {
+            if (niveau.animation) variante(Visuel.TEXTE, it, null) else effetDesMots(actions, it, null)
+        }
+
+        NiveauExtra.MotsAnimes -> reglagesDesMots(actions, ouvrir, agir)
+
+        NiveauExtra.EffetsDesMots -> buildList {
+            add(effetDesMots(actions, 0, "Un autre à chaque mot"))
+            for ((n, rayon) in RAYONS_TEXTE.withIndex()) {
+                val la = STYLES_TEXTE[reglages.mots.effet.coerceIn(STYLES_TEXTE.indices)]
+                add(rayonDeTexte(n, la.takeIf { reglages.mots.effet in rayon.second }) {
+                    ouvrir(NiveauExtra.EffetsTexte(n, false))
+                })
+            }
+        }
+
+        NiveauExtra.PolicesDesMots -> (-1..POLICES.lastIndex).map { n ->
+            EntreeRetro(
+                POLICES.getOrNull(n)?.nom ?: "Celle de l'effet",
+                detail = when {
+                    n < 0 -> "Chaque effet a la sienne"
+                    n == POLICES.lastIndex -> "Une police différente par lettre"
+                    else -> null
+                },
+                valeur = if (reglages.mots.police == n) "choisie" else null
+            ) { depot.modifierReglages { it.copy(mots = it.mots.copy(police = n)) } }
+        }
 
         else -> buildList {
             add(
@@ -109,4 +159,66 @@ internal fun entreesVisuels(
             )
         }
     }
+}
+
+private fun motsChoisis(m: Mots): String = m.liste.joinToString(", ").ifEmpty { "Le titre et l'artiste du morceau" }
+
+private fun rayonDeTexte(n: Int, ici: String?, ouvrir: () -> Unit) = EntreeRetro(
+    RAYONS_TEXTE[n].first, detail = RAYONS_TEXTE[n].second.joinToString { STYLES_TEXTE[it] },
+    valeur = ici, fleche = true, action = ouvrir
+)
+
+@UnstableApi
+private fun effetDesMots(actions: ActionsUi, n: Int, detail: String?): EntreeRetro {
+    val depot = actions.depot
+    return EntreeRetro(
+        STYLES_TEXTE[n], detail = detail, valeur = if (depot.etatReglages.value.mots.effet == n) "choisi" else null
+    ) { depot.modifierReglages { it.copy(mots = it.mots.copy(effet = n)) } }
+}
+
+/** Les mots posés sur les animations. Un clic passe à la valeur suivante. */
+@UnstableApi
+private fun reglagesDesMots(
+    actions: ActionsUi, ouvrir: (NiveauRetro) -> Unit, agir: (ActionRetro) -> Unit
+): List<EntreeRetro> {
+    val m = actions.depot.etatReglages.value.mots
+    fun changer(comment: (Mots) -> Mots) = actions.depot.modifierReglages { it.copy(mots = comment(it.mots)) }
+    fun apres(liste: List<Int>, v: Int) = liste.firstOrNull { it > v } ?: liste.first()
+    return listOf(
+        EntreeRetro(
+            "Sur les animations", valeur = m.quand.nom,
+            detail = "Sauf la pochette, le vinyle et les VU-mètres ; « Texte » en montre toujours"
+        ) { changer { it.copy(quand = QuandMots.entries[(it.quand.ordinal + 1) % QuandMots.entries.size]) } },
+        EntreeRetro("Les mots", detail = motsChoisis(m), valeur = "clavier") { agir(ActionRetro.SaisirMots) },
+        EntreeRetro(
+            "Effet", detail = "${EFFETS_DE_TEXTE.size} effets ; l'animation « Texte » a son propre choix",
+            valeur = STYLES_TEXTE[m.effet.coerceIn(STYLES_TEXTE.indices)], fleche = true
+        ) { ouvrir(NiveauExtra.EffetsDesMots) },
+        EntreeRetro("Police", valeur = POLICES.getOrNull(m.police)?.nom ?: "celle de l'effet", fleche = true) {
+            ouvrir(NiveauExtra.PolicesDesMots)
+        },
+        EntreeRetro(
+            "Changer de mot", detail = "Dans le diaporama, le mot change avec l'image",
+            valeur = "${m.toutes} basses"
+        ) { changer { it.copy(toutes = apres(BASSES, it.toutes)) } },
+        EntreeRetro("Ordre", valeur = if (m.hasard) "au hasard" else "de la liste") {
+            changer { it.copy(hasard = !it.hasard) }
+        },
+        EntreeRetro("Place", valeur = m.place.nom) {
+            changer { it.copy(place = PlaceMots.entries[(it.place.ordinal + 1) % PlaceMots.entries.size]) }
+        },
+        EntreeRetro("Sur les images", detail = "Où passe le mot dans le diaporama", valeur = m.profondeur.nom) {
+            changer {
+                it.copy(profondeur = ProfondeurMots.entries[(it.profondeur.ordinal + 1) % ProfondeurMots.entries.size])
+            }
+        },
+        EntreeRetro("Taille", valeur = "${m.taille} %") { changer { it.copy(taille = apres(TAILLES, it.taille)) } },
+        EntreeRetro("Majuscules", valeur = if (m.majuscules) "oui" else "non") {
+            changer { it.copy(majuscules = !it.majuscules) }
+        },
+        EntreeRetro(
+            "Couleurs", detail = "Contraires : toujours lisibles sur une photo",
+            valeur = if (m.inverses) "contraires" else "de l'animation"
+        ) { changer { it.copy(inverses = !it.inverses) } }
+    )
 }

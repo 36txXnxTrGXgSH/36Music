@@ -36,6 +36,24 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 59, nom = "7.5", date = "janvier 2027",
+            lignes = listOf(
+                ajout(
+                    "Nouvelle animation « Texte », au rayon des images : le titre du morceau, ou vos mots, " +
+                        "en vingt-huit effets frappés par les basses. Néons, feu, chrome, pixels, graffiti…"
+                ),
+                ajout(
+                    "« Mots animés », dans le menu Animations : les mots se posent sur les autres animations, " +
+                        "toujours ou de temps en temps. Tapez les vôtres, séparés par des virgules"
+                ),
+                ajout(
+                    "Dans le diaporama, le mot passe derrière le personnage de la photo, ou derrière la photo " +
+                        "entière, qui rétrécit pour le laisser dépasser"
+                ),
+                ajout("Quatorze polices, la taille, la place, l'ordre et les couleurs des mots, à la molette")
+            )
+        ),
+        Nouveaute(
             code = 58, nom = "7.4", date = "janvier 2027",
             lignes = listOf(
                 ajout(

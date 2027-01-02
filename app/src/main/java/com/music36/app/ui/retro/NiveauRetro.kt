@@ -292,6 +292,9 @@ sealed interface ActionRetro {
     data object ChoisirFondDeJeu : ActionRetro
     data object RetirerFondDeJeu : ActionRetro
 
+    /** Les mots animés se tapent au clavier. */
+    data object SaisirMots : ActionRetro
+
     data class RenommerPlaylist(val id: Long, val nom: String) : ActionRetro
 
 }

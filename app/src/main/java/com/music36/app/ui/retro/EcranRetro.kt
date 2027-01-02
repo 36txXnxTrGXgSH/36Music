@@ -634,6 +634,10 @@ fun EcranRetro(
                 fondDeJeu++
             }
 
+            ActionRetro.SaisirMots -> saisie = SaisieRetro(
+                titre = "Mots séparés par des virgules", depart = reglages.mots.texte, vide = true
+            ) { texte -> actions.depot.modifierReglages { it.copy(mots = it.mots.copy(texte = texte)) } }
+
             is ActionRetro.RenommerPlaylist -> saisie = SaisieRetro(
                 titre = "Nom de la playlist", depart = action.nom
             ) { nom -> portee.launch { actions.depot.renommerPlaylist(action.id, nom) } }
@@ -1706,13 +1710,15 @@ private data class SaisieRetro(
     val titre: String,
     val depart: String = "",
     val numerique: Boolean = false,
+    /** Ne rien écrire est une réponse. */
+    val vide: Boolean = false,
     val valider: (String) -> Unit
 )
 
 @Composable
 private fun DialogueSaisieRetro(demande: SaisieRetro, fermer: () -> Unit) {
     var texte by remember(demande) { mutableStateOf(demande.depart) }
-    val valable = texte.isNotBlank() &&
+    val valable = (demande.vide || texte.isNotBlank()) &&
         (!demande.numerique || texte.trim().replace(',', '.').toDoubleOrNull() != null)
     AlertDialog(
         onDismissRequest = fermer,
@@ -1720,7 +1726,7 @@ private fun DialogueSaisieRetro(demande: SaisieRetro, fermer: () -> Unit) {
         text = {
             OutlinedTextField(
                 value = texte,
-                onValueChange = { texte = it.take(200) },
+                onValueChange = { texte = it.take(if (demande.vide) 600 else 200) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (demande.numerique) KeyboardType.Decimal else KeyboardType.Text

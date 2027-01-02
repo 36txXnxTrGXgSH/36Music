@@ -51,7 +51,7 @@ depuis le code (`CapturesPresentationTest`), les animations 3D par le banc d'ess
 - **Une molette à votre image** : 23 ambiances, 15 styles de roue, effets, 6 barres de
   progression, 3 configurations enregistrées.
 - **Le vinyle se scratche** comme sur une platine de DJ, au doigt ou à la molette.
-- **29 scènes animées**, des mondes en 3D et un diaporama de vos images, qui suivent le son ; six jeux.
+- **29 scènes animées**, des mondes en 3D, un diaporama de vos images et des mots animés, qui suivent le son ; six jeux.
 - **36Music n'envoie rien** : aucune connexion internet (aucune permission réseau),
   aucun compte, aucune publicité.
 
@@ -67,7 +67,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 58 · versionName 7.4
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 59 · versionName 7.5
 
 ---
 
@@ -111,7 +111,7 @@ playlists de l'onglet *Playlists*.
 - **Neuf animations** : spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume, paysage,
   tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
 - **Les grandes animations** de 36MusicPC : 29 scènes, mondes en 3D, matières, années 70, 80 et 2000, plateforme,
-  et un **diaporama** à 63 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
+  et un **diaporama** à 63 effets sur vos pochettes ou vos images. Le titre, ou vos mots, s'y posent en 28 effets. « Automatique » suit les passages du morceau.
 - **Scratchez le vinyle** comme un DJ, au doigt ou à la molette : le son suit la main dans les deux sens, la
   lumière change, et la musique repart d'où vous lâchez le disque. Trois coupes automatiques : Chirp, Transform, Flare.
 - **Trois jeux** bâtis sur vos morceaux (Pistes, Cibles, Glisse), à la molette ou aux doigts. Ni micro,
@@ -320,7 +320,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 617 tests
+./gradlew testDebugUnitTest    # 633 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -384,7 +384,7 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 617 tests, dont :
+`./gradlew testDebugUnitTest` — 633 tests, dont :
 
 - environ cent soixante qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

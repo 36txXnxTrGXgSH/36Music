@@ -44,6 +44,24 @@ const SIMPLES: [&str; 17] = [
     "elements", "retro", "galaxy", "y2k", "eighties", "seventies", "modern", "organic",
 ];
 
+/// Les effets de texte, dans l'ordre de `EFFETS_DE_TEXTE` de l'application.
+const TEXTES: [&str; 28] = [
+    "gresille", "arc", "aurore", "anneaux", "flash", "double", "epines", "enseigne", "relief", "chrome", "ronde",
+    "generique", "volets", "hologramme", "pixels", "combat", "blocs", "terminal", "decodage", "onomatopee",
+    "graffiti", "affiche", "feu", "liquide", "eclats", "tranches", "glitch", "projecteurs",
+];
+/// Ce qu'un effet de texte peut redéfinir, et la version ordinaire.
+const ORDINAIRES: [(&str, &str); 4] = [
+    ("fn pose(", "fn pose(i: i32) -> vec4f { return vec4f(0.0, 0.0, 0.0, 1.0); }"),
+    ("fn decor(", "fn decor(uv: vec2f) -> vec3f { return room(uv); }"),
+    ("fn ground(", "fn ground() -> f32 { return 0.80; }"),
+    ("const PAINTED", "const PAINTED = false;"),
+];
+/// Pose une image à demi transparente, comme celle d'un mot, telle quelle.
+const CALQUE: &str = "@group(1) @binding(0) var image: texture_2d<f32>;
+@group(1) @binding(1) var smp: sampler;
+@fragment fn fs(in: Out) -> @location(0) vec4f { return textureSampleLevel(image, smp, in.uv, 0.0); }";
+
 struct Tache {
     nom: String,
     source: String,
@@ -89,6 +107,29 @@ fn main() {
         nom: "compose".into(),
         source: avec(&["common", "compose"]),
         entrees: vec![("vs", "blend", "_melange"), ("vs", "bright", "_clair"), ("vs", "soften", "_doux")],
+    });
+    for n in TEXTES {
+        let propre = lire(&format!("text/{n}"));
+        // OpenGL ES ne dit pas combien de réductions a une image : on le déduit de sa taille.
+        let base = lire("text/base");
+        let niveaux = "f32(textureNumLevels(plain)) - 1.0";
+        assert!(base.contains(niveaux), "texte : « {niveaux} » introuvable, 36MusicPC a changé");
+        let base = base.replace(
+            niveaux, "floor(log2(f32(max(textureDimensions(plain).x, textureDimensions(plain).y))))",
+        );
+        let mut parts = vec![lire("common"), base];
+        parts.extend(ORDINAIRES.iter().filter(|(nom, _)| !propre.contains(nom)).map(|(_, x)| x.to_string()));
+        parts.push(propre);
+        taches.push(Tache {
+            nom: format!("texte_{n}"),
+            source: parts.join("\n"),
+            entrees: vec![("vs", "fs", ""), ("vs", "over", "_pose"), ("vs", "back", "_fond")],
+        });
+    }
+    taches.push(Tache {
+        nom: "calque".into(),
+        source: format!("{}\n{CALQUE}", lire("common")),
+        entrees: image(),
     });
     taches.push(Tache { nom: "show".into(), source: avec(&["common", "show"]), entrees: image() });
     for n in ["land", "swarm", "solid", "grid"] {

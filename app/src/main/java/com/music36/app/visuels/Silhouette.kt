@@ -384,6 +384,7 @@ private class Recherche(private val points: IntArray, private val l: Int, privat
                 aire++
             }
         }
+        lisser(champ, l, h)
         val s = h * maxOf(aire, 1).toFloat()
         return Silhouette(l, h, champ, total / h.toFloat(), cx / s, cy / s)
     }
@@ -399,6 +400,16 @@ private class Recherche(private val points: IntArray, private val l: Int, privat
         val gx = d + 2f * f + k - a - 2f * e - g
         val gy = g + 2f * j + k - a - 2f * b - d
         return if (abs(gx) + abs(gy) == 0f) 0f else sqrt(gx * gx + gy * gy)
+    }
+
+    /** Les distances sautent d'un point à l'autre du contour : sans cela, un mot caché derrière aurait un bord en escalier. */
+    private fun lisser(champ: FloatArray, l: Int, h: Int) {
+        val d = FloatArray(l * h) { champ[it * 4] }
+        for (y in 1 until h - 1) for (x in 1 until l - 1) {
+            val i = y * l + x
+            champ[i * 4] = (4 * d[i] + 2 * (d[i - 1] + d[i + 1] + d[i - l] + d[i + l]) +
+                d[i - l - 1] + d[i - l + 1] + d[i + l - 1] + d[i + l + 1]) / 16
+        }
     }
 
     private companion object { const val CASES = 14 }

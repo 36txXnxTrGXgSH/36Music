@@ -211,7 +211,11 @@ class Atelier(private val contexte: Context) {
         glUseProgram(p)
         val n = IntArray(1)
         glGetProgramiv(p, GL_ACTIVE_UNIFORM_BLOCKS, n, 0)
-        for (i in 0 until n[0]) glUniformBlockBinding(p, i, 0)
+        // Les données communes, et celles d'un mot quand le shader en dessine un.
+        for (i in 0 until n[0]) {
+            val mots = glGetActiveUniformBlockName(p, i).startsWith("Words")
+            glUniformBlockBinding(p, i, if (mots) BLOC_DES_MOTS else 0)
+        }
         glGetProgramiv(p, GL_ACTIVE_UNIFORMS, n, 0)
         val taille = IntArray(1)
         val sorte = IntArray(1)
@@ -234,6 +238,8 @@ class Atelier(private val contexte: Context) {
         /** Sommets d'un plein écran tourné pour l'écran. */
         const val ECRAN = "ecran.vert"
         private const val VERSION = 1
+        /** Où se branchent les données d'un mot. */
+        const val BLOC_DES_MOTS = 1
         private val NOM = Regex("^_group_(\\d)_binding_(\\d+)_[fv]s$")
         /** Seize places au plus. Le groupe 0 porte le cube de brume et l'étoffe, que tout effet peut lire. */
         fun placeDe(groupe: Int, rang: Int) = when (groupe) {

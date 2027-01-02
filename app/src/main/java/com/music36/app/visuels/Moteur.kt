@@ -6,10 +6,15 @@ import android.graphics.Bitmap
 import android.opengl.GLES30.*
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.analyse.Moment
+import com.music36.app.data.Mots
+import com.music36.app.data.ProfondeurMots
+import com.music36.app.data.QuandMots
 import com.music36.app.visuels.plateforme.Plateforme
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Ce que l'écran dit au moteur. Écrit par le fil de l'écran, lu par celui d'OpenGL. */
@@ -35,6 +40,8 @@ class Entree {
     @Volatile var chaleur = 0
     /** Montées, drops, pauses et accents changent la vitesse, la lumière et les couleurs. */
     @Volatile var reactions = true
+    /** Les mots animés, par-dessus ou dans « Texte ». */
+    @Volatile var mots = Mots()
     /** L'allure du disque pris à la main, ou 1 : la scène avance, freine et recule avec lui. */
     @Volatile var allure = 1f
 }
@@ -78,6 +85,8 @@ private class EtatDeCouche(temps: Double) {
     val reactions = Reactions()
     val plateforme by lazy(LazyThreadSafetyMode.NONE) { PlateformeEnImage() }
     var monde: Monde? = null
+    /** Les mots de « Texte ». */
+    var mots: MotsAnimes? = null
 }
 
 private class EnJeu(val scene: Scene, temps: Double) {
@@ -87,7 +96,9 @@ private class EnJeu(val scene: Scene, temps: Double) {
 
 private class Prete(
     val couche: Couche, val visuel: Visuel, val etat: EtatDeCouche, val programmes: List<Programme>,
-    val vue: Diaporama.Vue?, var melange: Melange
+    val vue: Diaporama.Vue?, var melange: Melange,
+    /** Le mot de « Texte », ou celui que porte la photo. */
+    var ecrit: Ecrit? = null
 ) {
     val nue: Boolean get() = melange == Melange.REMPLACER && couche.opacite >= 1f &&
         couche.decalage == 0f && couche.agrandi == 1f && couche.miroir == Miroir.AUCUN
@@ -106,7 +117,7 @@ private class Etage(
  * ⚠️ Tout se passe sur le fil d'OpenGL, sauf [entree] et [dessus].
  */
 class Moteur(
-    contexte: Context, private val analyse: AnalyseVisuelle, val entree: Entree = Entree()
+    private val contexte: Context, private val analyse: AnalyseVisuelle, val entree: Entree = Entree()
 ) {
     @Volatile var dessus: List<Dessus> = emptyList()
         private set
@@ -144,6 +155,12 @@ class Moteur(
     private val brume = Brume()
     private val etoffe = EtoffeEnTexture()
     private val lettres = Lettres()
+    private val presse = Presse()
+    private val mots = MotsAnimes(contexte)
+    /** Le mot posé par-dessus tout, et ses données. */
+    private var legende: Ecrit? = null
+    private val duMot = FloatArray(Bloc36.NOMBRES)
+    private var toileDuMot: Toile? = null
     private val regisseur = Regisseur()
     private val tournee = Tournee()
     private val moment = Moment()
@@ -181,7 +198,7 @@ class Moteur(
         val a = maxOf(n[0], 4)
         pas = (Bloc36.OCTETS + a - 1) / a * a
         glGenBuffers(1, tampon, 0)
-        envoi = ByteBuffer.allocateDirect(pas * PLACES).order(ByteOrder.nativeOrder())
+        envoi = ByteBuffer.allocateDirect(pas * (PLACES + 2)).order(ByteOrder.nativeOrder())
         nombres = envoi.asFloatBuffer()
         glDisable(GL_DITHER)
         for (p in COMMUNS) atelier.demander(p)
@@ -223,11 +240,13 @@ class Moteur(
             fondu = 1f
         }
         val vieux = ancien?.let { preparer(it, son, if (partage(it, ici)) 0f else dt) }
+        ecrireLesMots(etage, vieux, son, dt)
         val t = fondu.coerceIn(0f, 1f)
         publierLeDessus(etage, vieux, if (pret) t else 0f)
         prete = pret && ancien == null
         attente = if (pret || sansImage) 0f else attente + dt
-        bouge = !analyse.calme || ancien != null || !pret
+        bouge = !analyse.calme || ancien != null || !pret || mots.bouge ||
+            ici.etats.any { it.mots?.bouge == true }
         reposerLeDiaporama(dt)
 
         val a = vieux?.takeIf { it.pret && it.couches.isNotEmpty() }
@@ -254,7 +273,7 @@ class Moteur(
         }
         val aPeser = ancien == null && ++imagesDepuis >= IMAGES_ENTRE_MESURES && chrono.commencer()
         composer(a, b, if (a != null && b != null) t else if (b != null) 1f else 0f, halo,
-            largeur, hauteur, cadre, pose)
+            largeur, hauteur, cadre, pose, ecran)
         if (aPeser) {
             chrono.finir()
             imagesDepuis = 0
@@ -331,7 +350,11 @@ class Moteur(
         var v = c.visuel
         var n = c.variante
         repeat(3) {
-            val rate = !v.dessine && v != Visuel.DIAPORAMA && programmesDe(v).any(atelier::impossible)
+            val rate = when {
+                v.dessine || v == Visuel.DIAPORAMA -> false
+                v == Visuel.TEXTE -> EFFETS_DE_TEXTE.indices.none { seConstruit(it, Emploi.SCENE) }
+                else -> programmesDe(v).any(atelier::impossible)
+            }
             if ((v.monde && !puce.mondes) || rate) {
                 val (w, m) = v.plusSimple(n)
                 n = m
@@ -339,6 +362,57 @@ class Moteur(
             }
         }
         return v to n
+    }
+
+    private fun seConstruit(effet: Int, emploi: Emploi) = !atelier.impossible(emploi.fichier(effet))
+
+    private fun avancerLesMots(m: MotsAnimes, c: Consigne, son: Son, dt: Float, tour: Int?, emploi: Emploi): Ecrit? {
+        val e = m.avancer(c, son, dt, tour, emploi, { seConstruit(it, emploi) }) {
+            atelier.demander(emploi.fichier(it)) != null
+        }
+        m.aPreparer?.let { atelier.demander(emploi.fichier(it)) }
+        return e
+    }
+
+    /**
+     * Avance les mots d'une image. Dans le diaporama, le mot est confié à la photo ; ailleurs, il se pose
+     * sur l'écran.
+     */
+    private fun ecrireLesMots(neuf: Etage, vieux: Etage?, son: Son, dt: Float) {
+        legende = null
+        val m = entree.mots
+        val porteuse = neuf.couches.firstOrNull { it.vue != null }
+        val photo = porteuse?.takeIf { it === neuf.couches[0] && !diaporama.enJeu }
+        // « Texte » porte déjà ses mots, et un dessin de l'écran posé sur son propre fond les cacherait.
+        if (m.quand == QuandMots.JAMAIS || neuf.couches.any { it.visuel == Visuel.TEXTE } ||
+            neuf.dessus.any { it.auFond }
+        ) {
+            val reste = photo?.let { mots.remettre(dt) }
+            if (reste != null) photo.ecrit = reste else if (vieux == null) mots.oublier()
+        } else {
+            val c = Consigne(m, entree.titre, entree.artiste, m.effet, format = format)
+            val tour = porteuse?.let { diaporama.rang }
+            if (photo != null && m.profondeur == ProfondeurMots.IMAGE) {
+                val e = avancerLesMots(mots, c, son, dt, tour, Emploi.FOND)
+                photo.ecrit = mots.derriereLaPhoto(e, c, photo.vue!!.maintenant, format, dt)
+            } else {
+                // La photo reprend sa taille avant de recevoir le mot.
+                val reste = photo?.let { mots.remettre(dt) }
+                if (reste != null) photo.ecrit = reste
+                else if (porteuse != null && diaporama.porteUnMot) {
+                    porteuse.ecrit = avancerLesMots(mots, c, son, dt, tour, Emploi.PHOTO)
+                        ?.also { mots.dansLaPhoto(it, c, porteuse.vue!!.maintenant, format) }
+                } else legende = avancerLesMots(mots, c, son, dt, tour, Emploi.ECRAN)?.also {
+                    mots.surLEcran(it, c)
+                    // Les couleurs de l'animation dessous : celles de l'image, si elle les suit.
+                    neuf.couches.firstOrNull()?.etat?.u?.copyInto(duMot)
+                }
+            }
+        }
+        // Une photo réduite le reste tant qu'elle s'efface.
+        if (vieux != null) vieux.couches.firstOrNull()?.takeIf { it.vue != null }?.let { v ->
+            mots.dernierDerriere()?.let { v.ecrit = it }
+        }
     }
 
     private fun programmesDe(v: Visuel): List<String> = when {
@@ -393,6 +467,7 @@ class Moteur(
             val u = etat.u
             Bloc36.remplir(u, e)
             var vue: Diaporama.Vue? = null
+            var ecrit: Ecrit? = null
             val noms = if (visuel == Visuel.DIAPORAMA) {
                 vue = diaporama.avancer(e, u, c.couleurs == null) { atelier.demander(it) != null }
                 diaporama.aPreparer?.let(atelier::demander)
@@ -404,6 +479,18 @@ class Moteur(
                 val brumeux = diaporama.fichier in Brume.BRUMEUX
                 if (atelier.impossible(diaporama.fichier) || brumeux && atelier.impossible(Brume.FICHIER)) SIMPLE
                 else if (brumeux) listOf(Brume.FICHIER, diaporama.fichier) else listOf(diaporama.fichier)
+            } else if (visuel == Visuel.TEXTE) {
+                val m = etat.mots ?: MotsAnimes(contexte).also { etat.mots = it }
+                // Seule à l'écran, l'animation n'attend pas : ses mots sont toujours là.
+                val d = Consigne(entree.mots, e.titre, e.artiste, variante, e.intensite, true, format)
+                ecrit = avancerLesMots(m, d, f, dt, null, Emploi.SCENE)
+                if (ecrit == null) {
+                    pret = false
+                    continue
+                }
+                m.surLEcran(ecrit, d)
+                u[Bloc36.TEMPS] = ecrit.temps
+                listOf(Emploi.SCENE.fichier(ecrit.effet))
             } else programmesDe(visuel)
             completer(visuel, variante, etat, e, u)
             val programmes = noms.mapNotNull(atelier::demander)
@@ -415,7 +502,7 @@ class Moteur(
             if (couches.isEmpty()) fond = e.couleurs[2]
             val melange = if (couches.isEmpty() && c.melange != Melange.REMPLACER) Melange.TRANSPARENCE
             else c.melange
-            couches += Prete(c, visuel, etat, programmes, vue, melange)
+            couches += Prete(c, visuel, etat, programmes, vue, melange, ecrit)
         }
         return Etage(couches, pret, fond, poses, premieres)
     }
@@ -480,7 +567,8 @@ class Moteur(
     }
 
     private fun composer(
-        a: Etage?, b: Etage?, t: Float, halo: Float, largeur: Int, hauteur: Int, cadre: Int, pose: Programme
+        a: Etage?, b: Etage?, t: Float, halo: Float, largeur: Int, hauteur: Int, cadre: Int, pose: Programme,
+        ecran: Boolean
     ) {
         val k = allure.echelle(largeur, hauteur)
         val l = (largeur * k).toInt().coerceAtLeast(8)
@@ -503,8 +591,23 @@ class Moteur(
             u[Bloc36.COUCHE + 3] = c.couche.agrandi
             u[Bloc36.FORME] = c.couche.miroir.ordinal.toFloat()
             c.vue?.let { v ->
-                val tenue = photos.retenir(v.maintenant, v.avant, v.continu, toiles[0].takeIf { seul })
-                u[Bloc36.SOL + 3] = if (tenue) 1f else 0f
+                // Un mot dont le shader manque encore attend la prochaine image.
+                c.ecrit = c.ecrit?.takeIf { atelier.demander(it.emploi.fichier(it.effet)) != null }
+                val carte = c.ecrit?.carte
+                c.ecrit?.let {
+                    u.copyInto(duMot)
+                    duMot[0] = if (carte != null) l.toFloat() else v.maintenant.largeur.toFloat()
+                    duMot[1] = if (carte != null) h.toFloat() else v.maintenant.hauteur.toFloat()
+                    duMot[Bloc36.TEMPS] = it.temps
+                    ranger(MOT_PHOTO, duMot)
+                }
+                if (carte != null) {
+                    u[0] = (l * carte[2]).coerceAtLeast(8f)
+                    u[1] = (h * carte[3]).coerceAtLeast(8f)
+                }
+                // Réduite, la photo ne remplit pas l'image gardée : elle part de la photo d'avant.
+                val gardable = toiles[0].takeIf { seul && carte == null }
+                u[Bloc36.SOL + 3] = if (photos.retenir(v.maintenant, v.avant, v.continu, gardable)) 1f else 0f
             }
             if (c.visuel.monde) {
                 val m = c.etat.monde?.takeIf { it.visuel == c.visuel }
@@ -518,6 +621,20 @@ class Moteur(
         derniere[Bloc36.COUCHE + 1] = t
         derniere[Bloc36.FORME] = halo
         ranger(PLACES - 1, derniere)
+        legende?.let {
+            duMot[0] = l.toFloat()
+            duMot[1] = h.toFloat()
+            duMot[Bloc36.TEMPS] = it.temps
+            ranger(MOT_ECRAN, duMot)
+        }
+        // Une photo qui s'en va garde son mot le temps du fondu.
+        presse.garder { id ->
+            toutes.any { c ->
+                val v = c.vue
+                v != null && (id == v.maintenant.id && (c.ecrit?.emploi == Emploi.PHOTO || a != null && c in a.couches) ||
+                    id == v.avant.id && v.avant.id != v.maintenant.id)
+            }
+        }
         glBindBuffer(GL_UNIFORM_BUFFER, tampon[0])
         envoi.position(0)
         glBufferData(GL_UNIFORM_BUFFER, envoi.capacity(), envoi, GL_STREAM_DRAW)
@@ -537,6 +654,52 @@ class Moteur(
         Toile.brancher(1, toiles[vers].texture)
         for (i in halos.indices) Toile.brancher(9 + i, halos[i].texture)
         glDrawArrays(GL_TRIANGLES, 0, 3)
+        legende?.let { poserLaLegende(it, toiles[vers].texture, l, h, largeur, hauteur, cadre, ecran) }
+    }
+
+    /**
+     * Dessine le mot dans une image à part, à la finesse de l'animation, puis la pose sur l'écran. [dessous] :
+     * la scène déjà composée, que lisent les couleurs contraires.
+     */
+    private fun poserLaLegende(
+        e: Ecrit, dessous: Int, l: Int, h: Int, largeur: Int, hauteur: Int, cadre: Int, ecran: Boolean
+    ) {
+        val p = atelier.demander(Emploi.ECRAN.fichier(e.effet)) ?: return
+        val calque = atelier.demander(if (ecran) "${Atelier.ECRAN}|$CALQUE" else CALQUE) ?: return
+        val t = toileDuMot?.takeIf { it.largeur == l && it.hauteur == h } ?: run {
+            toileDuMot?.rendre()
+            Toile(l, h, GL_RGBA8).also { toileDuMot = it }
+        }
+        val z = e.zone(format)
+        if (z[2] <= z[0] || z[3] <= z[1]) return
+        fun fenetre(la: Int, ha: Int, retournee: Boolean) {
+            val x0 = (z[0] * la).toInt()
+            val x1 = ceil(z[2] * la).toInt()
+            val y0 = (z[1] * ha).toInt()
+            val y1 = ceil(z[3] * ha).toInt()
+            glScissor(x0, if (retournee) ha - y1 else y0, x1 - x0, y1 - y0)
+        }
+        t.viser()
+        glClearColor(0f, 0f, 0f, 0f)
+        glClear(GL_COLOR_BUFFER_BIT)
+        glEnable(GL_SCISSOR_TEST)
+        fenetre(l, h, false)
+        lier(MOT_ECRAN)
+        presse.brancher(e, format, dessous = dessous)
+        glUseProgram(p.numero)
+        glDrawArrays(GL_TRIANGLES, 0, 3)
+
+        glBindFramebuffer(GL_FRAMEBUFFER, cadre)
+        glViewport(0, 0, largeur, hauteur)
+        fenetre(largeur, hauteur, ecran)
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+        lier(PLACES - 1)
+        glUseProgram(calque.numero)
+        Toile.brancher(0, t.texture)
+        glDrawArrays(GL_TRIANGLES, 0, 3)
+        glDisable(GL_BLEND)
+        glDisable(GL_SCISSOR_TEST)
     }
 
     private fun ranger(place: Int, u: FloatArray) {
@@ -579,7 +742,7 @@ class Moteur(
             if (place >= limite) break
             val propre = prendre()
             lier(place)
-            peindre(c, toiles[propre])
+            peindre(c, toiles[propre], place)
             if (i == 0 && c.nue) {
                 dessous = propre
                 continue
@@ -607,8 +770,9 @@ class Moteur(
         return maxOf(dessous, 0)
     }
 
-    private fun peindre(c: Prete, vers: Toile) {
+    private fun peindre(c: Prete, vers: Toile, place: Int) {
         val p = c.programmes
+        var carte: FloatArray? = null
         when {
             c.visuel.monde -> {
                 val e = c.etat.instant
@@ -624,13 +788,36 @@ class Moteur(
                 deformer(p[0], vers)
                 Toile.brancher(0, retours[dernierRetour].texture)
             }
+            c.visuel == Visuel.TEXTE -> presse.brancher(c.ecrit!!, vers.largeur / vers.hauteur.toFloat())
             c.vue != null -> {
-                photos.brancher(c.vue)
+                val t = photos.textures(c.vue.maintenant)
+                val e = c.ecrit
+                if (e != null && t != null) {
+                    lier(MOT_PHOTO)
+                    val dessin = atelier.pret(e.emploi.fichier(e.effet))!!
+                    if (e.emploi == Emploi.PHOTO) presse.encrer(e, c.vue.maintenant, t.first, t.second, dessin) else {
+                        carte = e.carte
+                        vers.viser()
+                        glUseProgram(dessin.numero)
+                        presse.brancher(e, vers.largeur / vers.hauteur.toFloat(), t.second, t.first)
+                        glDrawArrays(GL_TRIANGLES, 0, 3)
+                    }
+                    lier(place)
+                }
+                photos.brancher(c.vue, presse::encree)
                 c.vue.etoffe?.let(etoffe::brancher)
             }
         }
         if (p.size > 1 && c.visuel != Visuel.ALCHIMIE) brume.brancher()
-        vers.viser()
+        val k = carte
+        if (k == null) vers.viser() else {
+            // La photo réduite se pose sur son décor et son mot.
+            fun en(v: Float, de: Int) = (v * de).roundToInt()
+            glViewport(
+                en(k[0], vers.largeur), en(k[1], vers.hauteur),
+                en(k[2], vers.largeur).coerceAtLeast(1), en(k[3], vers.hauteur).coerceAtLeast(1)
+            )
+        }
         glUseProgram(p.last().numero)
         glDrawArrays(GL_TRIANGLES, 0, 3)
     }
@@ -681,6 +868,10 @@ class Moteur(
         private const val TOILES = 4
         /** Couches de deux scènes au plus, et un emplacement pour la pose finale. */
         private const val PLACES = 12
+        /** Puis les données d'un mot : dans une photo, et par-dessus l'écran. */
+        private const val MOT_PHOTO = PLACES
+        private const val MOT_ECRAN = PLACES + 1
+        private const val CALQUE = "calque.frag"
         private const val IMAGES_ENTRE_MESURES = 10
         private const val OUBLI = 12f
         private const val MELANGE = "compose_melange.frag"
@@ -712,6 +903,7 @@ class Moteur(
             v.dessine -> emptyList()
             v.monde -> PROGRAMMES_DES_MONDES.getValue(v)
             v == Visuel.ALCHIMIE -> ALCHIMIE
+            v == Visuel.TEXTE -> Emploi.entries.flatMap { e -> EFFETS_DE_TEXTE.indices.map(e::fichier) }.distinct() + CALQUE
             v == Visuel.DIAPORAMA -> (0 until STYLES_DIAPORAMA.size - 1).map(Diaporama::fichierDe).distinct()
             else -> PROGRAMMES.getValue(v)
         }

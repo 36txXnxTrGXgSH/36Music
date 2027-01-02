@@ -29,6 +29,7 @@ import com.music36.app.ui.retro.arcade.reliefPossible
 import com.music36.app.visuels.Demande
 import com.music36.app.visuels.Famille
 import com.music36.app.visuels.RAYONS_DIAPORAMA
+import com.music36.app.visuels.RAYONS_TEXTE
 import com.music36.app.visuels.Visuel
 
 /**
@@ -58,6 +59,13 @@ sealed interface NiveauExtra : NiveauRetro {
     data class EffetsDiaporama(val rayon: Int) : NiveauExtra {
         override val titre get() = RAYONS_DIAPORAMA[rayon].first
     }
+    /** Un rayon d'effets de texte : pour l'animation « Texte », ou pour les mots posés sur les autres. */
+    data class EffetsTexte(val rayon: Int, val animation: Boolean) : NiveauExtra {
+        override val titre get() = RAYONS_TEXTE[rayon].first
+    }
+    data object MotsAnimes : NiveauExtra { override val titre get() = "Mots animés" }
+    data object EffetsDesMots : NiveauExtra { override val titre get() = "Effet des mots" }
+    data object PolicesDesMots : NiveauExtra { override val titre get() = "Police" }
     data object ReglagesDiaporama : NiveauExtra { override val titre get() = "Images du diaporama" }
 
     data object Jeux : NiveauExtra { override val titre get() = "Jeux" }
@@ -224,6 +232,12 @@ internal fun entreesExtras(
                 }
                 if (relief) add(
                     EntreeRetro(
+                        "Mots animés", detail = "Vos mots, ou le titre, sur les grandes animations et les images",
+                        valeur = reglages.mots.quand.nom, fleche = true
+                    ) { ouvrir(NiveauExtra.MotsAnimes) }
+                )
+                if (relief) add(
+                    EntreeRetro(
                         "Réactions au morceau", valeur = if (reglages.reactionsAuMorceau) "oui" else "non",
                         detail = "Montées, drops et pauses changent la vitesse, la lumière et les couleurs"
                     ) { depot.modifierReglages { it.copy(reactionsAuMorceau = !it.reactionsAuMorceau) } }
@@ -244,7 +258,8 @@ internal fun entreesExtras(
         }
 
         is NiveauExtra.RayonVisuels, is NiveauExtra.Variantes, is NiveauExtra.EffetsDiaporama,
-        NiveauExtra.ReglagesDiaporama ->
+        NiveauExtra.ReglagesDiaporama, is NiveauExtra.EffetsTexte, NiveauExtra.MotsAnimes,
+        NiveauExtra.EffetsDesMots, NiveauExtra.PolicesDesMots ->
             entreesVisuels(niveau, actions, ouvrir, agir)
 
         NiveauExtra.ReglagesArcade -> reglagesArcade(actions, agir)

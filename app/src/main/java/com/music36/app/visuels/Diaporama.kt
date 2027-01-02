@@ -106,6 +106,13 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
     /** L'effet à l'écran : un rang de [STYLES_DIAPORAMA], ou 0 avant la première image. */
     val effet: Int get() = dernier + 1
 
+    /** Rang de l'image montrée : un mot change avec elle. */
+    val rang: Int get() = compte
+    /** L'effet à l'écran est un jeu : sa photo ne se réduit pas. */
+    val enJeu: Boolean get() = jeuDe(dernier) != null
+    /** Un mot peut être posé dans la photo même. Sinon, elle est trop petite ou trop découpée. */
+    val porteUnMot: Boolean get() = dernier !in TROP_DECOUPES
+
     var secondes = 8f
     var auRythme = true
 
@@ -373,6 +380,7 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
         )
         /** Effets qui ne valent que sur une image au sujet net, et ceux qui n'en veulent pas. */
         private val AVEC = intArrayOf(25)
+        private val TROP_DECOUPES = intArrayOf(4, 9, 16, 17, 18, 21, 23, 28, 33, 46, 48, MUSEE)
         private val SANS = intArrayOf(3, 5, 8, 10, 11, 12, 19)
         /** Jamais tirés d'office : trop simples, ou doublés par une version plus belle. */
         private val ECARTES = intArrayOf(0, 7, 9, 29, 30)

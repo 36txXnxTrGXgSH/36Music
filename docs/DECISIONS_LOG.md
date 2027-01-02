@@ -1,10 +1,12 @@
 # Journal des décisions
 
-> **02/01/2027 · 36Music 7.4 (versionCode 58)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
+> **02/01/2027 · 36Music 7.5 (versionCode 59)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [AI_CONTEXT.md](AI_CONTEXT.md)
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 02/01/2027 | Calculer les lettres sur l'appareil, en cartes de distances | vingt-huit effets, toutes les tailles, n'importe quel texte | un trait, une lueur et une épaisseur se calculent sans perdre de netteté | une image de texte par taille | quelques dizaines de millisecondes par mot, hors du dessin | oui | en place |
+| 02/01/2027 | Livrer cinq polices libres | 36MusicPC lit les polices de Windows, interdites de redistribution | même esprit, licence OFL, 0,7 Mo | les seules polices du système, différentes selon la marque | l'aspect n'est pas identique à celui du PC | oui | en place |
 | 02/01/2027 | Faire réagir toute l'image, pas chaque shader | les événements du morceau (montée, drop, pause) | un seul endroit, toutes les animations en profitent, même futures | un paramètre de plus par shader | une animation ne choisit pas sa propre réaction | oui | en place |
 | 02/01/2027 | Ne retirer la voix que dans la carte du morceau | l'écoute en direct est mono | le centre et les côtés sont nécessaires | écouter en stéréo, deux fois plus de calcul pendant la lecture | les premières secondes d'un titre jamais écouté en tiennent moins bien compte | oui | en place |
 | 02/01/2027 | Retirer quatre effets du diaporama | accord de l'utilisateur ; 36MusicPC les a retirés | les trois premiers faisaient double emploi, le jeu du tambour n'existe plus | les garder | un choix enregistré revient à « Automatique » | oui | en place |
