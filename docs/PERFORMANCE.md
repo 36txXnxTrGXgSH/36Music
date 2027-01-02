@@ -70,6 +70,9 @@ Relevé dans l'application, sur motorola edge 60 (Mali-G615), morceau en lecture
 - ⚠️ **Ne pas mesurer avec `glFinish`** à chaque image : la puce s'endort entre deux et paraît deux à cinq fois
   plus lente. `Allure` se fie donc aux images en retard, et au chronomètre de la puce quand il existe (absent ici).
 
+- **Écoute d'un morceau entier** (7.4), trois minutes en stéréo, sans le décodage : 1,5 s sur motorola edge 60,
+  1,1 s sur la tablette TB373FU. Une fois par titre, puis la carte est gardée.
+
 ## Batterie
 
 Téléphone branché sur un port limité à 500 mA : la **différence** de courant de charge entre deux vues donne

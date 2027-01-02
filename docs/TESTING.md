@@ -1,13 +1,13 @@
 # Tests
 
-> **02/01/2027 · 36Music 7.3 (versionCode 57)** · Périmètre : la suite automatique, sa couverture, ses trous.
+> **02/01/2027 · 36Music 7.4 (versionCode 58)** · Périmètre : la suite automatique, sa couverture, ses trous.
 > Voir aussi : [PERFORMANCE.md](PERFORMANCE.md) · [FEATURES.md](FEATURES.md)
 
 ```bash
 ./gradlew testDebugUnitTest
 ```
 
-597 tests, dont 24 ignorés d'ordinaire : 22 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
+617 tests, dont 24 ignorés d'ordinaire : 22 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
 processus en parallèle, une à deux minutes.
 
 ## Ce qui est couvert
@@ -23,6 +23,7 @@ processus en parallèle, une à deux minutes.
 | Écran recréé, gestes interrompus | `RecreationTest`, `PorteeTest`, `RetroListesTest` | menus gardés, geste mené au bout, une écriture ratée ne fige rien |
 | Interface | `EcranModerneTest`, `EcranRetroTest`, `EcranLectureRetroTest`, `AnimationLecteurTest`, `ParametresRetroTest`… | les vrais écrans, pilotés à la molette |
 | Grandes animations | `VisuelsTest`, `PlateformeTest`, banc d'essai | shaders présents, tempo, choix des scènes, caméra ; images et vitesse sur la vraie puce |
+| Ce qu'on comprend d'un morceau | `EvenementsTest` | montée, drop, pause, contretemps, voix, confiance dans le tempo, style, sur des sons fabriqués |
 | Vinyle à scratcher | `PlatineTest`, `ScratchEcranTest` | hauteur, force et vitesse du son mesurées sur des notes ; gestes à un et deux doigts |
 | Jeux | `ArcadeTest`, `GlisseTest`, `JeuxTest` | un joueur simulé joue des centaines de parties |
 | Lisibilité | `ContrasteTest`, `ThemesCouleurTest` | contrastes de toutes les palettes |

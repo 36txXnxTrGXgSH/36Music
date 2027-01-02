@@ -103,6 +103,9 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
     private var ouvert = false
     private val etoffe by lazy(LazyThreadSafetyMode.NONE) { Etoffe() }
 
+    /** L'effet à l'écran : un rang de [STYLES_DIAPORAMA], ou 0 avant la première image. */
+    val effet: Int get() = dernier + 1
+
     var secondes = 8f
     var auRythme = true
 

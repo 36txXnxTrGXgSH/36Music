@@ -1,6 +1,7 @@
 package com.music36.app.analyse
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.log10
@@ -33,8 +34,11 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
     // --- Attaques et onde ---
     private val fft = Fft(FENETRE)
     private val tampon = FloatArray(1 shl 15)
+    /** Demi-différence des deux voies : ce qui n'est pas au centre, donc pas la voix. */
+    private val cotes = FloatArray(1 shl 15)
     private var remplis = 0
     private var cumul = 0f
+    private var cumulCote = 0f
     private var dansCumul = 0
     private var recus = 0L
     private val trames = ArrayList<FloatArray>()
@@ -45,6 +49,12 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
     private val repartition = NotesDuSpectre(LONGUE, cadence)
     private val notes = ArrayList<FloatArray>()
     private var pousses = 0L
+
+    // --- Voix : toutes les deux trames, sa présence et la part centrée de chaque bande ---
+    private val large = Fft(LONGUE)
+    private val voix = Voix(LONGUE, cadence)
+    private val chantee = ListeFlottants()
+    private val centre = ArrayList<FloatArray>()
 
     /** [valeurs] : [trames] × canaux échantillons, entre −1 et 1. */
     fun ajouter(valeurs: FloatArray, trames: Int) {
@@ -66,11 +76,17 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
             fait += n
         }
         val echelle = 1f / (canaux * facteur)
+        val moitie = 0.5f / facteur
         val total = trames * canaux
         var i = 0
         var somme = cumul
+        var cote = cumulCote
         var compte = dansCumul
         while (i < total) {
+            if (canaux >= 2) {
+                val d = valeurs[i] - valeurs[i + 1]
+                if (d.isFinite()) cote += d
+            }
             var c = 0
             while (c < canaux) {
                 val v = valeurs[i++]
@@ -78,18 +94,21 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
                 c++
             }
             if (++compte == facteur) {
-                pousser(somme * echelle)
+                pousser(somme * echelle, cote * moitie)
                 somme = 0f
+                cote = 0f
                 compte = 0
             }
         }
         cumul = somme
+        cumulCote = cote
         dansCumul = compte
         recus += trames
     }
 
-    private fun pousser(v: Float) {
+    private fun pousser(v: Float, cote: Float) {
         pousses++
+        cotes[remplis] = cote
         tampon[remplis++] = v
         if (remplis == tampon.size) vider()
     }
@@ -101,6 +120,7 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
             debut += PAS
         }
         tampon.copyInto(tampon, 0, debut, remplis)
+        cotes.copyInto(cotes, 0, debut, remplis)
         remplis -= debut
     }
 
@@ -108,9 +128,18 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
     private var assez = Int.MAX_VALUE
 
     private fun mesurer(debut: Int) {
-        if (trames.size % 8 == 0) {
+        if (trames.size % ECOUTE == 0) {
             longue.calculer(tampon, debut)
-            notes.add(FloatArray(12).also { repartition.repartir(longue.puissance, it) })
+            if (trames.size % 8 == 0) {
+                notes.add(FloatArray(12).also { repartition.repartir(longue.puissance, it) })
+            }
+            if (canaux >= 2) large.calculer(cotes, debut)
+            chantee.ajouter(voix.ecouter(longue.puissance, large.puissance, ECOUTE * PAS / cadence))
+            centre.add(FloatArray(BANDES) { b ->
+                val m = longue.energie(cadence, LIMITES[b], LIMITES[b + 1])
+                val s = large.energie(cadence, LIMITES[b], LIMITES[b + 1])
+                (1f - s / m.coerceAtLeast(1e-12f)).coerceIn(0f, 1f)
+            })
         }
         fft.calculer(tampon, debut)
         trames.add(FloatArray(BANDES) { b ->
@@ -122,10 +151,10 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
         amplitudes.ajouter(sqrt(fft.energie(cadence, 4_000f, 10_000f)))
     }
 
-    /** `null` si le morceau est trop court ou muet. */
-    fun terminer(): CarteMorceau? {
+    /** `null` si le morceau est trop court ou muet. [connu] : le style donné par l'étiquette du fichier. */
+    fun terminer(connu: Style? = null): CarteMorceau? {
         assez = (pousses / PAS).toInt() + 1
-        repeat(LONGUE) { pousser(0f) }
+        repeat(LONGUE) { pousser(0f, 0f) }
         vider()
         val fps = cadence / PAS
         val fort = (0 until amplitudes.taille).maxOfOrNull { amplitudes[it] } ?: 0f
@@ -146,17 +175,39 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
         val pas = maxOf(50, ((recus * 1_000 / echantillonnage) / POINTS_MAX).toInt() + 1)
         val duree = (recus * 1_000 / echantillonnage).toInt()
         val temps = IntArray(battements.size) { instant(battements[it]) }
-        val frappes = chercherLesFrappes(trames, fps)
+        // Les frappes que suivent les animations se mesurent sur les instruments, voix écartée. Le tempo et
+        // les attaques des jeux, non : au centre avec la batterie, elle emporterait la preuve du rythme.
+        val garde = instruments()
+        val frappes = chercherLesFrappes(trames, garde, fps)
         for (k in frappes.indices) frappes[k] = IntArray(frappes[k].size) { instant(frappes[k][it]) }
         val forces = FloatArray(trames.size) { t ->
             var e = 0f
             for (g in 0 until 3) e += amplitudes[t * 3 + g] * amplitudes[t * 3 + g]
             e
         }
-        val passages = decouper(trames, forces, notes, fps, temps, premier)
-        val (auto, sources) = choisirLeSuivi(
-            frappes, temps, regularite > 0.12f && temps.size > 8, passages, duree
+        val batterie = reunies(frappes, sortesDe(Suivi.BATTERIE), 0, Int.MAX_VALUE)
+        val courbes = arrayOf(
+            total, FloatArray(flux.size) { flux[it][0] }, FloatArray(flux.size) { flux[it][1] },
+            FloatArray(flux.size) { flux[it][2] }
         )
+        val surs = confiances(courbes, battements, fps) { a, b ->
+            val de = instant(a)
+            val vers = instant(b)
+            accordAvecLaBatterie(temps.filter { it in de until vers }, batterie.filter { it in de until vers })
+        }
+        val connues = surs.filter { it >= 0f }
+        val confiance = if (connues.isEmpty()) 0f else connues.average().toFloat()
+        val passages = juger(decouper(trames, forces, notes, fps, temps, premier), surs, duree)
+
+        val style = connu ?: Style.deviner(traits(confiance, batterie.size * 60_000f / duree.coerceAtLeast(1)))
+        val accents = accents(if (garde == null) flux else flux(garde), fps, style)
+        frappes[ACCENT] = IntArray(accents.size) { accents[it].ou }
+        val basses = enInstants(marquantes(forceDesBasses(), fps, 0.22f, 0.42f))
+        val volume = volumes(fps)
+        val evenements = (grandsMouvements(volume, graves(fps), SOUFFLES_PAR_SECONDE.toFloat(), basses) +
+            contretemps(accents, temps) { ms -> passages[passageA(passages, ms)].confiance > TEMPO_SUR * 255f })
+            .sortedBy { it.ms }
+        val (auto, sources) = choisirLeSuivi(frappes, temps, passages, duree)
         val somme = FloatArray(12)
         for (n in notes) for (i in 0 until 12) somme[i] += n[i]
         return CarteMorceau(
@@ -175,20 +226,154 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
             auto = auto,
             sources = sources,
             passages = passages,
-            tonalite = tonaliteDe(somme)?.first ?: -1
+            tonalite = tonaliteDe(somme)?.first ?: -1,
+            basses = IntArray(basses.size) { basses[it].ou },
+            forcesBasses = ByteArray(basses.size) { basses[it].force.toByte() },
+            evenements = evenements,
+            souffles = souffles(volume, fps),
+            style = style
+        )
+    }
+
+    private fun passageA(passages: List<Passage>, ms: Int): Int =
+        (premierApres(passages.size) { passages[it].debutMs > ms } - 1).coerceAtLeast(0)
+
+    /** Donne à chaque passage la confiance des tranches dont le milieu tombe dedans, sinon de la plus proche. */
+    private fun juger(passages: List<Passage>, surs: FloatArray, duree: Int): List<Passage> =
+        passages.mapIndexed { i, p ->
+            val fin = passages.getOrNull(i + 1)?.debutMs ?: duree
+            val dedans = surs.indices.filter {
+                surs[it] >= 0f && ((it * PAS_JUGE + DUREE_JUGEE * 0.5f) * 1000f).toInt() in p.debutMs until fin
+            }
+            val t = if (dedans.isNotEmpty()) dedans.map { surs[it] }.average().toFloat()
+            else surs[(p.debutMs / 1000f / PAS_JUGE).toInt().coerceAtMost(surs.lastIndex)].coerceAtLeast(0f)
+            p.copy(confiance = (t * 255f).toInt())
+        }
+
+    /** Une attaque marque par sa montée et par la force où elle arrive. */
+    private fun accents(flux: Array<FloatArray>, fps: Float, style: Style): List<Marque> {
+        val g = gout(style)
+        val force = FloatArray(trames.size) { t ->
+            var s = 0f
+            for (k in 0 until 3) {
+                val apres = niveau(minOf(t + 1, trames.lastIndex), COUPES[k], COUPES[k + 1])
+                s += g[k + 1] * flux[t][k] * apres * apres
+            }
+            s
+        }
+        return enInstants(marquantes(force, fps, g[0], 0.5f))
+    }
+
+    private fun forceDesBasses() = FloatArray(trames.size) { t ->
+        val avant = trames.getOrNull(t - RETARD)
+        var montee = 0f
+        for (b in 0 until PROFONDES) montee += maxOf(0f, trames[t][b] - (avant?.get(b) ?: 0f))
+        val apres = niveau(minOf(t + 1, trames.lastIndex), 0, PROFONDES)
+        montee / PROFONDES * apres * apres
+    }
+
+    private fun enInstants(marques: List<Marque>): List<Marque> =
+        marques.map { Marque(instant(it.ou), it.force) }.distinctBy { it.ou }
+
+    private fun niveau(t: Int, a: Int, b: Int): Float {
+        var s = 0f
+        for (i in a until b) s += trames[t][i]
+        return s / (b - a)
+    }
+
+    private fun parSouffle(fps: Float, valeur: (Int, Int) -> Float): FloatArray {
+        val pas = fps / SOUFFLES_PAR_SECONDE
+        return FloatArray((trames.size / pas).toInt()) { valeur((it * pas).toInt(), ((it + 1) * pas).toInt()) }
+    }
+
+    /** Volume, en décibels, [SOUFFLES_PAR_SECONDE] fois par seconde. */
+    private fun volumes(fps: Float) = parSouffle(fps) { a, b ->
+        var s = 0f
+        for (i in a * 3 until b * 3) s += amplitudes[i] * amplitudes[i]
+        10f * log10((s / (b - a).coerceAtLeast(1)).coerceAtLeast(1e-9f))
+    }
+
+    private fun graves(fps: Float) = parSouffle(fps) { a, b ->
+        var s = 0f
+        for (t in a until b) s += niveau(t, 0, PROFONDES)
+        s / (b - a).coerceAtLeast(1) * 80f
+    }
+
+    /** Souffle du morceau : volume sur deux secondes, entre son plus bas et son plus haut ; puis la voix. */
+    private fun souffles(volume: FloatArray, fps: Float): ByteArray {
+        if (volume.isEmpty()) return ByteArray(0)
+        val autour = SOUFFLES_PAR_SECONDE
+        val lent = FloatArray(volume.size) { i ->
+            val a = maxOf(0, i - autour)
+            val b = minOf(volume.size, i + autour + 1)
+            var s = 0f
+            for (k in a until b) s += volume[k]
+            s / (b - a)
+        }
+        val haut = lent.max()
+        // Un morceau égal ne doit pas paraître respirer : douze décibels d'écart au moins.
+        val bas = lent.min().coerceIn(haut - 34f, haut - 12f)
+        val pas = fps / ECOUTE / SOUFFLES_PAR_SECONDE
+        return ByteArray(volume.size * 2) { i ->
+            val v = if (i % 2 == 0) (lent[i / 2] - bas) / (haut - bas)
+            else chantee[((i / 2 * pas).toInt() + avance()).coerceAtMost(chantee.taille - 1)]
+            (v.coerceIn(0f, 1f) * 255f).toInt().toByte()
+        }
+    }
+
+    /** Retard de la mesure de voix, en écoutes : elle se souvient des derniers instants. */
+    private fun avance() = (0.40f * cadence / (PAS * ECOUTE)).toInt()
+
+    /**
+     * Part de chaque bande laissée aux instruments, trame par trame : une voix présente retire ce qui se
+     * trouve au centre, sauf dans les graves et l'extrême aigu. `null` si le morceau n'est pas chanté.
+     */
+    private fun instruments(): Array<FloatArray>? {
+        if ((0 until chantee.taille).all { chantee[it] < 0.05f }) return null
+        val zone = FloatArray(BANDES) { Voix.emprise(sqrt(LIMITES[it] * LIMITES[it + 1])) }
+        val avance = avance()
+        val parts = Array(centre.size) { i ->
+            val voix = chantee[(i + avance).coerceAtMost(chantee.taille - 1)]
+            FloatArray(BANDES) { b -> 1f - zone[b] * voix * centre[i][b] }
+        }
+        return Array(trames.size) { parts[(it / ECOUTE).coerceAtMost(parts.lastIndex)] }
+    }
+
+    /** Ce qui trahit le style d'un morceau, mesuré sur ses passages audibles. */
+    private fun traits(confiance: Float, batterie: Float): Traits {
+        val entendues = (trames.indices step 4).sortedBy { niveau(it, 0, BANDES) }
+        val fortes = entendues.drop(entendues.size / 4)
+        fun moyenne(f: (Int) -> Float): Float {
+            var s = 0f
+            for (t in fortes) s += f(t)
+            return s / fortes.size.coerceAtLeast(1)
+        }
+        fun bandes(a: Int, b: Int) = moyenne { niveau(it, a, b) }
+        fun a(part: Float) = niveau(entendues[(entendues.lastIndex * part).toInt()], 0, BANDES)
+        val corps = bandes(8, 14)
+        val milieu = bandes(16, 23)
+        var voix = 0f
+        for (i in 0 until chantee.taille) voix += chantee[i]
+        return Traits(
+            confiance = confiance, batterie = batterie, basse = bandes(0, 5) - corps, ecart = a(0.9f) - a(0.1f),
+            grain = milieu - corps, air = bandes(27, BANDES) - milieu, voix = voix / chantee.taille.coerceAtLeast(1),
+            agitation = moyenne { abs(trames[it][24] - trames[maxOf(0, it - RETARD)][24]) },
+            niveau = bandes(0, BANDES)
         )
     }
 
     /** Une montée vue à la trame `i` : le son entre dans la fenêtre avant son milieu. */
     private fun instant(i: Int): Int = ((i * PAS + FENETRE * 0.6f) / cadence * 1_000f).roundToInt()
 
-    /** Montée du son dans les graves, les médiums et les aigus. */
-    private fun flux(): Array<FloatArray> = Array(trames.size) { t ->
+    /** Montée du son dans les graves, les médiums et les aigus ; [garde] : la part des instruments. */
+    private fun flux(garde: Array<FloatArray>? = null): Array<FloatArray> = Array(trames.size) { t ->
         val avant = trames.getOrNull(t - RETARD)
         val ici = trames[t]
         FloatArray(3) { g ->
             var s = 0f
-            for (b in COUPES[g] until COUPES[g + 1]) s += maxOf(0f, ici[b] - (avant?.get(b) ?: 0f))
+            for (b in COUPES[g] until COUPES[g + 1]) {
+                s += maxOf(0f, ici[b] - (avant?.get(b) ?: 0f)) * (garde?.get(t)?.get(b) ?: 1f)
+            }
             s / (COUPES[g + 1] - COUPES[g])
         }
     }
@@ -282,6 +467,10 @@ class AnalyseurSon(private val echantillonnage: Int, private val canaux: Int) {
         const val LONGUE = 4_096
         const val PAS = 256
         const val RETARD = 2
+        /** Trames entre deux écoutes de la voix. */
+        const val ECOUTE = 2
+        /** Bandes du seul bas du spectre, jusqu'à 160 Hz. */
+        const val PROFONDES = 8
         const val BANDES = 32
         const val POINTS_MAX = 24_000L
         val LIMITES = FloatArray(BANDES + 1) { 40f * 250f.pow(it / BANDES.toFloat()) }

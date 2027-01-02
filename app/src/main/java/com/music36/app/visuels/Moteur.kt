@@ -33,6 +33,8 @@ class Entree {
     @Volatile var auRythme = true
     @Volatile var economie = false
     @Volatile var chaleur = 0
+    /** Montées, drops, pauses et accents changent la vitesse, la lumière et les couleurs. */
+    @Volatile var reactions = true
     /** L'allure du disque pris à la main, ou 1 : la scène avance, freine et recule avec lui. */
     @Volatile var allure = 1f
 }
@@ -73,6 +75,7 @@ private class EtatDeCouche(temps: Double) {
     val repere = Repere()
     val climat = Climat()
     val ciel = Ciel()
+    val reactions = Reactions()
     val plateforme by lazy(LazyThreadSafetyMode.NONE) { PlateformeEnImage() }
     var monde: Monde? = null
 }
@@ -90,7 +93,11 @@ private class Prete(
         couche.decalage == 0f && couche.agrandi == 1f && couche.miroir == Miroir.AUCUN
 }
 
-private class Etage(val couches: List<Prete>, val pret: Boolean, val fond: Int, val dessus: List<Dessus>)
+private class Etage(
+    val couches: List<Prete>, val pret: Boolean, val fond: Int, val dessus: List<Dessus>,
+    /** Ce que le morceau change à l'image entière, d'après sa première couche. */
+    val reactions: Reactions?
+)
 
 /**
  * Le moteur des animations : il écoute, choisit la scène, empile ses couches et fond l'ancienne dans la
@@ -138,7 +145,9 @@ class Moteur(
     private val etoffe = EtoffeEnTexture()
     private val lettres = Lettres()
     private val regisseur = Regisseur()
+    private val tournee = Tournee()
     private val moment = Moment()
+    private val reactions = Reactions()
     private var maintenant: EnJeu? = null
     private var ancien: EnJeu? = null
     private var fondu = 1f
@@ -193,6 +202,7 @@ class Moteur(
         val son = analyse.son
         son.suivre(e.carte.takeIf { e.enLecture }, e.position)
         moment.lire(e.carte, e.position)
+        if (e.reactions) reactions.lire(son) else reactions.neutre()
         diaporama.secondes = e.secondesParImage
         diaporama.auRythme = e.auRythme
         diaporama.ouvrir(e.images)
@@ -229,9 +239,18 @@ class Moteur(
             glClear(GL_COLOR_BUFFER_BIT)
             return
         }
+        val r = etage.reactions
+        val rAvant = vieux?.reactions ?: r
+        fun teinte(de: (Reactions) -> Float): Float {
+            val avant = rAvant?.let(de) ?: 1f
+            return avant + ((r?.let(de) ?: 1f) - avant) * t
+        }
+        derniere[Bloc36.LOOK] = teinte(Reactions::lumiere)
+        derniere[Bloc36.LOOK + 1] = teinte(Reactions::couleur)
+        derniere[Bloc36.LOOK + 2] = teinte(Reactions::taille)
         val halo = if (!allure.palier.effets) 0f else {
             val avant = ancien?.scene?.halo ?: ici.scene.halo
-            avant + (ici.scene.halo - avant) * t
+            (avant + (ici.scene.halo - avant) * t) * teinte(Reactions::halo)
         }
         val aPeser = ancien == null && ++imagesDepuis >= IMAGES_ENTRE_MESURES && chrono.commencer()
         composer(a, b, if (a != null && b != null) t else if (b != null) 1f else 0f, halo,
@@ -253,10 +272,14 @@ class Moteur(
         val scene = when (val d = entree.demande) {
             Demande.Automatique -> regisseur.choisir(son, entree.carte, moment, dt)
             is Demande.UneScene -> d.scene
-            is Demande.Une -> simple?.takeIf {
-                val c = it.couches[0]
-                c.visuel == d.visuel && c.variante == d.variante
-            } ?: Scene.simple(d.visuel, d.variante).also { simple = it }
+            is Demande.Une -> {
+                val n = if (d.variante != Demande.TOUR) d.variante
+                else tournee.choisir(d.visuel, son, entree.carte, moment, dt, !entree.enLecture)
+                simple?.takeIf {
+                    val c = it.couches[0]
+                    c.visuel == d.visuel && c.variante == n
+                } ?: Scene.simple(d.visuel, n).also { simple = it }
+            }
         }
         if (maintenant?.scene === scene) return
         val neuve = EnJeu(scene, temps)
@@ -329,13 +352,16 @@ class Moteur(
         val poses = ArrayList<Dessus>()
         var pret = true
         var fond = 0
+        var premieres: Reactions? = null
         for ((i, c) in p.scene.couches.withIndex()) {
             val etat = p.etats[i]
             val (visuel, variante) = possible(c)
             val e = etat.instant
             val f = etat.oreille.entendre(son, c, dt)
             // Un drop emporte tout : le mouvement s'accélère un instant.
-            val vite = (1f + 1.3f * son.elan) * entree.allure
+            val propres = etat.reactions.pour(reactions, visuel, diaporama.effet)
+            if (premieres == null) premieres = propres
+            val vite = (1f + 1.3f * son.elan) * propres.vitesse * entree.allure
             e.son = f
             e.dt = dt
             e.enLecture = entree.enLecture
@@ -354,7 +380,7 @@ class Moteur(
             e.carte = entree.carte
             e.moment = moment
             e.variante = variante
-            e.intensite = c.intensite
+            e.intensite = c.intensite * propres.force
             e.part = allure.palier.part
             e.effets = allure.palier.effets
             colorer(e, c, visuel)
@@ -391,7 +417,7 @@ class Moteur(
             else c.melange
             couches += Prete(c, visuel, etat, programmes, vue, melange)
         }
-        return Etage(couches, pret, fond, poses)
+        return Etage(couches, pret, fond, poses, premieres)
     }
 
     private fun colorer(e: Instant, c: Couche, v: Visuel) {

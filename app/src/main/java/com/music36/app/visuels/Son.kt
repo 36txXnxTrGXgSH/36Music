@@ -1,5 +1,6 @@
 package com.music36.app.visuels
 
+import com.music36.app.analyse.ACCENT
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.analyse.Fft
 import com.music36.app.analyse.Suivi
@@ -9,8 +10,11 @@ import com.music36.app.analyse.CHARLESTON
 import com.music36.app.analyse.DROP
 import com.music36.app.analyse.GROSSE_CAISSE
 import com.music36.app.analyse.SORTES
-import com.music36.app.analyse.VOIX
+import com.music36.app.analyse.MELODIE
 import com.music36.app.analyse.NotesDuSpectre
+import com.music36.app.analyse.REPOS
+import com.music36.app.analyse.Ressenti
+import com.music36.app.analyse.Style
 import com.music36.app.analyse.tempo
 import com.music36.app.analyse.tonaliteDe
 import kotlin.math.abs
@@ -43,6 +47,14 @@ class Son {
     var source = Suivi.TEMPO.ordinal
     /** Élan donné par un drop. */
     var elan = 0f
+    /** Dernier coup de basse : 1, puis décroît ; son rang, les secondes depuis lui, sa force de 0 à 1. */
+    var basse = 0f
+    var nombreBasses = 0
+    var depuisBasse = 1f
+    var forceBasse = 0f
+    /** Montée, drop, pause, contretemps, souffle du morceau et voix. */
+    val ressenti = Ressenti()
+    var style = Style.POP
     val frappes = FloatArray(SORTES)
     val nombreFrappes = IntArray(SORTES)
     val niveau1 = FloatArray(3)
@@ -66,6 +78,8 @@ class Son {
         volume = s.volume; grave = s.grave; energie = s.energie
         temps = s.temps; nombreTemps = s.nombreTemps; depuis = s.depuis; source = s.source
         elan = s.elan
+        basse = s.basse; nombreBasses = s.nombreBasses; depuisBasse = s.depuisBasse; forceBasse = s.forceBasse
+        ressenti.copier(s.ressenti); style = s.style
         s.frappes.copyInto(frappes); s.nombreFrappes.copyInto(nombreFrappes)
         s.niveau1.copyInto(niveau1); s.niveau2.copyInto(niveau2); s.attaques.copyInto(attaques)
         s.notes.copyInto(notes)
@@ -81,6 +95,17 @@ class Son {
         var drop = depuisForce(frappes[DROP])
         depuis = depuisForce(temps)
         source = Suivi.TEMPO.ordinal
+        style = carte?.style ?: Style.POP
+        if (carte == null) ressenti.impact = exp(-drop * 1.1f)
+        else {
+            ressenti.lire(carte.evenements, carte.souffles, secondes)
+            val ms = (secondes.coerceAtLeast(0.0) * 1000).toInt()
+            val n = rangApres(carte.basses, ms)
+            depuisBasse = ecart(carte.basses, n, ms)
+            basse = exp(-depuisBasse * 5f)
+            nombreBasses = n
+            forceBasse = if (n == 0) 0f else (carte.forcesBasses[n - 1].toInt() and 0xFF) / 255f
+        }
         if (carte != null && carte.auto.isNotEmpty()) {
             val ms = (secondes.coerceAtLeast(0.0) * 1000).toInt()
             for (k in 0 until SORTES) {
@@ -92,7 +117,7 @@ class Son {
             }
             val n = rangApres(carte.auto, ms)
             val s = ecart(carte.auto, n, ms)
-            temps = exp(-s * 5f)
+            temps = if (n == 0) 0f else style.enveloppe(s)
             nombreTemps = n
             depuis = s.coerceAtMost(60f)
             source = carte.sources.getOrElse(n - 1) { 0 }.toInt()
@@ -327,7 +352,8 @@ class AnalyseVisuelle(private val lire: (FloatArray) -> Boolean, private val fre
         montees[CAISSE_CLAIRE] = if (corps > milieu * 0.25f) milieu else 0f
         montees[CHARLESTON] = if (corps < air * 0.5f) air else 0f
         montees[BASSE] = if (milieu < bas * 0.4f) montee(vieux, 0, 18) else 0f
-        montees[VOIX] = montee(vieux, 26, 44)
+        montees[MELODIE] = montee(vieux, 26, 44)
+        montees[ACCENT] = f0 * 0.5f + f1 * 0.35f + f2 * 0.15f
         montees[DROP] = if (s.grave > 0.7f) maxOf(0f, s.grave - basMoyen - 0.14f) else 0f
         basMoyen += (s.grave - basMoyen) * (dt * 3.5f).coerceAtMost(1f)
         for (i in 0 until SORTES) {
@@ -342,6 +368,21 @@ class AnalyseVisuelle(private val lire: (FloatArray) -> Boolean, private val fre
             frappeEcart[i] += (abs(v - frappeMoyenne[i]) - frappeEcart[i]) * k
             frappeMoyenne[i] += (v - frappeMoyenne[i]) * k
         }
+        // Coups de basse et souffle en direct ; la carte du morceau les remplace dès qu'elle est prête.
+        s.depuisBasse += dt
+        s.basse = exp(-s.depuisBasse * 5f)
+        if (s.depuisBasse > REPOS[GROSSE_CAISSE] &&
+            (s.frappes[GROSSE_CAISSE] == 1f || s.frappes[BASSE] == 1f || s.frappes[DROP] == 1f)
+        ) {
+            s.basse = 1f
+            s.depuisBasse = 0f
+            s.forceBasse = (0.35f + bas * 3f).coerceAtMost(1f)
+            s.nombreBasses++
+        }
+        val r = s.ressenti
+        val neuf = r.souffle + (s.energie * 1.6f - r.souffle) * (dt * 0.8f)
+        r.pente = ((s.energie * 1.6f - neuf) * 2f).coerceIn(-1f, 1f)
+        r.souffle = neuf.coerceIn(0f, 1f)
         hautPouls = maxOf(hautPouls, f0 * 1.5f + f1 + f2 * 0.7f)
         dernierTemps += dt
         s.temps *= exp(-dt * 5f)
@@ -414,8 +455,6 @@ class AnalyseVisuelle(private val lire: (FloatArray) -> Boolean, private val fre
         const val POULS = 720
         const val CADENCE_POULS = 90f
         val ETENDUE = ln(16_000f / 35f)
-        /** Le moins de temps entre deux frappes de chaque sorte, en secondes. */
-        val REPOS = floatArrayOf(0.16f, 0.20f, 0.09f, 0.18f, 0.22f, 0.45f)
         private val BORDS = FloatArray(Son.BANDES + 1) { 35f * (16_000f / 35f).pow(it / Son.BANDES.toFloat()) }
         fun bord(i: Int) = BORDS[i]
     }

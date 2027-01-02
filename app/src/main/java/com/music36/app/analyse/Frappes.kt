@@ -14,22 +14,30 @@ import kotlin.math.sqrt
  */
 
 /** Sortes de frappes reconnues, et leur rang. */
-const val SORTES = 6
+const val SORTES = 7
 const val GROSSE_CAISSE = 0
 const val CAISSE_CLAIRE = 1
 const val CHARLESTON = 2
 const val BASSE = 3
-const val VOIX = 4
+/** Notes des instruments, voix écartée. */
+const val MELODIE = 4
 const val DROP = 5
+/** Attaques les plus marquantes, tous instruments réunis. */
+const val ACCENT = 6
 
 /** Ce que suivent les animations. ⚠️ Rangs enregistrés dans les cartes : ajouter à la fin. */
-enum class Suivi { AUTO, TEMPO, GROSSE_CAISSE, CAISSE_CLAIRE, BATTERIE, CHARLESTON, BASSE, VOIX, DROP }
+enum class Suivi { AUTO, TEMPO, GROSSE_CAISSE, CAISSE_CLAIRE, BATTERIE, CHARLESTON, BASSE, MELODIE, DROP, ACCENT }
 
 /** L'intensité d'un passage. Couplet et refrain ne se devinent pas de façon sûre ; ceci, si. */
 enum class Humeur { CALME, MONTEE, PLEIN, RELACHE }
 
-/** Un passage du morceau. [groupe] : deux passages qui se ressemblent portent le même. */
-data class Passage(val debutMs: Int, val humeur: Humeur, val groupe: Int, val niveau: Int)
+/**
+ * Un passage du morceau. [groupe] : deux passages qui se ressemblent portent le même ; [confiance] dans les
+ * temps, de 0 à 255.
+ */
+data class Passage(
+    val debutMs: Int, val humeur: Humeur, val groupe: Int, val niveau: Int, val confiance: Int = 255
+)
 
 /** Où en est le morceau à un instant donné. Un seul objet, relu à chaque image. */
 class Moment {
@@ -74,10 +82,17 @@ class Moment {
 
 /** Écart toléré, dans les graves, entre une grosse caisse seule et une autre jouée avec la caisse claire. */
 private const val TIMIDE = 0.12f
+/** Le moins de temps entre deux frappes de chaque sorte, en secondes. */
+internal val REPOS = floatArrayOf(0.16f, 0.20f, 0.09f, 0.18f, 0.22f, 0.45f, 0.30f)
 private const val N = 32
 
-/** Cherche les frappes dans les niveaux de chaque trame. Numéros de trames, par sorte. */
-internal fun chercherLesFrappes(trames: List<FloatArray>, fps: Float): Array<IntArray> {
+/**
+ * Cherche les frappes dans les niveaux de chaque trame. Numéros de trames, par sorte ; les accents se
+ * calculent à part. [garde] : part des instruments dans chaque bande, `null` si personne ne chante.
+ */
+internal fun chercherLesFrappes(
+    trames: List<FloatArray>, garde: Array<FloatArray>?, fps: Float
+): Array<IntArray> {
     val zero = FloatArray(N)
     fun a(t: Int) = trames.getOrNull(t) ?: zero
     fun moyenne(r: FloatArray, a: Int, b: Int): Float {
@@ -92,8 +107,17 @@ internal fun chercherLesFrappes(trames: List<FloatArray>, fps: Float): Array<Int
         for (i in a until b) s += maxOf(0f, ici[i] - vieux[i])
         return s / (b - a)
     }
+    /** La même montée, voix écartée. */
+    fun jouee(t: Int, a: Int, b: Int): Float {
+        val part = garde?.get(t) ?: return montee(t, a, b)
+        val ici = a(t)
+        val vieux = a(t - 2)
+        var s = 0f
+        for (i in a until b) s += maxOf(0f, ici[i] - vieux[i]) * part[i]
+        return s / (b - a)
+    }
     // Part de la montée encore là un peu plus tard : une note tient, une percussion retombe.
-    fun garde(t: Int, a: Int, b: Int, apres: Int): Float {
+    fun tenue(t: Int, a: Int, b: Int, apres: Int): Float {
         val avant = moyenne(a(t - 2), a, b)
         return ((moyenne(a(t + apres), a, b) - avant) /
             (moyenne(a(t), a, b) - avant).coerceAtLeast(1e-3f)).coerceIn(0f, 1f)
@@ -109,17 +133,18 @@ internal fun chercherLesFrappes(trames: List<FloatArray>, fps: Float): Array<Int
         val haut = montee(t, 23, 30)
         val air = montee(t, 28, 32)
         // Un claquement en haut, ou une chute rapide : c'est frappé, pas joué à la basse.
-        if (bas > 0.02f && (milieu > bas * 0.25f || garde(t, 0, 8, tard) < 0.6f)) brut[GROSSE_CAISSE][t] = bas
+        if (bas > 0.02f && (milieu > bas * 0.25f || tenue(t, 0, 8, tard) < 0.6f)) brut[GROSSE_CAISSE][t] = bas
         // Un bruit large qui dure un peu ; le charleston n'a que le haut.
-        if (minOf(milieu, haut) > 0.02f && corps > haut * 0.25f && garde(t, 19, 28, court) > 0.35f) {
-            brut[CAISSE_CLAIRE][t] = (milieu + haut) * 0.5f + corps * 0.5f
+        if (minOf(milieu, haut) > 0.02f && corps > haut * 0.25f && tenue(t, 19, 28, court) > 0.35f) {
+            // La batterie est au centre, comme la voix : sa nature se lit sur le son entier, sa force non.
+            brut[CAISSE_CLAIRE][t] = (jouee(t, 18, 25) + jouee(t, 23, 30) + jouee(t, 9, 15)) * 0.5f
         }
         if (air > 0.02f && corps < air * 0.5f) brut[CHARLESTON][t] = air
-        if (bas > 0.02f && garde(t, 0, 10, tard) > 0.6f) brut[BASSE][t] = montee(t, 0, 10)
-        val chant = montee(t, 13, 24)
-        if (chant > 0.02f && garde(t, 13, 24, tard) > 0.5f) brut[VOIX][t] = chant
+        if (bas > 0.02f && tenue(t, 0, 10, tard) > 0.6f) brut[BASSE][t] = montee(t, 0, 10)
+        val chant = jouee(t, 13, 24)
+        if (chant > 0.02f && tenue(t, 13, 24, tard) > 0.5f) brut[MELODIE][t] = chant
     }
-    val ecarts = floatArrayOf(0.16f, 0.20f, 0.09f, 0.18f, 0.22f, 0.45f)
+    val ecarts = REPOS
     val sortie = Array(SORTES) { k -> sommets(brut[k], fps, (fps * ecarts[k]).toInt()) }
     // Une caisse claire remue aussi les graves : sa frappe ne compte comme grosse caisse que si elle
     // y est presque aussi forte que les vraies.
@@ -197,16 +222,19 @@ private fun chercherLesDrops(trames: List<FloatArray>, fps: Float, ecart: Int): 
 private fun entre(liste: IntArray, de: Int, a: Int): List<Int> = liste.filter { it in de until a }
 
 /** Frappes de plusieurs sortes réunies ; celles qui tombent ensemble ne comptent qu'une fois. */
-private fun reunies(frappes: Array<IntArray>, sortes: IntArray, de: Int, a: Int): List<Int> {
+internal fun reunies(frappes: Array<IntArray>, sortes: IntArray, de: Int, a: Int): List<Int> {
     val toutes = sortes.flatMap { entre(frappes[it], de, a) }.sorted()
     val sortie = ArrayList<Int>()
     for (t in toutes) if (sortie.isEmpty() || t - sortie.last() >= 90) sortie.add(t)
     return sortie
 }
 
-/** Dans chaque passage, la source qui porte le rythme : les instants, puis le rang de [Suivi]. */
+/**
+ * Dans chaque passage, la source qui porte le rythme : les instants, puis le rang de [Suivi]. Quand la grille
+ * des temps n'est pas sûre, rien n'est forcé : les animations suivent les accents.
+ */
 internal fun choisirLeSuivi(
-    frappes: Array<IntArray>, temps: IntArray, sur: Boolean, passages: List<Passage>, fin: Int
+    frappes: Array<IntArray>, temps: IntArray, passages: List<Passage>, fin: Int
 ): Pair<IntArray, ByteArray> {
     val instants = ArrayList<Int>()
     val sources = ArrayList<Byte>()
@@ -216,15 +244,16 @@ internal fun choisirLeSuivi(
         fun allure(k: Int) = entre(frappes[k], p.debutMs, a).size / minutes
         val caisse = allure(GROSSE_CAISSE)
         val claire = allure(CAISSE_CLAIRE)
+        val sur = p.confiance > TEMPO_SUR * 255f
         val suivi = when {
-            allure(DROP) >= 12f && p.humeur != Humeur.CALME -> Suivi.DROP
+            allure(DROP) >= (if (sur) 12f else 20f) && p.humeur != Humeur.CALME -> Suivi.DROP
+            !sur -> Suivi.ACCENT
             // Des graves à chaque instant : le temps se lit mieux sur la grille.
-            caisse > 150f && sur -> Suivi.TEMPO
+            caisse > 150f -> Suivi.TEMPO
             caisse >= 75f -> Suivi.GROSSE_CAISSE
             caisse + claire >= 40f -> Suivi.BATTERIE
             allure(BASSE) >= 25f -> Suivi.BASSE
-            sur -> Suivi.TEMPO
-            else -> Suivi.VOIX
+            else -> Suivi.TEMPO
         }
         val liste = if (suivi == Suivi.TEMPO) entre(temps, p.debutMs, a)
         else reunies(frappes, sortesDe(suivi), p.debutMs, a)
@@ -243,8 +272,9 @@ internal fun sortesDe(suivi: Suivi): IntArray = when (suivi) {
     Suivi.BATTERIE -> intArrayOf(GROSSE_CAISSE, CAISSE_CLAIRE)
     Suivi.CHARLESTON -> intArrayOf(CHARLESTON)
     Suivi.BASSE -> intArrayOf(BASSE)
-    Suivi.VOIX -> intArrayOf(VOIX)
+    Suivi.MELODIE -> intArrayOf(MELODIE)
     Suivi.DROP -> intArrayOf(DROP)
+    Suivi.ACCENT -> intArrayOf(ACCENT)
 }
 
 /**

@@ -67,21 +67,16 @@ class OreilleDeCouche {
     private fun place(hz: Float) = ln(hz / 35f) / ln(16_000f / 35f) * 63f
 }
 
-/**
- * Le choix automatique : la scène qui convient à ce passage du morceau.
- *
- * Le changement attend un temps fort, et une scène reste au moins huit secondes : l'image ne
- * clignote jamais. Même morceau, même passage : même scène d'une écoute à l'autre.
- */
-class Regisseur(private val scenes: List<Scene> = SCENES) {
-    private var courante: Scene? = null
+/** Le moment de changer : un nouveau passage du morceau, ou trop longtemps la même image. Sur un temps fort. */
+private class Minutage {
     private var age = 0f
     private var dernierTemps = 0
     private var dernierPassage = -1L
-    private var tour = 0L
     private var attend = false
+    val vieille: Boolean get() = age > PLUS_LONG
 
-    fun choisir(s: Son, carte: CarteMorceau?, m: Moment, dt: Float): Scene {
+    /** Vrai s'il faut changer maintenant. [rien] : il n'y a encore rien à l'écran. */
+    fun passer(rien: Boolean, s: Son, carte: CarteMorceau?, m: Moment, dt: Float): Boolean {
         age += dt
         val temps = s.nombreTemps != dernierTemps
         dernierTemps = s.nombreTemps
@@ -90,16 +85,60 @@ class Regisseur(private val scenes: List<Scene> = SCENES) {
             dernierPassage = passage
             attend = true
         }
-        val vieille = age > PLUS_LONG
         // Sans rythme, le changement n'attend pas indéfiniment.
         val pret = temps || age > PLUS_LONG + 4f || (age > PLUS_COURT + 4f && attend)
-        if (courante == null || (age > PLUS_COURT && pret && (vieille || attend))) {
-            attend = false
+        val oui = rien || (age > PLUS_COURT && pret && (vieille || attend))
+        if (oui) attend = false
+        return oui
+    }
+
+    fun repartir(de: Float = 0f) { age = de }
+
+    companion object {
+        /** Une scène reste au moins ce temps à l'écran : l'image ne clignote jamais. */
+        const val PLUS_COURT = 8f
+        const val PLUS_LONG = 45f
+    }
+}
+
+/** Les variantes d'une animation à tour de rôle : une autre à chaque passage du morceau. */
+class Tournee(private val tirage: Tirage = Tirage()) {
+    private var de: Visuel? = null
+    private var ici = 0
+    private val minutage = Minutage()
+
+    /** La variante à montrer. [arrete] : sans musique, rien ne change. */
+    fun choisir(v: Visuel, s: Son, carte: CarteMorceau?, m: Moment, dt: Float, arrete: Boolean): Int {
+        val neuve = de != v
+        if (arrete && !neuve) return ici
+        if (minutage.passer(neuve, s, carte, m, dt)) {
+            ici = tirage.tirer(v.proposees, if (neuve) emptyList() else listOf(ici)) ?: 0
+            de = v
+            minutage.repartir()
+        }
+        return ici
+    }
+}
+
+/**
+ * Le choix automatique : la scène qui convient à ce passage du morceau.
+ *
+ * Le changement attend un temps fort, et une scène reste au moins huit secondes : l'image ne
+ * clignote jamais. Même morceau, même passage : même scène d'une écoute à l'autre.
+ */
+class Regisseur(private val scenes: List<Scene> = SCENES) {
+    private var courante: Scene? = null
+    private val minutage = Minutage()
+    private var tour = 0L
+
+    fun choisir(s: Son, carte: CarteMorceau?, m: Moment, dt: Float): Scene {
+        if (minutage.passer(courante == null, s, carte, m, dt)) {
+            val vieille = minutage.vieille
             val suivante = tirer(s, carte, m, vieille)
             if (suivante !== courante) {
                 courante = suivante
-                age = 0f
-            } else if (vieille) age = PLUS_COURT
+                minutage.repartir()
+            } else if (vieille) minutage.repartir(Minutage.PLUS_COURT)
         }
         return courante!!
     }
@@ -119,8 +158,6 @@ class Regisseur(private val scenes: List<Scene> = SCENES) {
     }
 
     private companion object {
-        const val PLUS_COURT = 8f
-        const val PLUS_LONG = 45f
         const val MELANGEUR = -0x61c8864680b583ebL
     }
 }

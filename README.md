@@ -67,7 +67,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 57 · versionName 7.3
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 58 · versionName 7.4
 
 ---
 
@@ -320,7 +320,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 597 tests
+./gradlew testDebugUnitTest    # 617 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -384,7 +384,7 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 597 tests, dont :
+`./gradlew testDebugUnitTest` — 617 tests, dont :
 
 - environ cent soixante qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

@@ -224,6 +224,7 @@ internal fun VueVisuels(
             secondesParImage = reglages.diaporamaSecondes.toFloat()
             auRythme = reglages.diaporamaAuRythme
             this.economie = economie
+            reactions = reglages.reactionsAuMorceau
             val dominante = pochette?.dominante
             this.dominante = dominante ?: -1
             couleurs = if (dominante != null) {

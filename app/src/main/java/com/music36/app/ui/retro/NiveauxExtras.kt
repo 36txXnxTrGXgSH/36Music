@@ -222,6 +222,12 @@ internal fun entreesExtras(
                         agir(ActionRetro.ChoisirVue(a.ordinal))
                     })
                 }
+                if (relief) add(
+                    EntreeRetro(
+                        "Réactions au morceau", valeur = if (reglages.reactionsAuMorceau) "oui" else "non",
+                        detail = "Montées, drops et pauses changent la vitesse, la lumière et les couleurs"
+                    ) { depot.modifierReglages { it.copy(reactionsAuMorceau = !it.reactionsAuMorceau) } }
+                )
                 val coupe = CoupeScratch.de(reglages.coupeScratch)
                 add(
                     EntreeRetro("Coupe du scratch", detail = coupe.detail, valeur = coupe.nom) {

@@ -36,6 +36,30 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 58, nom = "7.4", date = "janvier 2027",
+            lignes = listOf(
+                ajout(
+                    "Les grandes animations comprennent le morceau : elles se tendent pendant une montée, éclatent " +
+                        "sur le drop, se calment dans une pause et respirent avec le volume. « Réactions au " +
+                        "morceau », dans Animations, l'éteint."
+                ),
+                ajout(
+                    "« À tour de rôle », en tête des variantes d'une animation : elle en change toute seule, avec " +
+                        "les passages du morceau."
+                ),
+                amelioration(
+                    "La voix et les mélodies ne déclenchent plus les effets à la place de la batterie."
+                ),
+                amelioration(
+                    "Quand le rythme est trop libre pour être suivi, les animations suivent les accents du " +
+                        "morceau, et non un tempo inventé."
+                ),
+                amelioration(
+                    "Chaque style a son caractère : un titre électronique frappe sec, un orchestre enfle doucement."
+                )
+            )
+        ),
+        Nouveaute(
             code = 57, nom = "7.3", date = "janvier 2027",
             lignes = listOf(
                 ajout(

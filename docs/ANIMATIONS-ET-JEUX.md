@@ -17,6 +17,24 @@ que la sauvegarde d'Android limite à 25 Mo.
   l'ancienne boucle reste en place, donc plus lente.
 - **`ShortBuffer.get(i)`** en boucle : lire d'un bloc, puis convertir.
 
+### Comprendre le morceau (7.4)
+
+Repris de 36MusicPC, calculé dans la même passe :
+
+| Fichier | Ce qu'il dit |
+| --- | --- |
+| `Evenements.kt` | montées, drops, pauses, contretemps ; `Ressenti` les lit à un instant donné |
+| `Voix.kt` | la part chantée, au centre de l'image stéréo ; elle est retirée avant de chercher la batterie |
+| `Confiance.kt` | si le tempo trouvé mérite d'être suivi, par tranche de cinq secondes |
+| `Style.kt` | le style, d'après l'étiquette du genre, sinon d'après le son |
+
+- **Les jeux n'en voient rien** : tempo, temps et attaques se calculent comme avant, les niveaux ne bougent pas.
+- **La voix n'est retirée que dans la carte** du morceau entier. L'écoute en direct est mono : sans les deux côtés,
+  une voix ne se distingue pas d'un instrument.
+- Un changement de ce que contient la carte fait monter `CarteMorceau.VERSION` : les anciennes se recalculent.
+- `visuels/Reactions.kt` traduit ce ressenti en vitesse, force, halo, lumière, couleur et taille, couche par couche.
+  Les photos n'en prennent qu'une part, pour rester nettes, et « Éventail de cartes » aucune.
+
 ## Entendre ce qui sort (`lecture/EcouteSon.kt`)
 
 `SortieEcoutee` enveloppe la sortie d'ExoPlayer et recopie le PCM au passage, sans le modifier ni
@@ -99,7 +117,7 @@ adb shell am instrument -w -r -e quoi shaders com.music36.app.essai/com.music36.
 ```
 
 `-e quoi` : `shaders` (tout compile-t-il ?), `images` (une capture par animation), `suite` (enchaînements),
-`vitesse` (durée d'une image). `-e seul paysage,scene` en choisit quelques-unes, `-e taille 1220x2200` la toile.
+`vitesse` (durée d'une image), `analyse` (durée d'écoute d'un morceau de trois minutes). `-e seul paysage,scene` en choisit quelques-unes, `-e taille 1220x2200` la toile.
 
 ## Scratcher (`lecture/platine/`, `ui/retro/Scratch.kt`, 7.1)
 

@@ -109,6 +109,9 @@ enum class Visuel(
     /** Le rang des variantes à proposer. */
     val proposees: List<Int> get() = variantes.indices.filter { variantes[it].isNotEmpty() }
 
+    /** Ses variantes peuvent se montrer à tour de rôle. Le diaporama a son propre choix automatique. */
+    val tourne: Boolean get() = this != DIAPORAMA && proposees.size > 1
+
     /** Un monde 3D : calculé puis dessiné en plusieurs étapes. */
     val monde: Boolean get() = this == MONDE || this == NUEE || this == OBJET || this == GRILLE
 
@@ -200,7 +203,7 @@ sealed interface Quand {
     fun convient(s: Son, humeur: Humeur?): Boolean = when (this) {
         Toujours -> true
         Jamais -> false
-        is Tempo -> s.regularite > 0.1f && s.bpm >= de && s.bpm < a
+        is Tempo -> s.regularite > 0.3f && s.bpm >= de && s.bpm < a
         is Domine -> s.dominante == part
         is Brillant -> s.couleur > seuil
         is Sombre -> s.couleur < seuil
@@ -233,8 +236,9 @@ sealed interface Demande {
 
     /** Une scène choisie pour chaque passage du morceau. */
     data object Automatique : Demande { override val texte get() = AUTO }
+    /** [variante] : un rang, ou [TOUR] pour les montrer à tour de rôle. */
     data class Une(val visuel: Visuel, val variante: Int) : Demande {
-        override val texte get() = "${visuel.id}:$variante"
+        override val texte get() = "${visuel.id}:${if (variante == TOUR) A_TOUR else variante}"
     }
     data class UneScene(val scene: Scene) : Demande { override val texte get() = "$SCENE${scene.nom}" }
 
@@ -248,12 +252,16 @@ sealed interface Demande {
     val nuance: String get() = when (this) {
         Automatique -> "Une scène pour chaque passage du morceau"
         is UneScene -> scene.detail
-        is Une -> visuel.variantes.getOrNull(variante) ?: visuel.detail
+        is Une -> if (variante == TOUR) NOM_TOUR else visuel.variantes.getOrNull(variante) ?: visuel.detail
     }
 
     companion object {
         private const val AUTO = "auto"
         private const val SCENE = "scene:"
+        private const val A_TOUR = "tour"
+        /** Toutes les variantes d'une animation, une autre à chaque passage du morceau. */
+        const val TOUR = -1
+        const val NOM_TOUR = "À tour de rôle"
 
         /** Un texte inconnu, d'une autre version par exemple, rend le choix automatique. */
         fun lire(texte: String?): Demande {
@@ -263,6 +271,7 @@ sealed interface Demande {
                 return SCENES.firstOrNull { it.nom == nom }?.let(::UneScene) ?: Automatique
             }
             val v = Visuel.de(texte.substringBefore(':')) ?: return Automatique
+            if (texte.endsWith(":$A_TOUR")) return Une(v, if (v.tourne) TOUR else 0)
             val n = (texte.substringAfter(':', "0").toIntOrNull() ?: 0).coerceIn(0, maxOf(0, v.variantes.size - 1))
             // Une variante retirée depuis : la première, qui est « Automatique » pour le diaporama.
             return Une(v, if (v.variantes.getOrNull(n)?.isEmpty() == true) 0 else n)

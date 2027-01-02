@@ -60,7 +60,18 @@ internal fun entreesVisuels(
                         ) { ouvrir(NiveauExtra.EffetsDiaporama(n)) }
                     )
                 }
-            } else v.proposees.forEach { add(variante(v, it, null)) }
+            } else {
+                if (v.tourne) {
+                    val d = Demande.Une(v, Demande.TOUR)
+                    add(
+                        EntreeRetro(
+                            Demande.NOM_TOUR, detail = "Une autre à chaque passage du morceau",
+                            valeur = if (enVue && ici == d) "choisie" else null
+                        ) { choisir(d) }
+                    )
+                }
+                v.proposees.forEach { add(variante(v, it, null)) }
+            }
         }
 
         is NiveauExtra.EffetsDiaporama ->

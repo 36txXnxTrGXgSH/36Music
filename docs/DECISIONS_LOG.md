@@ -1,10 +1,12 @@
 # Journal des décisions
 
-> **02/01/2027 · 36Music 7.3 (versionCode 57)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
+> **02/01/2027 · 36Music 7.4 (versionCode 58)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [AI_CONTEXT.md](AI_CONTEXT.md)
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 02/01/2027 | Faire réagir toute l'image, pas chaque shader | les événements du morceau (montée, drop, pause) | un seul endroit, toutes les animations en profitent, même futures | un paramètre de plus par shader | une animation ne choisit pas sa propre réaction | oui | en place |
+| 02/01/2027 | Ne retirer la voix que dans la carte du morceau | l'écoute en direct est mono | le centre et les côtés sont nécessaires | écouter en stéréo, deux fois plus de calcul pendant la lecture | les premières secondes d'un titre jamais écouté en tiennent moins bien compte | oui | en place |
 | 02/01/2027 | Retirer quatre effets du diaporama | accord de l'utilisateur ; 36MusicPC les a retirés | les trois premiers faisaient double emploi, le jeu du tambour n'existe plus | les garder | un choix enregistré revient à « Automatique » | oui | en place |
 | 02/01/2027 | Simuler le rideau et calculer la brume sur l'appareil | reprise fidèle de 36MusicPC | le même dessin, sans une image à livrer | une vidéo ou une texture toute faite | 1 Mo de mémoire graphique ; le rideau coûte du processeur quand il est à l'écran | oui | en place |
 | 01/01/2027 | Garder dans un `.m3u8` tout ce que 36Music ne connaît pas | un ajout effaçait remarques, radios et titres absents | ce fichier sert aussi à d'autres lecteurs | ne jamais réécrire un fichier importé | une ligne inconnue suit le titre qui la précédait | oui | en place |

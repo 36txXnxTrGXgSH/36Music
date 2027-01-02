@@ -84,11 +84,11 @@ class CartesMorceaux(private val contexte: Context) {
                 ouvrir = { frequence, canaux -> analyseur = AnalyseurSon(frequence, canaux) },
                 recevoir = { valeurs, trames -> analyseur?.ajouter(valeurs, trames) }
             )
-            if (!entier) null else analyseur?.terminer()?.also {
+            if (!entier) null else analyseur?.terminer(Style.deLEtiquette(piste.genre))?.also {
                 Log.i(
                     TAG, "Morceau écouté en ${(System.nanoTime() - debut) / 1_000_000} ms " +
                         "(${it.dureeMs / 1_000} s de musique, ${it.lufs} LUFS, ${it.bpm} bpm, " +
-                        "${it.attaques.size} attaques)"
+                        "${it.attaques.size} attaques, ${it.evenements.size} événements, ${it.style})"
                 )
             }
         } catch (annulee: CancellationException) {

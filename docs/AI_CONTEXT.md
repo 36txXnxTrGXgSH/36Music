@@ -1,6 +1,6 @@
 # Contexte pour reprendre 36Music
 
-> **02/01/2027 · 36Music 7.3 (versionCode 57)** · Périmètre : le minimum pour modifier le code sans rien casser.
+> **02/01/2027 · 36Music 7.4 (versionCode 58)** · Périmètre : le minimum pour modifier le code sans rien casser.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS_LOG.md](DECISIONS_LOG.md) · [DEV_SETUP.md](DEV_SETUP.md)
 
 ## En cinq lignes

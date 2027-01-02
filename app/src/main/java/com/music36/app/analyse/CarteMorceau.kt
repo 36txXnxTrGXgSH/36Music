@@ -51,7 +51,16 @@ class CarteMorceau(
     val sources: ByteArray = ByteArray(0),
     val passages: List<Passage> = emptyList(),
     /** 0 à 11 en majeur à partir de do, 12 à 23 en mineur, −1 si inconnue. */
-    val tonalite: Int = -1
+    val tonalite: Int = -1,
+    /** Coups de basse, et la force de chacun, de 0 à 255. */
+    val basses: IntArray = IntArray(0),
+    val forcesBasses: ByteArray = ByteArray(0),
+    /** Montées, drops, pauses et contretemps, dans l'ordre. */
+    val evenements: List<Evenement> = emptyList(),
+    /** Volume et présence de la voix, [SOUFFLES_PAR_SECONDE] fois par seconde. */
+    val souffles: ByteArray = ByteArray(0),
+    /** Le style annoncé par l'étiquette, sinon deviné au son. */
+    val style: Style = Style.POP
 ) {
     val points: Int get() = onde.size / 3
 
@@ -151,14 +160,21 @@ class CarteMorceau(
         s.writeByte(passages.size)
         passages.forEach {
             s.writeInt(it.debutMs); s.writeByte(it.humeur.ordinal)
-            s.writeByte(it.groupe); s.writeByte(it.niveau)
+            s.writeByte(it.groupe); s.writeByte(it.niveau); s.writeByte(it.confiance)
         }
         s.writeByte(tonalite)
+        s.writeInt(basses.size); basses.forEach(s::writeInt); s.write(forcesBasses)
+        s.writeInt(evenements.size)
+        evenements.forEach {
+            s.writeInt(it.ms); s.writeInt(it.duree); s.writeByte(it.genre.ordinal); s.writeByte(it.force)
+        }
+        s.writeInt(souffles.size); s.write(souffles)
+        s.writeByte(style.ordinal)
     }
 
     companion object {
         /** À augmenter dès que l'analyse change : les anciennes cartes sont alors ignorées. */
-        const val VERSION = 2
+        const val VERSION = 3
         const val SILENCE = -120f
 
         /** `null` si le fichier vient d'une autre version ou est abîmé. */
@@ -179,6 +195,7 @@ class CarteMorceau(
                     )
                 }
                 var suivies = 0
+                var graves = 0
                 val pas = s.readInt()
                 val onde = ByteArray(borne(s.readInt())).also(s::readFully)
                 CarteMorceau(
@@ -190,10 +207,20 @@ class CarteMorceau(
                     List(s.readUnsignedByte()) {
                         Passage(
                             s.readInt(), Humeur.entries[s.readUnsignedByte()],
-                            s.readUnsignedByte(), s.readUnsignedByte()
+                            s.readUnsignedByte(), s.readUnsignedByte(), s.readUnsignedByte()
                         )
                     },
-                    s.readByte().toInt()
+                    s.readByte().toInt(),
+                    IntArray(borne(s.readInt())) { s.readInt() }.also { graves = it.size },
+                    ByteArray(graves).also(s::readFully),
+                    List(borne(s.readInt())) {
+                        Evenement(
+                            s.readInt(), s.readInt(), GenreEvenement.entries[s.readUnsignedByte()],
+                            s.readUnsignedByte()
+                        )
+                    },
+                    ByteArray(borne(s.readInt())).also(s::readFully),
+                    Style.entries[s.readUnsignedByte()]
                 )
             }
         }.getOrNull()

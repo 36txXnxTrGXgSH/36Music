@@ -47,11 +47,47 @@ class BancVisuels : Instrumentation() {
                 "images" -> images()
                 "suite" -> suite()
                 "vitesse" -> vitesse()
+                "analyse" -> analyse()
                 else -> shaders()
             }
         }.exceptionOrNull()
         dire(if (erreur == null) "FINI" else "ERREUR ${erreur.stackTraceToString().take(1500)}")
         finish(Activity.RESULT_OK, Bundle())
+    }
+
+    /** Le temps d'écoute d'un morceau entier, sans son décodage : trois minutes, en stéréo. */
+    private fun analyse() {
+        val f = 44_100
+        val bloc = FloatArray(f * 2)
+        var graine = 1
+        repeat(3) { essai ->
+            val a = com.music36.app.analyse.AnalyseurSon(f, 2)
+            var passe = 0L
+            for (s in 0 until 180) {
+                for (i in 0 until f) {
+                    val t = s + i / f.toDouble()
+                    val p = t % 0.5
+                    graine = graine * 1_664_525 + 1_013_904_223
+                    val bruit = graine / 2.147e9
+                    val caisse = sin(2 * PI * 55 * p) * exp(-18 * p) * if (s % 60 < 20) 0.1 else 0.7
+                    val voix = 0.15 * sin(2 * PI * 440 * t + 9 * sin(2 * PI * 5.5 * t))
+                    val nappe = 0.1 * sin(2 * PI * 262 * t)
+                    bloc[2 * i] = (caisse + voix + nappe + bruit * exp(-60 * p) * 0.2).toFloat()
+                    bloc[2 * i + 1] = (caisse + voix - nappe + bruit * exp(-60 * p) * 0.2).toFloat()
+                }
+                val debut = System.nanoTime()
+                a.ajouter(bloc, f)
+                passe += System.nanoTime() - debut
+            }
+            val debut = System.nanoTime()
+            val c = a.terminer()!!
+            val fin = System.nanoTime() - debut
+            dire(
+                "analyse $essai : écoute ${passe / 1_000_000} ms, bilan ${fin / 1_000_000} ms, ${c.bpm} bpm, " +
+                    "${c.style}, ${c.evenements.map { "${it.genre} ${it.ms / 1000}" }.filter { "CONTRE" !in it }}, " +
+                    "confiance ${c.passages.map { it.confiance }}"
+            )
+        }
     }
 
     private fun ouvrirOpenGl() {
