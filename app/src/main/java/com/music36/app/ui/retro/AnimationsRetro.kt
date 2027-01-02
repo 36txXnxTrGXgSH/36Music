@@ -279,7 +279,7 @@ internal fun VueAnimation(
     val platine = actions.app.platine
     val enMain by platine.enMain.collectAsState()
     val vinyle = genre == AnimationRetro.VINYLE
-    PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur)
+    PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur, carte?.bpm ?: 0f)
     val relief = remember(genre.relief) { if (genre.relief) SceneAnimation() else null }
     val cadence = if (economieDEnergie()) 30 else 60
     val image = horlogeDImages(

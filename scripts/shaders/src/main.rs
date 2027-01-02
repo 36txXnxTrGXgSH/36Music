@@ -10,13 +10,34 @@ use naga::valid::{Capabilities, ValidationFlags, Validator};
 use std::path::Path;
 use std::{env, fs, process};
 
-const EFFETS: [&str; 45] = [
-    "simple", "silhouette", "aura", "neon", "cercle", "barres", "profondeur", "glitch", "blocs",
-    "kaleidoscope", "cassette", "eau", "mosaique", "eclatement", "tranches", "vitrail", "fenetres",
-    "forme", "carrousel", "spectre", "cadre", "tunnel", "mur", "eventail", "liquide", "double",
-    "eclairs", "collage", "table", "glitch_classique", "cassette_classique", "choc", "grain_bd",
-    "page_bd", "zoom", "seisme", "jeu_pistes", "jeu_cibles", "jeu_glisse", "jeu_tambour", "buee",
-    "essuie", "page_tournee", "page_dechiree", "peinture",
+/// Les effets du diaporama, avec ce que chacun partage avec d'autres.
+const EFFETS: [(&str, &[&str]); 63] = [
+    ("simple", &[]), ("neon", &[]), ("cercle", &[]), ("barres", &[]), ("glitch", &[]), ("blocs", &[]),
+    ("kaleidoscope", &[]), ("cassette", &[]), ("eau", &[]), ("mosaique", &[]), ("eclatement", &[]),
+    ("tranches", &[]), ("vitrail", &[]), ("fenetres", &[]), ("forme", &[]), ("carrousel", &[]),
+    ("spectre", &[]), ("cadre", &[]), ("tunnel", &[]), ("mur", &[]), ("eventail", &[]), ("liquide", &[]),
+    ("double", &[]), ("eclairs", &[]), ("collage", &[]), ("table", &["photo/poses"]),
+    ("glitch_classique", &[]), ("cassette_classique", &[]), ("choc", &[]), ("grain_bd", &[]),
+    ("page_bd", &[]), ("zoom", &[]), ("seisme", &[]), ("jeu_pistes", &["sky", "photo/decor"]),
+    ("jeu_cibles", &["sky", "photo/decor"]), ("jeu_glisse", &["sky", "photo/decor"]),
+    ("buee", &["steam", "photo/miroir"]), ("essuie", &["steam", "photo/miroir"]),
+    ("page_tournee", &["photo/papier"]), ("page_dechiree", &["photo/papier"]), ("peinture", &[]),
+    ("televiseur", &["letters", "set"]), ("mur_ecrans", &["letters", "set"]), ("planetes", &["earth"]),
+    ("plein_air", &["sky", "people"]), ("wagon", &["sky", "rail", "pays"]),
+    ("affiches", &["letters", "wall"]), ("maree", &["sky", "coast"]), ("incantation", &[]),
+    ("impact", &["trucages"]), ("brouillard", &["brume"]), ("trainees", &["trucages"]),
+    ("gribouillis", &["trucages"]), ("projecteurs", &["lumieres"]), ("trois_couleurs", &["lumieres"]),
+    ("lumiere_noire", &["lumieres"]), ("lampe", &["lumieres"]), ("persiennes", &["lumieres"]),
+    ("rideau", &["lumieres", "brume", "velours"]), ("orage", &["lumieres"]), ("musee", &["lumieres"]),
+    ("miroir_brise", &[]), ("pluie", &["steam", "photo/miroir"]),
+];
+/// Les animations mises en scène, qui partagent des morceaux de décor.
+const MISES_EN_SCENE: [(&str, &[&str]); 12] = [
+    ("mist", &["steam"]), ("paint", &[]), ("house", &["sky"]), ("tube", &["letters", "set"]),
+    ("posters", &["sky", "letters", "wall"]), ("orbit", &["letters", "earth"]),
+    ("planets", &["letters", "earth"]), ("gazers", &["sky", "people"]),
+    ("train", &["sky", "letters", "rail", "pays"]), ("shore", &["sky", "coast"]),
+    ("cel", &["trucages", "brume"]), ("scenes_lumiere", &["lumieres"]),
 ];
 const SIMPLES: [&str; 17] = [
     "spectrum", "waves", "particles", "ambience", "terrain", "tunnel", "sculpture", "city", "fractal",
@@ -49,21 +70,21 @@ fn main() {
     }
     taches.push(Tache { nom: "milk".into(), source: avec(&["common", "milk"]), entrees: image() });
     taches.push(Tache { nom: "milk_show".into(), source: avec(&["common", "milk_show"]), entrees: image() });
-    taches.push(Tache { nom: "mist".into(), source: avec(&["common", "tools", "steam", "mist"]), entrees: image() });
-    taches.push(Tache { nom: "paint".into(), source: avec(&["common", "tools", "paint"]), entrees: image() });
-    taches.push(Tache { nom: "house".into(), source: avec(&["common", "tools", "sky", "house"]), entrees: image() });
-    for (i, n) in EFFETS.iter().enumerate() {
-        let mut parts = vec!["common", "tools", "photo/base"];
-        match i {
-            36..=39 => parts.extend(["sky", "photo/decor"]),
-            40 | 41 => parts.extend(["steam", "photo/miroir"]),
-            42 | 43 => parts.push("photo/papier"),
-            _ => {}
-        }
+    for (n, partage) in MISES_EN_SCENE {
+        let parts: Vec<&str> = ["common", "tools"].into_iter().chain(partage.iter().copied()).chain([n]).collect();
+        taches.push(Tache { nom: n.into(), source: avec(&parts), entrees: image() });
+    }
+    for (n, partage) in EFFETS {
         let nom = format!("photo/{n}");
-        parts.push(&nom);
+        let parts: Vec<&str> =
+            ["common", "tools", "photo/base"].into_iter().chain(partage.iter().copied()).chain([&nom[..]]).collect();
         taches.push(Tache { nom: format!("photo_{n}"), source: avec(&parts), entrees: image() });
     }
+    taches.push(Tache {
+        nom: "nuage".into(),
+        source: format!("{}\n{}", lire("common"), nuage(&lire("nuage"))),
+        entrees: image(),
+    });
     taches.push(Tache {
         nom: "compose".into(),
         source: avec(&["common", "compose"]),
@@ -227,6 +248,18 @@ fn sans_calcul(nom: &str, source: &str) -> String {
         s = s.replace("@compute @workgroup_size(16, 8) fn advance", "@fragment fn advance");
     }
     crochets(&s)
+}
+
+/// Le volume de bruit, une tranche par dessin : ici, son numéro vient des données et non du sommet.
+fn nuage(source: &str) -> String {
+    let debut = source.find("struct Slice").expect("nuage : 36MusicPC a changé");
+    let fin = source.find("fn three(").expect("nuage : 36MusicPC a changé");
+    let mut s = format!("{}{}", &source[..debut], &source[fin..]);
+    for (a, b) in [("fn fs(in: Slice)", "fn fs(in: Out)"), ("f32(in.z) + 0.5", "u.look.x + 0.5")] {
+        assert!(s.contains(a), "nuage : « {a} » introuvable, 36MusicPC a changé");
+        s = s.replace(a, b);
+    }
+    s
 }
 
 /// `cells[x]` devient `cell(x)`, crochets imbriqués compris.

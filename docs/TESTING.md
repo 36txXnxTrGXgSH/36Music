@@ -1,6 +1,6 @@
 # Tests
 
-> **01/01/2027 · 36Music 7.2 (versionCode 56)** · Périmètre : la suite automatique, sa couverture, ses trous.
+> **02/01/2027 · 36Music 7.3 (versionCode 57)** · Périmètre : la suite automatique, sa couverture, ses trous.
 > Voir aussi : [PERFORMANCE.md](PERFORMANCE.md) · [FEATURES.md](FEATURES.md)
 
 ```bash

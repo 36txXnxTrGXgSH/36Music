@@ -129,6 +129,8 @@ data class EtatReglages(
     /** Le dossier d'images du diaporama. Vide : les pochettes de la bibliothèque. */
     val dossierDiaporama: String = "",
     val diaporamaSecondes: Int = 8,
+    /** Le jeu du curseur pendant un scratch : un rang de `CoupeScratch`. */
+    val coupeScratch: Int = 0,
     /** L'image change sur un temps fort, plutôt qu'à la montre. */
     val diaporamaAuRythme: Boolean = true,
     /** L'ordinal de `NiveauJeu`. */
@@ -230,6 +232,7 @@ class Reglages(private val contexte: Context) {
         visuel = p[Cles.visuel] ?: "",
         dossierDiaporama = p[Cles.dossierDiaporama] ?: "",
         diaporamaSecondes = p[Cles.diaporamaSecondes] ?: 8,
+        coupeScratch = p[Cles.coupeScratch] ?: 0,
         diaporamaAuRythme = p[Cles.diaporamaAuRythme] ?: true,
         niveauJeu = p[Cles.niveauJeu] ?: 0,
         jeuAuxDoigts = p[Cles.jeuAuxDoigts] ?: false,
@@ -313,6 +316,7 @@ class Reglages(private val contexte: Context) {
             p[Cles.visuel] = nouveau.visuel
             p[Cles.dossierDiaporama] = nouveau.dossierDiaporama
             p[Cles.diaporamaSecondes] = nouveau.diaporamaSecondes
+            p[Cles.coupeScratch] = nouveau.coupeScratch
             p[Cles.diaporamaAuRythme] = nouveau.diaporamaAuRythme
             p[Cles.niveauJeu] = nouveau.niveauJeu
             p[Cles.jeuAuxDoigts] = nouveau.jeuAuxDoigts
@@ -386,6 +390,7 @@ class Reglages(private val contexte: Context) {
         val visuel = stringPreferencesKey("visuel")
         val dossierDiaporama = stringPreferencesKey("dossier_diaporama")
         val diaporamaSecondes = intPreferencesKey("diaporama_secondes")
+        val coupeScratch = intPreferencesKey("coupe_scratch")
         val diaporamaAuRythme = booleanPreferencesKey("diaporama_au_rythme")
         val niveauJeu = intPreferencesKey("niveau_jeu")
         val jeuAuxDoigts = booleanPreferencesKey("jeu_aux_doigts")

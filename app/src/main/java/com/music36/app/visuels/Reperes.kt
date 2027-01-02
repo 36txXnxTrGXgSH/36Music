@@ -29,6 +29,9 @@ class Repere {
     private var drops = 0
     val sortie = FloatArray(4)
 
+    /** Les tirages des shaders partent du numéro de l'événement : ce départ les change à chaque lancement. */
+    fun partir(de: Int) { tour = de }
+
     /** Une nouvelle image arrive : c'est un événement. */
     fun neuf() {
         tour++
@@ -84,7 +87,7 @@ class Repere {
 }
 
 /** Jeu dont un effet du diaporama reprend les notes. */
-enum class JeuMontre { PISTES, CIBLES, GLISSE, TAMBOUR }
+enum class JeuMontre { PISTES, CIBLES, GLISSE }
 
 /** Notes d'un morceau, comme dans les jeux, rangées pour un shader. */
 class NotesDeJeu {
@@ -112,19 +115,6 @@ class NotesDeJeu {
         when (j) {
             JeuMontre.PISTES -> liste = partitionPistes(carte, NiveauJeu.DIFFICILE, false)
                 .map { Note(it.ms / 1_000.0, it.duree / 1_000.0, tasser(it.piste, it.duree)) }
-            // Le tambour n'a que deux sortes de coups : les graves frappent la peau, le reste le bord.
-            JeuMontre.TAMBOUR -> {
-                val grave = carte.attaques.filter { it.bande == 0 }.map { it.ms }.toIntArray()
-                liste = partitionPistes(carte, NiveauJeu.NORMAL, false).mapIndexed { i, n ->
-                    val k = grave.binarySearch(n.ms).let { if (it < 0) -it - 1 else it }
-                    val pres = listOfNotNull(grave.getOrNull(k), grave.getOrNull(k - 1))
-                        .any { abs(it - n.ms) < 40 }
-                    Note(
-                        n.ms / 1_000.0, n.duree / 1_000.0,
-                        tasser((if (pres) 0 else 1) + if (i % 8 == 0) 2 else 0, n.duree)
-                    )
-                }
-            }
             JeuMontre.GLISSE -> {
                 val blocs = routeGlisse(carte, NiveauJeu.NORMAL, false, false)
                 liste = blocs.map { Note(it.ms / 1_000.0, 0.0, tasser(it.voie + 4 * (it.couleur + 1), 0)) }
@@ -160,7 +150,6 @@ class NotesDeJeu {
                 val h = (n * -1640531535) ushr 16
                 val quoi = when (j) {
                     JeuMontre.PISTES -> h % 5
-                    JeuMontre.TAMBOUR -> h % 2
                     JeuMontre.GLISSE -> h % 3 + 4 * (1 + h / 7 % 6)
                     JeuMontre.CIBLES -> 40 + h % 170 + 256 * (40 + h / 11 % 170) + 65_536 * (1 + Math.floorMod(n, 4))
                 }

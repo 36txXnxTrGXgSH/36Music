@@ -472,17 +472,34 @@ float _e67 = inside(_e49);
 return View(uv0_, uv_8, _e48, _e49, _e67, col, zoom_2, shift_1, force_1);
 }
 void lens(vec2 e, float r, inout Wet w) {
-float l_1 = (length(e) / r);
-if ((l_1 > 1.0)) {
+vec2 d_3 = (e / vec2(r));
+float far = length(d_3);
+if ((far > 1.45)) {
 return;
 }
-float _e7 = px();
-float k_4 = lisse(1.0, (1.0 - ((2.5 * _e7) / r)), l_1);
-w.off = (-(e) * (1.6 + ((2.2 * l_1) * l_1)));
-float _e25 = w.cover;
-w.cover = max(_e25, k_4);
-float y_1 = (e.y / r);
-w.shine = (k_4 * (((0.75 * lisse(0.42, 0.1, length(((e / vec2(r)) - vec2(-0.32, -0.42))))) + ((0.34 * lisse(0.55, 0.95, l_1)) * lisse(0.1, 0.8, y_1))) - ((0.42 * lisse(0.45, 1.0, l_1)) * lisse(0.2, -0.7, y_1))));
+vec2 n_4 = (d_3 / vec2(max(far, 0.0001)));
+float odd = ((fract((r * 7919.0)) * 2.0) - 1.0);
+float l_1 = (far * (((1.0 + ((0.085 * odd) * ((n_4.x * n_4.x) - (n_4.y * n_4.y)))) + ((0.07 * n_4.x) * n_4.y)) + (((0.045 * odd) * n_4.y) * (3.0 - ((4.0 * n_4.y) * n_4.y)))));
+if ((l_1 > 1.0)) {
+float _e54 = w.cover;
+if ((_e54 <= 0.0)) {
+float _e59 = w.shine;
+w.shine = min(_e59, ((-0.34 * lisse(1.42, 1.0, l_1)) * lisse(-0.25, 0.9, n_4.y)));
+}
+return;
+}
+float _e71 = px();
+float k_4 = lisse(1.0, (1.0 - ((2.5 * _e71) / r)), l_1);
+float dome = sqrt(max((1.0 - (l_1 * l_1)), 0.0));
+vec2 slope = (d_3 / vec2((dome + 0.42)));
+w.off = ((-(slope) * (0.045 + (2.2 * r))) - (e * 0.8));
+float _e101 = w.cover;
+w.cover = max(_e101, k_4);
+float edge = (1.0 - dome);
+float lamp = (lisse(0.34, 0.12, length(((d_3 - vec2(-0.34, -0.44)) * vec2(1.0, 1.25)))) + (0.45 * lisse(0.15, 0.06, length((d_3 - vec2(-0.02, -0.62))))));
+float pooled = ((lisse(0.35, 0.86, l_1) * lisse(1.0, 0.9, l_1)) * lisse(0.15, 0.95, n_4.y));
+float rim_1 = (pow(edge, 2.2) * (0.95 - (0.55 * n_4.y)));
+w.shine = (k_4 * (((1.15 * lamp) + (0.6 * pooled)) - (0.62 * rim_1)));
 return;
 }
 void beads(vec2 p_4, float n_1, float some, float s_1, inout Wet w_1) {
@@ -513,50 +530,68 @@ if ((_e32 > some_1)) {
 return;
 }
 float k_5 = fract(t_8);
-float y_2 = (-0.1 + (1.32 * (k_5 + ((0.055 * sin(((k_5 * 31.0) + (_e13.x * 6.0)))) * (1.0 - k_5)))));
+float y_1 = (-0.1 + (1.32 * (k_5 + ((0.055 * sin(((k_5 * 31.0) + (_e13.x * 6.0)))) * (1.0 - k_5)))));
 float r_3 = ((0.13 + (0.09 * _e13.y)) / n_2);
 float sway = ((((_e13.x - 0.5) * 0.42) + (0.1 * sin(((p_5.y * 13.0) + (_e13.y * 20.0))))) + (0.05 * sin(((p_5.y * 37.0) + (_e13.x * 9.0)))));
 float mid_1 = (((id_2 + 0.5) + sway) / n_2);
-vec2 e_1 = vec2((p_5.x - mid_1), (p_5.y - y_2));
+vec2 e_1 = vec2((p_5.x - mid_1), (p_5.y - y_1));
 if ((e_1.y < 0.0)) {
 float old = (-(e_1.y) / 0.62);
 float wide = (r_3 * mix(0.85, 0.35, clamp(old, 0.0, 1.0)));
 float line = (lisse(wide, (wide * 0.45), abs(e_1.x)) * clamp((1.0 - old), 0.0, 1.0));
 float _e121 = w_2.trail;
 w_2.trail = max(_e121, line);
+float _e124 = w_2.cover;
+if ((_e124 <= 0.0)) {
+w_2.off = (vec2((-(e_1.x) * 3.0), 0.0) * line);
+}
 float c_7 = floor((p_5.y * 46.0));
-vec2 _e131 = hash2_(vec2(c_7, (id_2 + (turn_2 * 7.0))));
-if ((_e131.x < (0.55 * (1.0 - old)))) {
-lens(vec2((e_1.x - (((_e131.y - 0.5) * r_3) * 0.6)), ((fract((p_5.y * 46.0)) - 0.5) / 46.0)), (r_3 * (0.22 + (0.25 * _e131.y))), w_2);
+vec2 _e143 = hash2_(vec2(c_7, (id_2 + (turn_2 * 7.0))));
+if ((_e143.x < (0.55 * (1.0 - old)))) {
+lens(vec2((e_1.x - (((_e143.y - 0.5) * r_3) * 0.6)), ((fract((p_5.y * 46.0)) - 0.5) / 46.0)), (r_3 * (0.22 + (0.25 * _e143.y))), w_2);
 }
 }
 lens((e_1 * vec2(1.0, ((e_1.y > 0.0) ? 1.0 : 0.62))), r_3, w_2);
 return;
 }
 void passed(float ago, float d, float along, float across, vec2 p_6, inout Wipe w_3) {
-if ((ago < 0.0)) {
+bool local_4 = false;
+bool local_5 = false;
+if (!((ago < 0.0))) {
+local_4 = (d > 0.07);
+} else {
+local_4 = true;
+}
+bool _e14 = local_4;
+if (!(_e14)) {
+local_5 = (ago > 8.05);
+} else {
+local_5 = true;
+}
+bool _e21 = local_5;
+if (_e21) {
 return;
 }
-float _e13 = noise(vec2((across * 85.0), (along * 2.2)));
-float _e24 = noise(vec2((across * 210.0), (along * 5.0)));
-float film = ((0.3 * lisse(0.45, 0.85, _e13)) + (0.12 * lisse(0.55, 0.9, _e24)));
-float _e33 = noise((p_6 * 26.0));
-float _e44 = noise(vec2((across * 60.0), (along * 3.0)));
-float ragged = ((d + (0.02 * (_e33 - 0.5))) + (0.012 * (_e44 - 0.5)));
+float _e27 = noise(vec2((across * 85.0), (along * 2.2)));
+float _e38 = noise(vec2((across * 210.0), (along * 5.0)));
+float film = ((0.3 * lisse(0.45, 0.85, _e27)) + (0.12 * lisse(0.55, 0.9, _e38)));
+float _e47 = noise((p_6 * 26.0));
+float _e58 = noise(vec2((across * 60.0), (along * 3.0)));
+float ragged = ((d + (0.02 * (_e47 - 0.5))) + (0.012 * (_e58 - 0.5)));
 float k_6 = lisse(0.004, -0.01, ragged);
-float _e55 = noise((p_6 * 5.0));
-float back = lisse(3.1, 7.2, ((ago + (1.7 * (_e55 - 0.5))) + (1.3 * lisse(-0.1, 0.0, d))));
+float _e69 = noise((p_6 * 5.0));
+float back = lisse(3.1, 7.2, ((ago + (1.7 * (_e69 - 0.5))) + (1.3 * lisse(-0.1, 0.0, d))));
 float on = ((k_6 * (1.0 - back)) * lisse(0.0, 0.05, ago));
-float _e79 = w_3.clear;
-w_3.clear = max(_e79, (on * (1.0 - film)));
-float _e86 = w_3.rim;
-w_3.rim = max(_e86, ((exp((-(abs(ragged)) * 120.0)) * (1.0 - back)) * lisse(0.02, 0.1, ago)));
+float _e93 = w_3.clear;
+w_3.clear = max(_e93, (on * (1.0 - film)));
+float _e100 = w_3.rim;
+w_3.rim = max(_e100, ((exp((-(abs(ragged)) * 120.0)) * (1.0 - back)) * lisse(0.02, 0.1, ago)));
 return;
 }
 Wipe wiped(vec2 p_7, float t_4, float turn_1, vec2 mid) {
 Wipe w_4 = Wipe(0.0, 0.0);
 int i_3 = 0;
-bool local_4 = false;
+bool local_6 = false;
 if ((t_4 > 10.6)) {
 Wipe _e10 = w_4;
 return _e10;
@@ -583,9 +618,9 @@ float k_7 = float(_e26);
 float x_3 = (p_7.x / _e11);
 int _e32 = i_3;
 float go = (((_e32 % 2) == 0) ? x_3 : (1.0 - x_3));
-float y_3 = (((0.125 + (0.25 * k_7)) + (0.03 * sin((((x_3 * 3.1) + (k_7 * 2.0)) + (_e14.x * 6.0))))) + (0.03 * (x_3 - 0.5)));
+float y_2 = (((0.125 + (0.25 * k_7)) + (0.03 * sin((((x_3 * 3.1) + (k_7 * 2.0)) + (_e14.x * 6.0))))) + (0.03 * (x_3 - 0.5)));
 float s_6 = ((go * go) * (3.0 - (2.0 * go)));
-passed((t_4 - (((k_7 + mix(go, s_6, -0.35)) * 2.7) / 4.0)), (abs((p_7.y - y_3)) - 0.142), (x_3 * _e11), (p_7.y - y_3), p_7, w_4);
+passed((t_4 - (((k_7 + mix(go, s_6, -0.35)) * 2.7) / 4.0)), (abs((p_7.y - y_2)) - 0.142), (x_3 * _e11), (p_7.y - y_2), p_7, w_4);
 }
 }
 } else {
@@ -596,11 +631,11 @@ float l_2 = length(e_2);
 float a_4 = atan(e_2.x, -(e_2.y));
 float k_8 = (((a_4 / 0.95) + 1.0) * 0.5);
 if (!((k_8 < -0.02))) {
-local_4 = (k_8 > 1.02);
+local_6 = (k_8 > 1.02);
 } else {
-local_4 = true;
+local_6 = true;
 }
-bool _e114 = local_4;
+bool _e114 = local_6;
 if (_e114) {
 Wipe _e115 = w_4;
 return _e115;
@@ -621,13 +656,13 @@ Wipe _e204 = w_4;
 return _e204;
 }
 void drip(vec2 p_8, float y0_, float t_5, float s_3, inout Wet w_5) {
-bool local_5 = false;
+bool local_7 = false;
 if (!((t_5 < 0.0))) {
-local_5 = (p_8.y < (y0_ - 0.02));
+local_7 = (p_8.y < (y0_ - 0.02));
 } else {
-local_5 = true;
+local_7 = true;
 }
-bool _e15 = local_5;
+bool _e15 = local_7;
 if (_e15) {
 return;
 }
@@ -798,29 +833,29 @@ case 3: {
 float _e92 = ratio();
 float _e101 = _group_0_binding_0_fs.photo.w;
 float _e104 = fbm((((uv_12 * vec2(_e92, 1.0)) * 5.0) + vec2(_e101)));
-float n_4 = (_e104 * 1.15);
-float d_3 = (((e_5 * 1.2) - 0.1) - n_4);
+float n_5 = (_e104 * 1.15);
+float d_4 = (((e_5 * 1.2) - 0.1) - n_5);
 vec3 _e112 = c;
 vec4 _e119 = _group_0_binding_0_fs.accent;
-c = (mix(_e62, _e112, lisse(-0.01, 0.01, d_3)) + ((_e119.xyz * exp((-(abs(d_3)) * 45.0))) * 1.2));
+c = (mix(_e62, _e112, lisse(-0.01, 0.01, d_4)) + ((_e119.xyz * exp((-(abs(d_4)) * 45.0))) * 1.2));
 break;
 }
 case 5: {
 float x_5 = ((floor((uv_12.x * 56.0)) + 0.5) / 56.0);
 float _e144 = band((abs(((x_5 * 2.0) - 1.0)) * 0.9));
 float _e163 = hash(vec2((x_5 * 90.0), 2.0));
-float d_4 = ((((uv_12.y - 1.06) + (e_5 * 1.16)) + (k_10 * ((0.5 * _e144) - 0.12))) + ((0.03 * k_10) * _e163));
+float d_5 = ((((uv_12.y - 1.06) + (e_5 * 1.16)) + (k_10 * ((0.5 * _e144) - 0.12))) + ((0.03 * k_10) * _e163));
 vec3 _e166 = c;
 float _e170 = _group_0_binding_0_fs.size.y;
 vec3 _e176 = tint(x_5);
-c = (mix(_e62, _e166, clamp((d_4 * _e170), 0.0, 1.0)) + (((_e176 * exp((-(abs(d_4)) * 70.0))) * k_10) * 0.9));
+c = (mix(_e62, _e166, clamp((d_5 * _e170), 0.0, 1.0)) + (((_e176 * exp((-(abs(d_5)) * 70.0))) * k_10) * 0.9));
 break;
 }
 case 4: {
-float d_5 = ((((e_5 * 1.2) - 0.1) - (uv_12.x * 0.8)) - (uv_12.y * 0.2));
+float d_6 = ((((e_5 * 1.2) - 0.1) - (uv_12.x * 0.8)) - (uv_12.y * 0.2));
 vec3 _e199 = c;
 vec4 _e206 = _group_0_binding_0_fs.accent;
-c = (mix(_e62, _e199, lisse(-0.02, 0.02, d_5)) + ((mix(_e206.xyz, vec3(1.0), 0.4) * exp((-(abs(d_5)) * 30.0))) * 0.8));
+c = (mix(_e62, _e199, lisse(-0.02, 0.02, d_6)) + ((mix(_e206.xyz, vec3(1.0), 0.4) * exp((-(abs(d_6)) * 30.0))) * 0.8));
 break;
 }
 case 6: {

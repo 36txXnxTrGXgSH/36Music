@@ -194,17 +194,34 @@ float _e3 = _group_0_binding_0_fs.eye.y;
 return _e3;
 }
 void lens(vec2 e, float r, inout Wet w_1) {
-float l = (length(e) / r);
-if ((l > 1.0)) {
+vec2 d_2 = (e / vec2(r));
+float far = length(d_2);
+if ((far > 1.45)) {
 return;
 }
-float _e7 = px();
-float k_1 = lisse(1.0, (1.0 - ((2.5 * _e7) / r)), l);
-w_1.off = (-(e) * (1.6 + ((2.2 * l) * l)));
-float _e25 = w_1.cover;
-w_1.cover = max(_e25, k_1);
-float y = (e.y / r);
-w_1.shine = (k_1 * (((0.75 * lisse(0.42, 0.1, length(((e / vec2(r)) - vec2(-0.32, -0.42))))) + ((0.34 * lisse(0.55, 0.95, l)) * lisse(0.1, 0.8, y))) - ((0.42 * lisse(0.45, 1.0, l)) * lisse(0.2, -0.7, y))));
+vec2 n_3 = (d_2 / vec2(max(far, 0.0001)));
+float odd = ((fract((r * 7919.0)) * 2.0) - 1.0);
+float l = (far * (((1.0 + ((0.085 * odd) * ((n_3.x * n_3.x) - (n_3.y * n_3.y)))) + ((0.07 * n_3.x) * n_3.y)) + (((0.045 * odd) * n_3.y) * (3.0 - ((4.0 * n_3.y) * n_3.y)))));
+if ((l > 1.0)) {
+float _e54 = w_1.cover;
+if ((_e54 <= 0.0)) {
+float _e59 = w_1.shine;
+w_1.shine = min(_e59, ((-0.34 * lisse(1.42, 1.0, l)) * lisse(-0.25, 0.9, n_3.y)));
+}
+return;
+}
+float _e71 = px();
+float k_1 = lisse(1.0, (1.0 - ((2.5 * _e71) / r)), l);
+float dome = sqrt(max((1.0 - (l * l)), 0.0));
+vec2 slope = (d_2 / vec2((dome + 0.42)));
+w_1.off = ((-(slope) * (0.045 + (2.2 * r))) - (e * 0.8));
+float _e101 = w_1.cover;
+w_1.cover = max(_e101, k_1);
+float edge = (1.0 - dome);
+float lamp = (lisse(0.34, 0.12, length(((d_2 - vec2(-0.34, -0.44)) * vec2(1.0, 1.25)))) + (0.45 * lisse(0.15, 0.06, length((d_2 - vec2(-0.02, -0.62))))));
+float pooled = ((lisse(0.35, 0.86, l) * lisse(1.0, 0.9, l)) * lisse(0.15, 0.95, n_3.y));
+float rim_1 = (pow(edge, 2.2) * (0.95 - (0.55 * n_3.y)));
+w_1.shine = (k_1 * (((1.15 * lamp) + (0.6 * pooled)) - (0.62 * rim_1)));
 return;
 }
 void beads(vec2 p_4, float n, float some, float s, inout Wet w_2) {
@@ -235,21 +252,25 @@ if ((_e32 > some_1)) {
 return;
 }
 float k_2 = fract(t_3);
-float y_1 = (-0.1 + (1.32 * (k_2 + ((0.055 * sin(((k_2 * 31.0) + (_e13.x * 6.0)))) * (1.0 - k_2)))));
+float y = (-0.1 + (1.32 * (k_2 + ((0.055 * sin(((k_2 * 31.0) + (_e13.x * 6.0)))) * (1.0 - k_2)))));
 float r_2 = ((0.13 + (0.09 * _e13.y)) / n_1);
 float sway = ((((_e13.x - 0.5) * 0.42) + (0.1 * sin(((p_5.y * 13.0) + (_e13.y * 20.0))))) + (0.05 * sin(((p_5.y * 37.0) + (_e13.x * 9.0)))));
 float mid_1 = (((id_1 + 0.5) + sway) / n_1);
-vec2 e_1 = vec2((p_5.x - mid_1), (p_5.y - y_1));
+vec2 e_1 = vec2((p_5.x - mid_1), (p_5.y - y));
 if ((e_1.y < 0.0)) {
 float old = (-(e_1.y) / 0.62);
 float wide = (r_2 * mix(0.85, 0.35, clamp(old, 0.0, 1.0)));
 float line = (lisse(wide, (wide * 0.45), abs(e_1.x)) * clamp((1.0 - old), 0.0, 1.0));
 float _e121 = w_3.trail;
 w_3.trail = max(_e121, line);
+float _e124 = w_3.cover;
+if ((_e124 <= 0.0)) {
+w_3.off = (vec2((-(e_1.x) * 3.0), 0.0) * line);
+}
 float c_4 = floor((p_5.y * 46.0));
-vec2 _e131 = hash2_(vec2(c_4, (id_1 + (turn_1 * 7.0))));
-if ((_e131.x < (0.55 * (1.0 - old)))) {
-lens(vec2((e_1.x - (((_e131.y - 0.5) * r_2) * 0.6)), ((fract((p_5.y * 46.0)) - 0.5) / 46.0)), (r_2 * (0.22 + (0.25 * _e131.y))), w_3);
+vec2 _e143 = hash2_(vec2(c_4, (id_1 + (turn_1 * 7.0))));
+if ((_e143.x < (0.55 * (1.0 - old)))) {
+lens(vec2((e_1.x - (((_e143.y - 0.5) * r_2) * 0.6)), ((fract((p_5.y * 46.0)) - 0.5) / 46.0)), (r_2 * (0.22 + (0.25 * _e143.y))), w_3);
 }
 }
 lens((e_1 * vec2(1.0, ((e_1.y > 0.0) ? 1.0 : 0.62))), r_2, w_3);
@@ -277,29 +298,43 @@ vec2 _e4 = hash2_(id_2);
 return (_e4.y * lisse(0.46, 0.18, length(((fract(q_5) - vec2(0.5)) - ((_e4 - vec2(0.5)) * 0.4)))));
 }
 void passed(float ago, float d, float along, float across, vec2 p_8, inout Wipe w_4) {
-if ((ago < 0.0)) {
+bool local = false;
+bool local_1 = false;
+if (!((ago < 0.0))) {
+local = (d > 0.07);
+} else {
+local = true;
+}
+bool _e14 = local;
+if (!(_e14)) {
+local_1 = (ago > 8.05);
+} else {
+local_1 = true;
+}
+bool _e21 = local_1;
+if (_e21) {
 return;
 }
-float _e13 = noise(vec2((across * 85.0), (along * 2.2)));
-float _e24 = noise(vec2((across * 210.0), (along * 5.0)));
-float film_1 = ((0.3 * lisse(0.45, 0.85, _e13)) + (0.12 * lisse(0.55, 0.9, _e24)));
-float _e33 = noise((p_8 * 26.0));
-float _e44 = noise(vec2((across * 60.0), (along * 3.0)));
-float ragged = ((d + (0.02 * (_e33 - 0.5))) + (0.012 * (_e44 - 0.5)));
+float _e27 = noise(vec2((across * 85.0), (along * 2.2)));
+float _e38 = noise(vec2((across * 210.0), (along * 5.0)));
+float film_1 = ((0.3 * lisse(0.45, 0.85, _e27)) + (0.12 * lisse(0.55, 0.9, _e38)));
+float _e47 = noise((p_8 * 26.0));
+float _e58 = noise(vec2((across * 60.0), (along * 3.0)));
+float ragged = ((d + (0.02 * (_e47 - 0.5))) + (0.012 * (_e58 - 0.5)));
 float k_3 = lisse(0.004, -0.01, ragged);
-float _e55 = noise((p_8 * 5.0));
-float back = lisse(3.1, 7.2, ((ago + (1.7 * (_e55 - 0.5))) + (1.3 * lisse(-0.1, 0.0, d))));
+float _e69 = noise((p_8 * 5.0));
+float back = lisse(3.1, 7.2, ((ago + (1.7 * (_e69 - 0.5))) + (1.3 * lisse(-0.1, 0.0, d))));
 float on = ((k_3 * (1.0 - back)) * lisse(0.0, 0.05, ago));
-float _e79 = w_4.clear;
-w_4.clear = max(_e79, (on * (1.0 - film_1)));
-float _e86 = w_4.rim;
-w_4.rim = max(_e86, ((exp((-(abs(ragged)) * 120.0)) * (1.0 - back)) * lisse(0.02, 0.1, ago)));
+float _e93 = w_4.clear;
+w_4.clear = max(_e93, (on * (1.0 - film_1)));
+float _e100 = w_4.rim;
+w_4.rim = max(_e100, ((exp((-(abs(ragged)) * 120.0)) * (1.0 - back)) * lisse(0.02, 0.1, ago)));
 return;
 }
 Wipe wiped(vec2 p_9, float t_1, float turn, vec2 mid) {
 Wipe w_5 = Wipe(0.0, 0.0);
 int i_2 = 0;
-bool local = false;
+bool local_2 = false;
 if ((t_1 > 10.6)) {
 Wipe _e10 = w_5;
 return _e10;
@@ -326,9 +361,9 @@ float k_4 = float(_e26);
 float x_3 = (p_9.x / _e11);
 int _e32 = i_2;
 float go = (((_e32 % 2) == 0) ? x_3 : (1.0 - x_3));
-float y_2 = (((0.125 + (0.25 * k_4)) + (0.03 * sin((((x_3 * 3.1) + (k_4 * 2.0)) + (_e14.x * 6.0))))) + (0.03 * (x_3 - 0.5)));
+float y_1 = (((0.125 + (0.25 * k_4)) + (0.03 * sin((((x_3 * 3.1) + (k_4 * 2.0)) + (_e14.x * 6.0))))) + (0.03 * (x_3 - 0.5)));
 float s_4 = ((go * go) * (3.0 - (2.0 * go)));
-passed((t_1 - (((k_4 + mix(go, s_4, -0.35)) * 2.7) / 4.0)), (abs((p_9.y - y_2)) - 0.142), (x_3 * _e11), (p_9.y - y_2), p_9, w_5);
+passed((t_1 - (((k_4 + mix(go, s_4, -0.35)) * 2.7) / 4.0)), (abs((p_9.y - y_1)) - 0.142), (x_3 * _e11), (p_9.y - y_1), p_9, w_5);
 }
 }
 } else {
@@ -339,11 +374,11 @@ float l_1 = length(e_2);
 float a_3 = atan(e_2.x, -(e_2.y));
 float k_5 = (((a_3 / 0.95) + 1.0) * 0.5);
 if (!((k_5 < -0.02))) {
-local = (k_5 > 1.02);
+local_2 = (k_5 > 1.02);
 } else {
-local = true;
+local_2 = true;
 }
-bool _e114 = local;
+bool _e114 = local_2;
 if (_e114) {
 Wipe _e115 = w_5;
 return _e115;
@@ -364,13 +399,13 @@ Wipe _e204 = w_5;
 return _e204;
 }
 void drip(vec2 p_10, float y0_, float t_2, float s_2, inout Wet w_6) {
-bool local_1 = false;
+bool local_3 = false;
 if (!((t_2 < 0.0))) {
-local_1 = (p_10.y < (y0_ - 0.02));
+local_3 = (p_10.y < (y0_ - 0.02));
 } else {
-local_1 = true;
+local_3 = true;
 }
-bool _e15 = local_1;
+bool _e15 = local_3;
 if (_e15) {
 return;
 }
@@ -397,7 +432,7 @@ vec3 room(vec2 p_11, float blur) {
 vec3 c_3 = vec3(0.0);
 int i_3 = -2;
 int i_4 = 0;
-float far = (0.5 - p_11.y);
+float far_1 = (0.5 - p_11.y);
 vec2 wall = (p_11 * vec2(1.0, 1.0));
 vec4 _e11 = _group_0_binding_0_fs.back;
 vec4 _e22 = _group_0_binding_0_fs.second;
@@ -433,14 +468,14 @@ float _e102 = band((abs(k_7) / 7.6));
 float _e108 = _group_0_binding_0_fs.look.y;
 float tall = (0.045 + ((0.3 * _e102) * _e108));
 vec2 e_5 = vec2((p_11.x - (k_7 * gap)), max((abs((p_11.y + 0.02)) - tall), 0.0));
-float d_2 = (length(e_5) - 0.0075);
+float d_3 = (length(e_5) - 0.0075);
 vec3 _e130 = tint((0.5 + (k_7 / 15.0)));
 float _e137 = _group_0_binding_0_fs.time;
 vec3 _e142 = hue(fract(((0.5 + (k_7 * 0.045)) + (_e137 * 0.01))));
 vec3 col = mix(_e130, _e142, 0.25);
-float core = (lisse(soft, -(soft), d_2) * mix(1.15, 0.42, blur));
+float core = (lisse(soft, -(soft), d_3) * mix(1.15, 0.42, blur));
 vec3 _e151 = c_3;
-c_3 = (_e151 + ((((col * core) * (0.55 + (0.75 * _e102))) + (((col * exp((-(max(d_2, 0.0)) / (0.03 + (0.05 * blur))))) * 0.26) * (0.35 + _e102))) + (((vec3(0.9) * lisse(0.0, -0.0055, d_2)) * (1.0 - blur)) * (0.35 + (0.65 * _e102)))));
+c_3 = (_e151 + ((((col * core) * (0.55 + (0.75 * _e102))) + (((col * exp((-(max(d_3, 0.0)) / (0.03 + (0.05 * blur))))) * 0.26) * (0.35 + _e102))) + (((vec3(0.9) * lisse(0.0, -0.0055, d_3)) * (1.0 - blur)) * (0.35 + (0.65 * _e102)))));
 }
 }
 bool loop_init_3 = true;
@@ -486,17 +521,17 @@ return length(((p_12 - a_2) - (e_6 * clamp((dot((p_12 - a_2), e_6) / dot(e_6, e_
 }
 vec2 doodle(vec2 q_1, int what) {
 float d_1 = 0.0;
-bool local_2 = false;
+bool local_4 = false;
 float a_5 = fract(((atan(q_1.x, -(q_1.y)) / TAU) + 1.0));
 switch(what) {
 case 0: {
 float x_4 = abs(q_1.x);
-float y_3 = (0.62 - q_1.y);
-if (((x_4 + y_3) > 1.0)) {
-d_1 = (sqrt(dot(vec2((x_4 - 0.25), (y_3 - 0.75)), vec2((x_4 - 0.25), (y_3 - 0.75)))) - 0.3535);
+float y_2 = (0.62 - q_1.y);
+if (((x_4 + y_2) > 1.0)) {
+d_1 = (sqrt(dot(vec2((x_4 - 0.25), (y_2 - 0.75)), vec2((x_4 - 0.25), (y_2 - 0.75)))) - 0.3535);
 } else {
-float k_9 = (0.5 * max((x_4 + y_3), 0.0));
-d_1 = (sqrt(min(dot(vec2(x_4, (y_3 - 1.0)), vec2(x_4, (y_3 - 1.0))), dot(vec2((x_4 - k_9), (y_3 - k_9)), vec2((x_4 - k_9), (y_3 - k_9))))) * sign((x_4 - y_3)));
+float k_9 = (0.5 * max((x_4 + y_2), 0.0));
+d_1 = (sqrt(min(dot(vec2(x_4, (y_2 - 1.0)), vec2(x_4, (y_2 - 1.0))), dot(vec2((x_4 - k_9), (y_2 - k_9)), vec2((x_4 - k_9), (y_2 - k_9))))) * sign((x_4 - y_2)));
 }
 float _e58 = d_1;
 return vec2(abs(_e58), a_5);
@@ -534,18 +569,18 @@ float l_5 = length(q_1);
 float turn_2 = ((l_5 / 0.17) - fract(a_5));
 float k_10 = roundEven(turn_2);
 if ((l_5 < 0.6)) {
-local_2 = (k_10 >= 0.0);
+local_4 = (k_10 >= 0.0);
 } else {
-local_2 = false;
+local_4 = false;
 }
-bool _e234 = local_2;
+bool _e234 = local_4;
 return vec2((_e234 ? (abs((turn_2 - k_10)) * 0.17) : 9.0), clamp((l_5 / 0.6), 0.0, 1.0));
 }
 default: {
 float x_5 = clamp(q_1.x, -0.95, 0.95);
 float _e251 = wave((0.5 + (x_5 * 0.3)));
-float y_4 = (0.42 * _e251);
-return vec2(length(vec2((q_1.x - x_5), ((q_1.y - y_4) * 0.72))), ((x_5 * 0.5) + 0.5));
+float y_3 = (0.42 * _e251);
+return vec2(length(vec2((q_1.x - x_5), ((q_1.y - y_3) * 0.72))), ((x_5 * 0.5) + 0.5));
 }
 }
 }
@@ -621,12 +656,12 @@ continue;
 }
 vec2 _e162 = doodle(q_6, what_2);
 float ago_2 = ((_e7 - (k_11 * 1.15)) - (_e162.y * 1.0));
-float d_3 = ((_e162.x * size) - 0.0135);
+float d_4 = ((_e162.x * size) - 0.0135);
 if ((ago_2 < 0.0)) {
 continue;
 }
 float _e178 = noise((p_13 * 60.0));
-float ragged_1 = (d_3 + (0.004 * (_e178 - 0.5)));
+float ragged_1 = (d_4 + (0.004 * (_e178 - 0.5)));
 float _e186 = noise((p_13 * 6.0));
 float gone = lisse(4.5, 8.2, (ago_2 + (1.2 * (_e186 - 0.5))));
 float _e195 = clear;

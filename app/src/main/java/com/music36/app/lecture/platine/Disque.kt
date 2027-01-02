@@ -6,6 +6,20 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sign
 
+/**
+ * Ce que fait le curseur de la table de mixage pendant que la main tient le disque. Le second doigt le ferme
+ * toujours, quel que soit le choix. ⚠️ Le rang est enregistré dans les réglages.
+ */
+enum class CoupeScratch(val nom: String, val detail: String) {
+    LIBRE("Libre", "Vous seul coupez le son, d'un second doigt"),
+    CHIRP("Chirp", "Le son se ferme à chaque changement de sens"),
+    TRANSFORM("Transform", "Le son est haché au rythme du morceau"),
+    FLARE("Flare", "Un clic coupe chaque geste en deux");
+
+    val suivante: CoupeScratch get() = entries[(ordinal + 1) % entries.size]
+    companion object { fun de(rang: Int) = entries.getOrElse(rang) { LIBRE } }
+}
+
 /** À 33 tours ⅓, un tour de disque dure 1,8 seconde de musique. */
 const val SECONDES_PAR_TOUR = 1.8
 
@@ -43,6 +57,18 @@ internal class Disque(private val sortie: Int) {
     @Volatile var duree = Double.MAX_VALUE
     /** Le curseur de la table de mixage est fermé : le disque tourne, on ne l'entend pas. */
     @Volatile var coupe = false
+    @Volatile var coupeAuto = CoupeScratch.LIBRE
+    /** Coupures par seconde de la coupe « Transform » : quatre par temps. */
+    @Volatile var pulsation = 8f
+    /** Le curseur s'est fermé de lui-même. */
+    @Volatile var ferme = false
+        private set
+    /** Élan du geste en cours, son sens, le temps qu'il reste au clic, et s'il a déjà été donné. */
+    private var sommet = 0f
+    private var sens = 1f
+    private var clic = 0f
+    private var clique = false
+    private var battement = 0f
     /** Le son de la platine s'efface, pour laisser la place au lecteur. */
     @Volatile var sEfface = false
     @Volatile private var geste: Geste? = null
@@ -121,7 +147,8 @@ internal class Disque(private val sortie: Int) {
             val n = minOf(PAS, trames - fait)
             val dt = n / sortie.toFloat()
             val visee = viser(ici, allure, dt, instant + fait * 1_000_000_000L / sortie)
-            val fin = if (coupe || sEfface && effacement <= 0f) 0f
+            ferme = !curseur(visee, dt)
+            val fin = if (coupe || ferme || sEfface && effacement <= 0f) 0f
             else abs(visee).coerceAtMost(1f).pow(0.75f) * volume
             val reste = decalage
             pouce += ((reste / 0.3).toFloat().coerceIn(-POUCE, POUCE) - pouce) * (dt / 0.05f).coerceAtMost(1f)
@@ -174,6 +201,40 @@ internal class Disque(private val sortie: Int) {
         if (sEfface && effacement <= 0f) gain = 0f
         position = ici
         vitesse = allure
+    }
+
+    /** Le curseur laisse-t-il passer le son, à l'allure [v], pendant les [dt] prochaines secondes ? */
+    private fun curseur(v: Float, dt: Float): Boolean {
+        if (geste == null) {
+            sommet = 0f
+            battement = 0f
+            clic = 0f
+            return true
+        }
+        val vite = abs(v)
+        if (v * sens < 0f && vite > 0.05f) {
+            sens = sign(v)
+            sommet = 0f
+            clique = false
+        }
+        sommet = maxOf(vite, sommet * (1f - 1.5f * dt))
+        return when (coupeAuto) {
+            CoupeScratch.LIBRE -> true
+            CoupeScratch.CHIRP -> vite > 0.30f * maxOf(sommet, 0.6f)
+            CoupeScratch.TRANSFORM -> {
+                battement = (battement + pulsation.coerceIn(2f, 24f) * dt) % 1f
+                battement < 0.55f
+            }
+            CoupeScratch.FLARE -> {
+                // Le clic tombe quand la main commence à ralentir.
+                if (!clique && sommet > 0.4f && vite < 0.9f * sommet) {
+                    clique = true
+                    clic = 0.030f
+                }
+                clic = (clic - dt).coerceAtLeast(0f)
+                clic == 0f
+            }
+        }
     }
 
     /** L'allure vers laquelle tendre pendant les [dt] prochaines secondes. */

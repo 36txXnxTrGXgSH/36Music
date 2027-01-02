@@ -20,6 +20,8 @@ class Entree {
     @Volatile var duree = 0.0
     @Volatile var carte: CarteMorceau? = null
     @Volatile var titre = ""
+    @Volatile var artiste = ""
+    @Volatile var annee = 0
     @Volatile var genre = ""
     /** Couleur vive, seconde et fond, en 0xRRGGBB. */
     @Volatile var couleurs = intArrayOf(0x4FA3FF, 0xFF7AC6, 0x0A0C12)
@@ -121,6 +123,10 @@ class Moteur(
     @Volatile var prete = false
         private set
 
+    /** Secondes depuis lesquelles l'animation demandée se prépare ; 0 quand elle est prête. */
+    @Volatile var attente = 0f
+        private set
+
     val allure = Allure()
     val puce = Capacites()
     private val chrono = Chrono(puce.chrono)
@@ -128,6 +134,9 @@ class Moteur(
     private val lecteur = LecteurDImages(contexte, coteDesPhotos(contexte))
     private val diaporama = Diaporama(lecteur)
     private val photos = ImagesEnTexture()
+    private val brume = Brume()
+    private val etoffe = EtoffeEnTexture()
+    private val lettres = Lettres()
     private val regisseur = Regisseur()
     private val moment = Moment()
     private var maintenant: EnJeu? = null
@@ -152,7 +161,10 @@ class Moteur(
     private val pas: Int
     private val envoi: ByteBuffer
     private val nombres: java.nio.FloatBuffer
-    private val derniere = FloatArray(Bloc36.NOMBRES)
+    private val derniere = FloatArray(Bloc36.NOMBRES).apply {
+        // Lumière, couleurs et agrandissement de l'image entière : ⚠️ à zéro, l'écran serait noir.
+        fill(1f, Bloc36.LOOK, Bloc36.LOOK + 3)
+    }
 
     init {
         val n = IntArray(1)
@@ -204,6 +216,7 @@ class Moteur(
         val t = fondu.coerceIn(0f, 1f)
         publierLeDessus(etage, vieux, if (pret) t else 0f)
         prete = pret && ancien == null
+        attente = if (pret || sansImage) 0f else attente + dt
         bouge = !analyse.calme || ancien != null || !pret
         reposerLeDiaporama(dt)
 
@@ -285,6 +298,7 @@ class Moteur(
             if (avant < OUBLI && diaporamaVu >= OUBLI) {
                 diaporama.reposer()
                 photos.rendre()
+                etoffe.rendre()
             }
         }
     }
@@ -335,6 +349,8 @@ class Moteur(
             e.duree = entree.duree
             e.genre = entree.genre
             e.titre = entree.titre
+            e.artiste = entree.artiste
+            e.annee = entree.annee
             e.carte = entree.carte
             e.moment = moment
             e.variante = variante
@@ -359,12 +375,14 @@ class Moteur(
                     if (diaporama.vide) poses += Dessus(c, visuel, e, c.opacite, dessous) else pret = false
                     continue
                 }
-                if (atelier.impossible(diaporama.fichier)) listOf("photo_simple.frag")
-                else listOf(diaporama.fichier)
+                val brumeux = diaporama.fichier in Brume.BRUMEUX
+                if (atelier.impossible(diaporama.fichier) || brumeux && atelier.impossible(Brume.FICHIER)) SIMPLE
+                else if (brumeux) listOf(Brume.FICHIER, diaporama.fichier) else listOf(diaporama.fichier)
             } else programmesDe(visuel)
             completer(visuel, variante, etat, e, u)
             val programmes = noms.mapNotNull(atelier::demander)
-            if (programmes.size != noms.size) {
+            // Le cube de brume se calcule sur quelques images avant de servir.
+            if (programmes.size != noms.size || noms[0] == Brume.FICHIER && !brume.remplir(programmes[0])) {
                 pret = false
                 continue
             }
@@ -392,9 +410,8 @@ class Moteur(
 
     /** Ce que certaines animations attendent en plus du son. */
     private fun completer(v: Visuel, variante: Int, etat: EtatDeCouche, e: Instant, u: FloatArray) {
-        if (v != Visuel.BUEE && v != Visuel.PEINTURE && v != Visuel.MAISON) return
-        val brume = v == Visuel.BUEE
-        etat.repere.avancer(e, if (brume) 8f else 2f, if (brume) 12f else 5f).copyInto(u, Bloc36.OEIL)
+        val ecart = ECARTS[v] ?: return
+        etat.repere.avancer(e, ecart.start, ecart.endInclusive).copyInto(u, Bloc36.OEIL)
         Bloc36.frappes(u, e.son, 0f)
         val c = etat.ciel.copier(etat.climat.avancer(e))
         if (v == Visuel.MAISON && variante > 0) {
@@ -425,7 +442,15 @@ class Moteur(
                 }
             }
         }
+        // La mer ne brille que la nuit.
+        if (v == Visuel.PLAGE && variante == 2) {
+            c.heure = (0.99f + 0.07f * sin(e.temps * 0.021).toFloat()).let { it - floor(it) }
+            c.nuages *= 0.4f
+            c.pluie = 0f
+            c.mouille = 0f
+        }
         c.ranger(u, Bloc36.CIEL)
+        lettres.ranger(u, e)
     }
 
     private fun composer(
@@ -573,8 +598,12 @@ class Moteur(
                 deformer(p[0], vers)
                 Toile.brancher(0, retours[dernierRetour].texture)
             }
-            c.vue != null -> photos.brancher(c.vue)
+            c.vue != null -> {
+                photos.brancher(c.vue)
+                c.vue.etoffe?.let(etoffe::brancher)
+            }
         }
+        if (p.size > 1 && c.visuel != Visuel.ALCHIMIE) brume.brancher()
         vers.viser()
         glUseProgram(p.last().numero)
         glDrawArrays(GL_TRIANGLES, 0, 3)
@@ -635,14 +664,29 @@ class Moteur(
         private val ALCHIMIE = listOf("milk.frag", "milk_show.frag")
         private val PROGRAMMES_DES_MONDES =
             Visuel.entries.filter { it.monde }.associateWith(Monde::programmes)
-        private val PROGRAMMES = Visuel.entries.associateWith { listOf("${it.fichier}.frag") }
+        private val PROGRAMMES = Visuel.entries.associateWith {
+            val f = "${it.fichier}.frag"
+            if (f in Brume.BRUMEUX) listOf(Brume.FICHIER, f) else listOf(f)
+        }
+        private val SIMPLE = listOf("photo_simple.frag")
+
+        /** Secondes entre deux événements des animations mises en scène, au moins et au plus. */
+        private val ECARTS = mapOf(
+            // Un miroir reste essuyé un moment ; ailleurs, les événements se suivent de plus près.
+            Visuel.BUEE to 8f..12f, Visuel.PEINTURE to 2f..5f, Visuel.MAISON to 2f..5f,
+            Visuel.HUBLOT to 2f..5f, Visuel.PLANETES to 2f..5f, Visuel.PLAGE to 2f..5f,
+            Visuel.TELEVISEUR to 3.2f..8f, Visuel.AFFICHES to 2.6f..5.5f,
+            // Le temps de s'asseoir, de s'allonger, de montrer une étoile.
+            Visuel.CONTEMPLATION to 2.4f..5f, Visuel.TRAIN to 3f..7f,
+            Visuel.DESSIN to 2.2f..5f, Visuel.LUMIERES to 2.4f..6f
+        )
 
         /** Tous les shaders d'une animation, pour les essais. */
         fun shadersDe(v: Visuel): List<String> = when {
             v.dessine -> emptyList()
             v.monde -> PROGRAMMES_DES_MONDES.getValue(v)
             v == Visuel.ALCHIMIE -> ALCHIMIE
-            v == Visuel.DIAPORAMA -> (0 until STYLES_DIAPORAMA.size - 1).map(Diaporama::fichierDe)
+            v == Visuel.DIAPORAMA -> (0 until STYLES_DIAPORAMA.size - 1).map(Diaporama::fichierDe).distinct()
             else -> PROGRAMMES.getValue(v)
         }
 

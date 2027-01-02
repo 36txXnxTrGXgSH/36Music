@@ -120,9 +120,11 @@ class BancVisuels : Instrumentation() {
         Moteur(targetContext, AnalyseVisuelle(musique::lire) { Musique.F }).apply {
             entree.enLecture = true
             entree.duree = 200.0
-            entree.titre = args.getString("titre") ?: "Essai"
-            entree.images = File(targetContext.getExternalFilesDir(null), "photos").listFiles()
+            entree.titre = args.getString("titre") ?: "Été indien"
+            entree.images = File(targetContext.getExternalFilesDir(null), "photos").apply { mkdirs() }.listFiles()
                 ?.map { it.path }?.sorted().orEmpty()
+            entree.artiste = "Les Essais"
+            entree.annee = 1975
             entree.dominante = 0xB4502D
             entree.couleurs = intArrayOf(0xFF7A3C, 0xFFC05A, 0x120A08)
         }
@@ -145,7 +147,7 @@ class BancVisuels : Instrumentation() {
         val tout = ArrayList<Pair<String, Demande>>()
         for (v in Visuel.entries) if (!v.dessine || v == Visuel.PLATEFORME) {
             for (n in 0 until maxOf(1, v.variantes.size)) {
-                if (v == Visuel.DIAPORAMA && n == 0) continue
+                if (v == Visuel.DIAPORAMA && n == 0 || v.variantes.getOrNull(n)?.isEmpty() == true) continue
                 tout += "${v.id}-%02d".format(n) to Demande.Une(v, n)
             }
         }

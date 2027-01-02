@@ -18,6 +18,8 @@ enum class Famille(val nom: String, val detail: String) {
  *
  * [id] est enregistré dans les réglages : il ne change jamais. [fichier] nomme le shader dans
  * `assets/visuels` ; vide, l'animation est dessinée par l'écran, au-dessus des autres.
+ *
+ * ⚠️ Les réglages retiennent le rang d'une variante : une variante retirée garde sa place, avec un nom vide.
  */
 enum class Visuel(
     val id: String, val nom: String, val detail: String, val famille: Famille,
@@ -52,6 +54,18 @@ enum class Visuel(
         "mist", "Buée", "Miroir essuyé", "Dessins au doigt"),
     PEINTURE("peinture", "Peinture", "Une toile peinte au rythme du morceau", Famille.PLATES,
         "paint", "Gestes", "Éclaboussures", "Aquarelle", "Formes"),
+    AFFICHES("affiches", "Affiches", "Collées, décollées et recouvertes en musique", Famille.PLATES,
+        "posters", "Mur de rue", "Grand panneau", "Colonne"),
+    CONTEMPLATION("contemplation", "Sous le ciel", "Des amis regardent passer les jours et les nuits",
+        Famille.PLATES, "gazers", "Colline", "Toit en ville", "Ponton"),
+    TRAIN("train", "Train", "Il traverse villes, campagnes et bords de mer", Famille.PLATES,
+        "train", "À vapeur", "Rapide", "À la fenêtre"),
+    PLAGE("plage", "Plage", "La mer et le sable vus du ciel, à toute heure", Famille.PLATES,
+        "shore", "Grande plage", "Île", "Nuit lumineuse"),
+    DESSIN("dessin", "Dessin animé", "Duels et courses dessinés image par image", Famille.PLATES,
+        "cel", "Duel", "Brouillard", "", "Traînées"),
+    LUMIERES("lumieres", "Lumières de scène", "La lumière révèle une scène cachée dans le noir", Famille.PLATES,
+        "scenes_lumiere", "Fresque fluo", "Concert", "", "Vitrail", "Aquarium"),
     PAYSAGE("paysage", "Paysage 3D", "Un relief qui défile avec la musique", Famille.RELIEF,
         "terrain", "Route des années 80", "Montagnes", "Océan"),
     VILLE("ville", "Ville 3D", "Des tours allumées par le spectre", Famille.RELIEF,
@@ -62,6 +76,10 @@ enum class Visuel(
         "sculpture", "Sphère vivante", "Cristal", "Ruban torsadé", "Métal liquide"),
     MAISON("maison", "Maison 3D", "Une maison qui vit avec la musique", Famille.RELIEF,
         "house", "Jour et nuit", "Nuit de fête", "Belle journée", "Orage"),
+    HUBLOT("hublot", "Hublot 3D", "La Terre vue d'une station spatiale", Famille.RELIEF,
+        "orbit", "Hublot", "Coupole", "Grande baie"),
+    PLANETES("planetes", "Système solaire 3D", "Le Soleil et toutes ses planètes", Famille.RELIEF,
+        "planets", "Vue d'ensemble", "Voyage", "Alignement"),
     MONDE("monde", "Monde 3D", "Un vol au-dessus d'un relief né du son", Famille.RELIEF,
         "land", "Montagnes", "Archipel", "Ville filaire"),
     NUEE("nuee", "Nuée 3D", "Des milliers de grains de lumière", Famille.RELIEF,
@@ -76,6 +94,8 @@ enum class Visuel(
         "eighties", "Soleil et grille", "Triangles de néon", "Arcade", "Lasers"),
     ANNEES_2000("annees-2000", "Années 2000", "Les lecteurs de l'an 2000", Famille.EPOQUES,
         "y2k", "Barres miroir", "Afficheur", "Bulles", "Halo tournant"),
+    TELEVISEUR("televiseur", "Vieux téléviseur", "Un poste à tube qui grésille et change de chaîne",
+        Famille.EPOQUES, "tube", "Salon", "Mur de postes", "Plein écran"),
     PLATEFORME("plateforme", "Plateforme", "Un héros en gros pixels court au rythme", Famille.JEU,
         "", "Voyage", "Prairie", "Souterrain", "Neige", "Forêt la nuit", "Désert", "Château", "Ciel",
         "Plage", "Ville", "Gothique"),
@@ -86,13 +106,16 @@ enum class Visuel(
     PAROLES("paroles", "Paroles", "Les paroles, en grand", Famille.IMAGES, ""),
     VISAGE("visage", "Visage", "Un visage qui réagit à la musique", Famille.IMAGES, "");
 
+    /** Le rang des variantes à proposer. */
+    val proposees: List<Int> get() = variantes.indices.filter { variantes[it].isNotEmpty() }
+
     /** Un monde 3D : calculé puis dessiné en plusieurs étapes. */
     val monde: Boolean get() = this == MONDE || this == NUEE || this == OBJET || this == GRILLE
 
     /** Dessiné par l'écran, au-dessus de ce que calcule la carte graphique. */
     val dessine: Boolean get() = fichier.isEmpty()
 
-    /** Ce qui remplace un monde 3D, et sa variante, sur une carte graphique limitée. */
+    /** Ce qui remplace une animation, et sa variante, sur une carte graphique limitée. */
     fun plusSimple(variante: Int): Pair<Visuel, Int> = when (this) {
         MONDE -> when (variante) {
             0 -> PAYSAGE to 1
@@ -102,6 +125,14 @@ enum class Visuel(
         NUEE -> PARTICULES to variante
         OBJET -> SCULPTURE to variante
         GRILLE -> VILLE to 0
+        HUBLOT, PLANETES -> ESPACE to if (this == HUBLOT) 1 else 0
+        CONTEMPLATION -> AMBIANCE to 1
+        TRAIN -> PAYSAGE to 1
+        PLAGE -> PAYSAGE to 2
+        DESSIN -> PARTICULES to 1
+        LUMIERES -> ANNEES_80 to 3
+        AFFICHES -> PEINTURE to 3
+        TELEVISEUR -> RETRO to 1
         else -> this to variante
     }
 
@@ -232,8 +263,9 @@ sealed interface Demande {
                 return SCENES.firstOrNull { it.nom == nom }?.let(::UneScene) ?: Automatique
             }
             val v = Visuel.de(texte.substringBefore(':')) ?: return Automatique
-            val n = texte.substringAfter(':', "0").toIntOrNull() ?: 0
-            return Une(v, n.coerceIn(0, maxOf(0, v.variantes.size - 1)))
+            val n = (texte.substringAfter(':', "0").toIntOrNull() ?: 0).coerceIn(0, maxOf(0, v.variantes.size - 1))
+            // Une variante retirée depuis : la première, qui est « Automatique » pour le diaporama.
+            return Une(v, if (v.variantes.getOrNull(n)?.isEmpty() == true) 0 else n)
         }
 
         /** Tout ce qu'un rayon propose, dans l'ordre des menus. */

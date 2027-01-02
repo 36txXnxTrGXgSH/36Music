@@ -1,6 +1,6 @@
 # Fonctionnalités
 
-> **01/01/2027 · 36Music 7.2 (versionCode 56)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
+> **02/01/2027 · 36Music 7.3 (versionCode 57)** · Périmètre : ce qui existe, où, et comment c'est vérifié.
 > Voir aussi : [TESTING.md](TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md)
 
 « Téléphone » : essayé à la main sur un motorola edge 60, Android 15.

@@ -67,7 +67,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 56 · versionName 7.2
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 57 · versionName 7.3
 
 ---
 
@@ -111,9 +111,9 @@ playlists de l'onglet *Playlists*.
 - **Neuf animations** : spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume, paysage,
   tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
 - **Les grandes animations** de 36MusicPC : 29 scènes, mondes en 3D, matières, années 70, 80 et 2000, plateforme,
-  et un **diaporama** à 45 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
+  et un **diaporama** à 63 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
 - **Scratchez le vinyle** comme un DJ, au doigt ou à la molette : le son suit la main dans les deux sens, la
-  lumière change, et la musique repart d'où vous lâchez le disque.
+  lumière change, et la musique repart d'où vous lâchez le disque. Trois coupes automatiques : Chirp, Transform, Flare.
 - **Trois jeux** bâtis sur vos morceaux (Pistes, Cibles, Glisse), à la molette ou aux doigts. Ni micro,
   ni réseau.
 - **Trois jeux de balle** à la molette, avec ou sans musique : **Vortex** (la raquette tourne au bord

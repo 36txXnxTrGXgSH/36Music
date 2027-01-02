@@ -21,12 +21,14 @@ import com.music36.app.data.valeursProposees
 import com.music36.app.jeux.Jeu
 import com.music36.app.jeux.NiveauJeu
 import com.music36.app.jeux.arcade.ModeArcade
+import com.music36.app.lecture.platine.CoupeScratch
 import com.music36.app.ui.ActionsUi
 import com.music36.app.ui.retro.arcade.FondBibliotheque
 import com.music36.app.ui.retro.arcade.PaletteArcade
 import com.music36.app.ui.retro.arcade.reliefPossible
 import com.music36.app.visuels.Demande
 import com.music36.app.visuels.Famille
+import com.music36.app.visuels.RAYONS_DIAPORAMA
 import com.music36.app.visuels.Visuel
 
 /**
@@ -53,6 +55,9 @@ sealed interface NiveauExtra : NiveauRetro {
     /** Un rayon des grandes animations. */
     data class RayonVisuels(val famille: Famille) : NiveauExtra { override val titre get() = famille.nom }
     data class Variantes(val visuel: Visuel) : NiveauExtra { override val titre get() = visuel.nom }
+    data class EffetsDiaporama(val rayon: Int) : NiveauExtra {
+        override val titre get() = RAYONS_DIAPORAMA[rayon].first
+    }
     data object ReglagesDiaporama : NiveauExtra { override val titre get() = "Images du diaporama" }
 
     data object Jeux : NiveauExtra { override val titre get() = "Jeux" }
@@ -217,6 +222,12 @@ internal fun entreesExtras(
                         agir(ActionRetro.ChoisirVue(a.ordinal))
                     })
                 }
+                val coupe = CoupeScratch.de(reglages.coupeScratch)
+                add(
+                    EntreeRetro("Coupe du scratch", detail = coupe.detail, valeur = coupe.nom) {
+                        depot.modifierReglages { it.copy(coupeScratch = CoupeScratch.de(it.coupeScratch).suivante.ordinal) }
+                    }
+                )
                 add(
                     EntreeRetro(
                         "Paroles", detail = "Le texte défile à la place de la pochette",
@@ -226,7 +237,8 @@ internal fun entreesExtras(
             }
         }
 
-        is NiveauExtra.RayonVisuels, is NiveauExtra.Variantes, NiveauExtra.ReglagesDiaporama ->
+        is NiveauExtra.RayonVisuels, is NiveauExtra.Variantes, is NiveauExtra.EffetsDiaporama,
+        NiveauExtra.ReglagesDiaporama ->
             entreesVisuels(niveau, actions, ouvrir, agir)
 
         NiveauExtra.ReglagesArcade -> reglagesArcade(actions, agir)

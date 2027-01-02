@@ -31,6 +31,7 @@ import com.music36.app.ui.retro.AnimationRetro
 import com.music36.app.ui.retro.EcranRetro
 import com.music36.app.ui.retro.NiveauExtra
 import com.music36.app.ui.retro.NiveauRetro
+import com.music36.app.visuels.RAYONS_DIAPORAMA
 import com.music36.app.visuels.STYLES_DIAPORAMA
 import com.music36.app.visuels.Visuel
 import kotlinx.coroutines.flow.first
@@ -203,10 +204,16 @@ class AnimationLecteurTest {
     }
 
     @Test
-    fun `le diaporama a son dossier, son rythme et ses quarante-cinq effets`() {
+    fun `les effets du diaporama sont ranges par rayon`() {
         afficher(NiveauExtra.Variantes(Visuel.DIAPORAMA))
+        choisir(RAYONS_DIAPORAMA.first { 44 in it.second }.first)
         choisir(STYLES_DIAPORAMA[44])
         attendre("l'effet est pris") { app.depot.etatReglages.value.visuel == "diaporama:44" }
+    }
+
+    @Test
+    fun `le diaporama a son dossier et son rythme`() {
+        afficher(NiveauExtra.Variantes(Visuel.DIAPORAMA))
         choisir("Images à montrer")
         choisir("Changer d'image")
         attendre("à la montre") { !app.depot.etatReglages.value.diaporamaAuRythme }

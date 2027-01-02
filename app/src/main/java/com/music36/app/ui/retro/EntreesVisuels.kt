@@ -51,9 +51,20 @@ internal fun entreesVisuels(
                     ) { ouvrir(NiveauExtra.ReglagesDiaporama) }
                 )
                 add(variante(v, 0, "Un effet différent pour chaque image"))
-                for ((rayon, styles) in RAYONS_DIAPORAMA) for (s in styles) add(variante(v, s, rayon))
-            } else v.variantes.indices.forEach { add(variante(v, it, null)) }
+                for ((n, rayon) in RAYONS_DIAPORAMA.withIndex()) {
+                    val la = enVue && ici is Demande.Une && ici.visuel == v && ici.variante in rayon.second
+                    add(
+                        EntreeRetro(
+                            rayon.first, detail = rayon.second.joinToString { v.variantes[it] },
+                            valeur = if (la) ici.nuance else null, fleche = true
+                        ) { ouvrir(NiveauExtra.EffetsDiaporama(n)) }
+                    )
+                }
+            } else v.proposees.forEach { add(variante(v, it, null)) }
         }
+
+        is NiveauExtra.EffetsDiaporama ->
+            RAYONS_DIAPORAMA[niveau.rayon].second.map { variante(Visuel.DIAPORAMA, it, null) }
 
         else -> buildList {
             add(

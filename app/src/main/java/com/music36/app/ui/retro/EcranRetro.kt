@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -110,6 +111,7 @@ import com.music36.app.jeux.arcade.Bruitages
 import com.music36.app.jeux.arcade.EtapeArcade
 import com.music36.app.jeux.arcade.OptionsArcade
 import com.music36.app.jeux.arcade.PartieArcade
+import com.music36.app.lecture.platine.CoupeScratch
 import com.music36.app.ui.retro.arcade.EcranArcadeRetro
 import com.music36.app.ui.retro.arcade.FondBibliotheque
 import com.music36.app.ui.retro.arcade.PaletteArcade
@@ -1479,7 +1481,14 @@ fun EcranRetro(
                     }
                 }
 
-                BoutonCoin(
+                if (mode == ModeMolette.SCRATCH) BoutonCoin(
+                    icone = Icons.Rounded.ContentCut,
+                    // Le disque est dans la molette : ce coin choisit comment le son se coupe.
+                    description = "Coupe du scratch : ${CoupeScratch.de(reglages.coupeScratch).nom}",
+                    actif = reglages.coupeScratch != 0,
+                    modifier = Modifier.align(Alignment.TopEnd).testTag("bouton_coupe")
+                ) { actions.depot.modifierReglages { it.copy(coupeScratch = CoupeScratch.de(it.coupeScratch).suivante.ordinal) } }
+                else BoutonCoin(
                     icone = Icons.Rounded.Speed,
                     // Un appui pour la vitesse, un second pour la tonalité, un troisième pour
                     // rendre le volume à la molette.
@@ -1621,7 +1630,7 @@ fun EcranRetro(
                     "Tournez pour avancer ou reculer de 5 s · centre pour lecture/pause"
 
                 mode == ModeMolette.SCRATCH ->
-                    "La molette tient le disque : tournez, freinez, lâchez · centre : moteur"
+                    "La molette tient le disque · centre : moteur · ciseaux : ${CoupeScratch.de(reglages.coupeScratch).nom}"
 
                 mode == ModeMolette.VITESSE ->
                     "Tournez pour la vitesse · appuyez encore pour la tonalité"

@@ -11,9 +11,11 @@ import com.music36.app.visuels.Bloc36
 import com.music36.app.visuels.CameraDuMonde
 import com.music36.app.visuels.Demande
 import com.music36.app.visuels.Diaporama
+import com.music36.app.visuels.Etoffe
 import com.music36.app.visuels.Famille
 import com.music36.app.visuels.Instant
 import com.music36.app.visuels.LecteurDImages
+import com.music36.app.visuels.Lettres
 import com.music36.app.visuels.Moteur
 import com.music36.app.visuels.NotesDeJeu
 import com.music36.app.visuels.JeuMontre
@@ -24,6 +26,7 @@ import com.music36.app.visuels.SCENES
 import com.music36.app.visuels.STYLES_DIAPORAMA
 import com.music36.app.visuels.Silhouette
 import com.music36.app.visuels.Son
+import com.music36.app.visuels.Tirage
 import com.music36.app.visuels.Visuel
 import java.io.File
 import kotlin.math.PI
@@ -62,8 +65,87 @@ class VisuelsTest {
 
     @Test
     fun `chaque effet du diaporama est range une fois`() {
-        assertEquals((1 until STYLES_DIAPORAMA.size).toList(), RAYONS_DIAPORAMA.flatMap { it.second.toList() }.sorted())
+        val gardes = (1 until STYLES_DIAPORAMA.size).filter { STYLES_DIAPORAMA[it].isNotEmpty() }
+        assertEquals(63, gardes.size)
+        assertEquals(gardes, RAYONS_DIAPORAMA.flatMap { it.second.toList() }.sorted())
         for (n in 0 until STYLES_DIAPORAMA.size - 1) assertTrue(File(shaders, Diaporama.fichierDe(n)).exists())
+        // Un effet, un shader : aucun décalage entre les deux listes.
+        assertEquals(63, gardes.map { Diaporama.fichierDe(it - 1) }.distinct().size)
+        assertEquals("photo_pluie.frag", Diaporama.fichierDe(STYLES_DIAPORAMA.indexOf("Pluie sur la vitre") - 1))
+        assertEquals("photo_rideau.frag", Diaporama.fichierDe(STYLES_DIAPORAMA.indexOf("Rideau de scène") - 1))
+        // Les deux derniers rayons réunissent les effets à vignettes, et eux seuls.
+        for ((i, r) in RAYONS_DIAPORAMA.withIndex()) for (s in r.second) {
+            assertEquals(STYLES_DIAPORAMA[s], i >= RAYONS_DIAPORAMA.size - 2, Diaporama.aVignettes(s - 1))
+        }
+    }
+
+    @Test
+    fun `un effet retire rend la main au choix automatique`() {
+        for (n in listOf(2, 3, 7, 40)) assertEquals("diaporama:0", Demande.lire("diaporama:$n").texte)
+        assertEquals("diaporama:44", Demande.lire("diaporama:44").texte)
+        assertEquals("dessin:0", Demande.lire("dessin:2").texte)
+        for (v in Visuel.entries) assertEquals(v.variantes.isEmpty(), v.proposees.isEmpty())
+        for (net in listOf(true, false)) for (rang in 0..5) {
+            val l = Diaporama.candidats(net, true, rang)
+            assertTrue(l.size >= 10 && l.all { STYLES_DIAPORAMA[it + 1].isNotEmpty() })
+            assertTrue(Diaporama.candidats(net, false, rang).none(Diaporama::aVignettes))
+        }
+    }
+
+    @Test
+    fun `un tirage ne se repete pas tant que d'autres attendent`() {
+        val t = Tirage(3)
+        val liste = (0 until 30).toList()
+        val suite = ArrayList<Int>()
+        repeat(300) { suite += t.tirer(liste, listOfNotNull(suite.lastOrNull()))!! }
+        assertTrue(suite.zipWithNext().none { it.first == it.second })
+        assertEquals("tous passent", 30, suite.take(60).distinct().size)
+        assertEquals("plus rien d'autre : on revoit le moins récent", 5, Tirage(1).tirer(listOf(4, 5), listOf(4, 5)))
+        assertNotEquals(Tirage(1).let { a -> List(20) { a.lancer(99) } }, Tirage(2).let { a -> List(20) { a.lancer(99) } })
+    }
+
+    @Test
+    fun `un titre se relit lettre a lettre comme dans le shader`() {
+        val u = FloatArray(32)
+        Lettres.tasser("Été indien (live)", "Mélodie Œuvre", 1975, u)
+        fun lire(depart: Int, rang: Int, n: Int) = (0 until n).map { c ->
+            Lettres.ORDRE[u[depart + (rang * 16 + c) / 4].toInt() shr (c % 4 * 6) and 63]
+        }.joinToString("")
+        assertEquals("ETE INDIEN (LIVE)", (0 until u[24].toInt()).joinToString(" ") { lire(0, it, u[26].toInt()).trim() })
+        assertEquals("MELODIE", lire(16, 0, 7))
+        assertEquals(1975f, u[28], 0f)
+        for (t in listOf("a".repeat(300), "Un titre vraiment très long ".repeat(9), "x y", "")) {
+            val (l, large) = Lettres.couper(t, 4)
+            assertTrue(l.size <= 4 && large <= 16 && l.all { it.length <= large })
+        }
+        assertTrue(Lettres.couper("さくらの歌", 4).first.isEmpty())
+        assertEquals(listOf("BOHEMIAN", "RHAPSODY"), Lettres.couper("Bohemian Rhapsody", 4).first)
+    }
+
+    @Test
+    fun `le rideau s'ouvre par le haut, pend droit, puis s'arrete avec le temps`() {
+        val e = Etoffe()
+        var t = 0f
+        fun jusqu(a: Float) { while (t < a) { e.avancer(1f / 60f, t, 0f, 0.2f); t += 1f / 60f } }
+        fun couvert(): Float {
+            val b = java.nio.FloatBuffer.allocate(Etoffe.LARGEUR * Etoffe.HAUTEUR * 4)
+            e.releve(b)
+            val n = b.array()
+            assertTrue(n.all { it.isFinite() })
+            return n.indices.count { it % 4 == 3 && n[it] >= 0f } / (Etoffe.LARGEUR * Etoffe.HAUTEUR).toFloat()
+        }
+        jusqu(0.3f)
+        assertTrue("fermé", e.bord(1, 0) < 0.01f && couvert() > 0.97f)
+        jusqu(2.1f)
+        // En route, le bas traîne derrière le haut.
+        assertTrue(e.bord(1, 0) > 0.35f && e.bord(1, Etoffe.RANGS - 1) < e.bord(1, 0) - 0.02f)
+        jusqu(9f)
+        assertEquals(Etoffe.DEMI - Etoffe.RAMASSE, e.bord(0, 0), 0.01f)
+        assertEquals(e.bord(0, 0), e.bord(0, Etoffe.RANGS - 1), 0.06f)
+        val ouvert = couvert()
+        assertTrue("$ouvert", ouvert in 0.10f..0.28f)
+        repeat(50) { e.avancer(0f, 9f, 0f, 1f) }
+        assertEquals(ouvert, couvert(), 0f)
     }
 
     /** Lister un dossier de trois mille images coûte : seulement si une scène possible en montre. */

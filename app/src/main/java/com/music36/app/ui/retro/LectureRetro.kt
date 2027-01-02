@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import com.music36.app.data.StyleBarre
+import com.music36.app.lecture.platine.CoupeScratch
 
 /**
  * L'écran de lecture de la vue molette, et les quatre boutons posés autour de la roue.
@@ -421,7 +422,7 @@ internal fun EcranLectureRetro(
                                 .orEmpty(),
                             gauche = formaterDuree(position),
                             centre = if (mode == ModeMolette.POSITION) "± 5 s par cran"
-                            else if (mode == ModeMolette.SCRATCH) "Scratch à la molette"
+                            else if (mode == ModeMolette.SCRATCH) "Scratch · ${CoupeScratch.de(reglages.coupeScratch).nom}"
                             else if (boucle?.complete == true) "passage répété"
                             else "${etat.index + 1} / ${etat.file.size}",
                             droite = "-" + formaterDuree((etat.duree - position).coerceAtLeast(0)),

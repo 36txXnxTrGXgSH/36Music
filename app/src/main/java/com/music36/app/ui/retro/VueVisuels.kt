@@ -217,6 +217,8 @@ internal fun VueVisuels(
             duree = etat.duree / 1_000.0
             this.carte = carte
             titre = piste?.titre.orEmpty()
+            artiste = piste?.artisteAffiche.orEmpty()
+            annee = piste?.annee ?: 0
             genre = piste?.genre.orEmpty().lowercase()
             this.images = images
             secondesParImage = reglages.diaporamaSecondes.toFloat()
@@ -239,6 +241,7 @@ internal fun VueVisuels(
     var cadence by remember { mutableIntStateOf(60) }
     var dessus by remember { mutableStateOf(emptyList<Dessus>()) }
     var sansImage by remember { mutableStateOf(false) }
+    var prepare by remember { mutableStateOf(false) }
     val pas = remember { floatArrayOf(0f) }
     // Au retour dans l'application, le contexte d'OpenGL peut être neuf : tout est à redessiner.
     var retours by remember { mutableIntStateOf(0) }
@@ -251,6 +254,7 @@ internal fun VueVisuels(
         cadence = rendu.images
         dessus = rendu.moteur?.dessus.orEmpty()
         sansImage = rendu.moteur?.sansImage == true
+        prepare = (rendu.moteur?.attente ?: 0f) > 1.2f
         pas[0] = dt
         vue.requestRender()
         etat.enLecture || enMain || rendu.bouge
@@ -263,7 +267,7 @@ internal fun VueVisuels(
     }
 
     val vinyle by remember { derivedStateOf { dessus.any { it.visuel == Visuel.VINYLE && it.opacite > 0.3f } } }
-    PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur)
+    PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur, carte?.bpm ?: 0f)
     BoxWithConstraints(
         modifier.clipToBounds().testTag("visuels").scratch(platine) { taille ->
             dessus.lastOrNull { it.visuel == Visuel.VINYLE && it.opacite > 0.3f }
@@ -309,6 +313,11 @@ internal fun VueVisuels(
                 }
             }
         }
+        // La toute première fois, certaines puces mettent quelques secondes à construire le dessin.
+        if (prepare && !sansImage) Text(
+            "Préparation de l'animation…",
+            style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f)
+        )
         if (sansImage) Text(
             "Aucune image lisible.\n\nChoisissez un dossier : Animations, Diaporama, Images",
             style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,

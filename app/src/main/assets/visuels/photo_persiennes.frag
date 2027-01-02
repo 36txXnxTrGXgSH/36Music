@@ -71,9 +71,9 @@ smooth in vec2 _vs2fs_location0;
 layout(location = 0) out vec4 _fs2p_location0;
 float band(float x) {
 float f_3 = (clamp(x, 0.0, 1.0) * 63.0);
-uint i_2 = uint(f_3);
-uint j = min((i_2 + 1u), 63u);
-float _e19 = _group_0_binding_0_fs.bands[(i_2 / 4u)][(i_2 % 4u)];
+uint i_3 = uint(f_3);
+uint j = min((i_3 + 1u), 63u);
+float _e19 = _group_0_binding_0_fs.bands[(i_3 / 4u)][(i_3 % 4u)];
 float _e28 = _group_0_binding_0_fs.bands[(j / 4u)][(j % 4u)];
 return mix(_e19, _e28, fract(f_3));
 }
@@ -92,13 +92,13 @@ uint _e29 = h;
 return (float((_e28 ^ (_e29 >> 16u))) / 4294967300.0);
 }
 float noise(vec2 p_1) {
-vec2 i_3 = floor(p_1);
+vec2 i_4 = floor(p_1);
 vec2 f_4 = fract(p_1);
 vec2 s_1 = ((f_4 * f_4) * (vec2(3.0) - (2.0 * f_4)));
-float _e10 = hash(i_3);
-float _e15 = hash((i_3 + vec2(1.0, 0.0)));
-float _e22 = hash((i_3 + vec2(0.0, 1.0)));
-float _e27 = hash((i_3 + vec2(1.0, 1.0)));
+float _e10 = hash(i_4);
+float _e15 = hash((i_4 + vec2(1.0, 0.0)));
+float _e22 = hash((i_4 + vec2(0.0, 1.0)));
+float _e27 = hash((i_4 + vec2(1.0, 1.0)));
 return mix(mix(_e10, _e15, s_1.x), mix(_e22, _e27, s_1.x), s_1.y);
 }
 float fbm(vec2 q_1) {
@@ -108,7 +108,7 @@ float a = 0.5;
 int i = 0;
 p_2 = q_1;
 float _e9 = _group_0_binding_0_fs.shape.z;
-int n_1 = ((_e9 < 0.7) ? 3 : 4);
+int n_2 = ((_e9 < 0.7) ? 3 : 4);
 bool loop_init = true;
 while(true) {
 if (!loop_init) {
@@ -117,7 +117,7 @@ i = (_e36 + 1);
 }
 loop_init = false;
 int _e17 = i;
-if ((_e17 < n_1)) {
+if ((_e17 < n_2)) {
 } else {
 break;
 }
@@ -142,6 +142,9 @@ float _e8 = _group_0_binding_0_fs.time;
 float _e11 = hash(((uv * _e4) + vec2(_e8)));
 return vec4((c_1 + vec3(((_e11 - 0.5) / 255.0))), 1.0);
 }
+mat2x2 rot(float a_1) {
+return mat2x2(vec2(cos(a_1), sin(a_1)), vec2(-(sin(a_1)), cos(a_1)));
+}
 float ratio() {
 float _e3 = _group_0_binding_0_fs.size.x;
 float _e7 = _group_0_binding_0_fs.size.y;
@@ -155,13 +158,37 @@ return mix(_e3.xyz, _e7.xyz, clamp(t, 0.0, 1.0));
 float vignette(vec2 uv_1, float k) {
 return (1.0 - (k * pow((distance(uv_1, vec2(0.5)) * 1.35), 2.0)));
 }
-float slip(float a_1, float b, float x_1) {
-float t_2 = clamp(((x_1 - a_1) / (b - a_1)), 0.0, 1.0);
+float box(vec2 p_3, vec2 half_, float r) {
+vec2 q_3 = ((abs(p_3) - half_) + vec2(r));
+return ((length(max(q_3, vec2(0.0))) + min(max(q_3.x, q_3.y), 0.0)) - r);
+}
+vec2 hash2_(vec2 p_4) {
+uint h_1 = 0u;
+uvec2 q_4 = uvec2(ivec2(floor(((p_4 + vec2(0.5)) * 16.0))));
+h_1 = ((q_4.x * 1597334677u) ^ (q_4.y * 3812015801u));
+uint _e17 = h_1;
+uint _e18 = h_1;
+h_1 = ((_e17 ^ (_e18 >> 16u)) * 2246822519u);
+uint _e24 = h_1;
+uint _e25 = h_1;
+h_1 = ((_e24 ^ (_e25 >> 13u)) * 3266489917u);
+uint _e31 = h_1;
+uint _e32 = h_1;
+h_1 = (_e31 ^ (_e32 >> 16u));
+uint _e36 = h_1;
+uint _e40 = h_1;
+return (vec2(float((_e36 & 65535u)), float((_e40 >> 16u))) / vec2(65535.0));
+}
+float slip(float a_2, float b, float x_1) {
+float t_2 = clamp(((x_1 - a_2) / (b - a_2)), 0.0, 1.0);
 return ((t_2 * t_2) * (3.0 - (2.0 * t_2)));
+}
+float luma(vec3 c_2) {
+return dot(c_2, vec3(0.3, 0.59, 0.11));
 }
 Place place(vec2 uv_2, float aspect, float zoom, vec2 shift) {
 bool local_2 = false;
-vec2 p_3 = (((uv_2 - vec2(0.5)) / vec2(zoom)) + shift);
+vec2 p_6 = (((uv_2 - vec2(0.5)) / vec2(zoom)) + shift);
 float _e10 = ratio();
 if (!((aspect > _e10))) {
 local_2 = (aspect < (_e10 * 0.62));
@@ -170,9 +197,9 @@ local_2 = true;
 }
 bool _e19 = local_2;
 if (_e19) {
-return Place((vec2(((p_3.x * _e10) / aspect), p_3.y) + vec2(0.5)), (1.0 / zoom));
+return Place((vec2(((p_6.x * _e10) / aspect), p_6.y) + vec2(0.5)), (1.0 / zoom));
 }
-return Place((vec2(p_3.x, ((p_3.y * aspect) / _e10)) + vec2(0.5)), ((aspect / _e10) / zoom));
+return Place((vec2(p_6.x, ((p_6.y * aspect) / _e10)) + vec2(0.5)), ((aspect / _e10) / zoom));
 }
 float lod(vec2 size, float k_1) {
 float _e7 = _group_0_binding_0_fs.size.y;
@@ -183,11 +210,11 @@ vec2 d = (abs((at.q - vec2(0.5))) - vec2(0.5));
 float _e13 = _group_0_binding_0_fs.photo.x;
 return max((d.x * _e13), d.y);
 }
-vec3 soft(highp sampler2D t_1, float a_2, vec2 uv_3, float level) {
-vec3 c_2 = vec3(0.0);
+vec3 soft(highp sampler2D t_1, float a_3, vec2 uv_3, float level) {
+vec3 c_3 = vec3(0.0);
 int i_1 = 0;
 float _e4 = ratio();
-vec2 s_2 = (((a_2 > _e4) ? vec2((_e4 / a_2), 1.0) : vec2(1.0, (a_2 / _e4))) * 0.9);
+vec2 s_2 = (((a_3 > _e4) ? vec2((_e4 / a_3), 1.0) : vec2(1.0, (a_3 / _e4))) * 0.9);
 bool loop_init_1 = true;
 while(true) {
 if (!loop_init_1) {
@@ -203,13 +230,13 @@ break;
 {
 int _e23 = i_1;
 float k_2 = (float(_e23) * 0.785);
-vec2 o = (((vec2(cos(k_2), sin(k_2)) * exp2(level)) * 0.9) / vec2(uvec2(textureSize(t_1, 0).xy)));
-vec3 _e37 = c_2;
-vec4 _e47 = textureLod(t_1, vec2(((((uv_3 - vec2(0.5)) * s_2) + vec2(0.5)) + o)), level);
-c_2 = (_e37 + _e47.xyz);
+vec2 o_1 = (((vec2(cos(k_2), sin(k_2)) * exp2(level)) * 0.9) / vec2(uvec2(textureSize(t_1, 0).xy)));
+vec3 _e37 = c_3;
+vec4 _e47 = textureLod(t_1, vec2(((((uv_3 - vec2(0.5)) * s_2) + vec2(0.5)) + o_1)), level);
+c_3 = (_e37 + _e47.xyz);
 }
 }
-vec3 _e53 = c_2;
+vec3 _e53 = c_3;
 return (_e53 / vec3(8.0));
 }
 float relay() {
@@ -243,7 +270,7 @@ vec3 at_now(Place at_1, vec2 uv_5) {
 bool local_4 = false;
 float _e9 = lod(vec2(uvec2(textureSize(_group_1_binding_0_fs, 0).xy)), at_1.k);
 vec4 _e10 = textureLod(_group_1_binding_0_fs, vec2(at_1.q), _e9);
-vec3 c_5 = _e10.xyz;
+vec3 c_6 = _e10.xyz;
 float _e12 = frame(at_1);
 float _e18 = _group_0_binding_0_fs.size.y;
 float d_1 = ((_e12 / at_1.k) * _e18);
@@ -256,19 +283,19 @@ local_4 = true;
 }
 bool _e34 = local_4;
 if (_e34) {
-return c_5;
+return c_6;
 }
 vec3 _e36 = blurry(uv_5, 5.0);
-return mix(c_5, ((_e36 * 0.45) * (1.0 - (0.5 * exp((-(max(d_1, 0.0)) * 0.03))))), lisse(-1.0, 0.0, d_1));
+return mix(c_6, ((_e36 * 0.45) * (1.0 - (0.5 * exp((-(max(d_1, 0.0)) * 0.03))))), lisse(-1.0, 0.0, d_1));
 }
 vec4 contour(Place at_2) {
 vec4 f = vec4(0.0);
-vec2 q_3 = clamp(at_2.q, vec2(0.0), vec2(1.0));
-vec4 _e10 = textureLod(_group_1_binding_2_fs, vec2(q_3), 0.0);
+vec2 q_5 = clamp(at_2.q, vec2(0.0), vec2(1.0));
+vec4 _e10 = textureLod(_group_1_binding_2_fs, vec2(q_5), 0.0);
 f = _e10;
 float _e13 = f.x;
 float _e19 = _group_0_binding_0_fs.photo.x;
-f.x = (_e13 + length(((at_2.q - q_3) * vec2(_e19, 1.0))));
+f.x = (_e13 + length(((at_2.q - q_5) * vec2(_e19, 1.0))));
 float _e27 = f.x;
 f.x = (_e27 / at_2.k);
 vec4 _e30 = f;
@@ -282,7 +309,7 @@ float turn(vec4 f_2) {
 return fract(((atan(f_2.z, f_2.y) / TAU) + 1.0));
 }
 vec3 sparkle(vec2 uv_6) {
-vec3 c_3 = vec3(0.0);
+vec3 c_4 = vec3(0.0);
 int l = 0;
 float n = 0.0;
 vec2 move = vec2(0.0);
@@ -293,7 +320,7 @@ if ((kind == 0)) {
 return vec3(0.0);
 }
 float _e12 = ratio();
-vec2 p_4 = (uv_6 * vec2(_e12, 1.0));
+vec2 p_7 = (uv_6 * vec2(_e12, 1.0));
 float _e21 = _group_0_binding_0_fs.bass;
 float push = (1.0 + (0.6 * _e21));
 bool loop_init_2 = true;
@@ -341,51 +368,51 @@ s = 0.0022;
 }
 if ((kind == 3)) {
 float _e143 = _group_0_binding_0_fs.time;
-vec2 q_4 = (((p_4 + vec2((uv_6.y * 0.1), 0.0)) * vec2((38.0 + (14.0 * k_3)), (1.3 + (0.2 * k_3)))) + vec2((k_3 * 7.0), (-(_e143) * (1.9 + (0.5 * k_3)))));
-float _e153 = hash(floor(q_4));
-vec2 f_5 = (fract(q_4) - vec2(0.5));
-vec3 _e158 = c_3;
-c_3 = (_e158 + ((((vec3(0.75, 0.85, 1.0) * step(0.72, _e153)) * lisse(0.1, 0.0, abs(f_5.x))) * lisse(0.32, 0.0, abs(f_5.y))) * 0.16));
+vec2 q_6 = (((p_7 + vec2((uv_6.y * 0.1), 0.0)) * vec2((38.0 + (14.0 * k_3)), (1.3 + (0.2 * k_3)))) + vec2((k_3 * 7.0), (-(_e143) * (1.9 + (0.5 * k_3)))));
+float _e153 = hash(floor(q_6));
+vec2 f_5 = (fract(q_6) - vec2(0.5));
+vec3 _e158 = c_4;
+c_4 = (_e158 + ((((vec3(0.75, 0.85, 1.0) * step(0.72, _e153)) * lisse(0.1, 0.0, abs(f_5.x))) * lisse(0.32, 0.0, abs(f_5.y))) * 0.16));
 continue;
 }
 vec2 _e181 = move;
 float _e183 = n;
-vec2 q_5 = (((p_4 + _e181) * _e183) + vec2((k_3 * 17.3)));
-vec2 id = floor(q_5);
+vec2 q_7 = (((p_7 + _e181) * _e183) + vec2((k_3 * 17.3)));
+vec2 id = floor(q_7);
 float _e190 = hash(id);
 if ((_e190 < 0.35)) {
 continue;
 }
 float _e196 = hash((id + vec2(4.0)));
-vec2 o_1 = ((vec2(_e190, _e196) - vec2(0.5)) * 0.6);
+vec2 o_2 = ((vec2(_e190, _e196) - vec2(0.5)) * 0.6);
 float _e209 = n;
-float d_2 = (length(((fract(q_5) - vec2(0.5)) - o_1)) / _e209);
+float d_2 = (length(((fract(q_7) - vec2(0.5)) - o_2)) / _e209);
 float _e211 = s;
-float r = (((_e211 * (0.5 + _e196)) * z) * push);
-if ((d_2 > (r * 9.0))) {
+float r_1 = (((_e211 * (0.5 + _e196)) * z) * push);
+if ((d_2 > (r_1 * 9.0))) {
 continue;
 }
-float v_2 = (lisse((r * 1.3), (r * 0.3), d_2) + (0.35 * exp(((-(d_2) / r) * 0.55))));
+float v_4 = (lisse((r_1 * 1.3), (r_1 * 0.3), d_2) + (0.35 * exp(((-(d_2) / r_1) * 0.55))));
 if ((kind == 4)) {
-vec3 _e235 = c_3;
+vec3 _e235 = c_4;
 vec4 _e242 = _group_0_binding_0_fs.accent;
 float _e247 = band(_e196);
-c_3 = (_e235 + (((mix(vec3(1.0, 0.45, 0.12), _e242.xyz, 0.25) * v_2) * (0.5 + (1.2 * _e247))) * (0.3 + uv_6.y)));
+c_4 = (_e235 + (((mix(vec3(1.0, 0.45, 0.12), _e242.xyz, 0.25) * v_4) * (0.5 + (1.2 * _e247))) * (0.3 + uv_6.y)));
 } else {
 if ((kind == 5)) {
-vec3 _e260 = c_3;
+vec3 _e260 = c_4;
 vec4 _e263 = _group_0_binding_0_fs.accent;
 float _e268 = _group_0_binding_0_fs.time;
 float _e285 = band(_e196);
-c_3 = (_e260 + (((_e263.xyz * v_2) * pow((0.5 + (0.5 * sin(((_e268 * (1.0 + (2.0 * _e196))) + (_e190 * 40.0))))), 3.0)) * (0.6 + (1.6 * _e285))));
+c_4 = (_e260 + (((_e263.xyz * v_4) * pow((0.5 + (0.5 * sin(((_e268 * (1.0 + (2.0 * _e196))) + (_e190 * 40.0))))), 3.0)) * (0.6 + (1.6 * _e285))));
 } else {
-vec3 _e292 = c_3;
-c_3 = (_e292 + ((vec3(1.0) * v_2) * ((kind == 2) ? 0.75 : 0.34)));
+vec3 _e292 = c_4;
+c_4 = (_e292 + ((vec3(1.0) * v_4) * ((kind == 2) ? 0.75 : 0.34)));
 }
 }
 }
 }
-vec3 _e306 = c_3;
+vec3 _e306 = c_4;
 return _e306;
 }
 vec2 glitch(vec2 uv_7, float force) {
@@ -397,7 +424,13 @@ float _e19 = hash(vec2(y, t_3));
 float _e29 = hash(vec2(y, (t_3 + 5.0)));
 return (uv_7 + vec2(((((_e19 - 0.5) * step((1.0 - (0.5 * force)), _e29)) * 0.22) * force), 0.0));
 }
-View view(vec2 uv0_, vec2 uv_8) {
+vec3 shot(View v_1, vec2 uv_8) {
+float _e5 = _group_0_binding_0_fs.photo.x;
+Place _e8 = place(uv_8, _e5, v_1.zoom, v_1.shift);
+vec3 _e9 = at_now(_e8, uv_8);
+return _e9;
+}
+View view(vec2 uv0_, vec2 uv_9) {
 float age = _group_0_binding_0_fs.look.z;
 float force_1 = _group_0_binding_0_fs.look.y;
 float _e20 = _group_0_binding_0_fs.bass;
@@ -406,65 +439,37 @@ float zoom_2 = ((1.07 + (0.05 * min((age * 0.06), 1.0))) + (((0.02 * _e20) + (0.
 vec4 _e33 = _group_0_binding_0_fs.drift;
 vec2 shift_1 = ((_e33.xy * 0.028) * (min((age * 0.05), 1.5) - 0.5));
 float _e47 = _group_0_binding_0_fs.photo.x;
-Place _e48 = place(uv_8, _e47, zoom_2, shift_1);
+Place _e48 = place(uv_9, _e47, zoom_2, shift_1);
 vec4 _e49 = contour(_e48);
 vec4 _e52 = _group_0_binding_0_fs.accent;
 vec4 _e56 = _group_0_binding_0_fs.second;
 float _e58 = turn(_e49);
 vec3 col = mix(_e52.xyz, _e56.xyz, (1.0 - abs(((_e58 * 2.0) - 1.0))));
 float _e67 = inside(_e49);
-return View(uv0_, uv_8, _e48, _e49, _e67, col, zoom_2, shift_1, force_1);
+return View(uv0_, uv_9, _e48, _e49, _e67, col, zoom_2, shift_1, force_1);
 }
-vec3 effect(View v_1) {
-vec3 c_4 = vec3(0.0);
-vec2 uv_11 = v_1.uv;
-vec3 col_1 = v_1.col;
-float zoom_3 = v_1.zoom;
-vec2 shift_2 = v_1.shift;
-float force_2 = v_1.force;
-float _e8 = _group_0_binding_0_fs.time;
-float _e14 = _group_0_binding_0_fs.time;
-vec2 sway = ((vec2(sin((_e8 * 0.43)), cos((_e14 * 0.31))) * 0.013) * force_2);
-float _e25 = _group_0_binding_0_fs.photo.x;
-Place _e29 = place(uv_11, _e25, (zoom_3 + 0.05), (shift_2 - sway));
-float _e33 = _group_0_binding_0_fs.photo.x;
-float _e38 = _group_0_binding_0_fs.beat;
-Place _e46 = place(uv_11, _e33, ((zoom_3 + 0.09) + ((0.05 * _e38) * force_2)), (shift_2 + (sway * 1.2)));
-vec4 _e47 = contour(_e46);
-float _e48 = inside(_e47);
-vec3 _e49 = at_now(_e29, uv_11);
-vec3 _e51 = blurry(uv_11, 2.5);
-float _e55 = _group_0_binding_0_fs.subject.z;
-float _e62 = _group_0_binding_0_fs.subject.z;
-c_4 = (mix(_e49, _e51, (0.25 * _e55)) * mix(1.0, 0.72, _e62));
-vec3 _e68 = c_4;
-float _e72 = _group_0_binding_0_fs.subject.z;
-float _e82 = _group_0_binding_0_fs.photo.x;
-Place _e86 = place((uv_11 - vec2(0.012, 0.018)), _e82, (zoom_3 + 0.09), (shift_2 + sway));
-vec4 _e87 = contour(_e86);
-c_4 = (_e68 * (1.0 - ((0.45 * _e72) * exp((-(max(_e87.x, 0.0)) * 45.0)))));
-float _e110 = _group_0_binding_0_fs.time;
-float _e114 = noise(vec2((atan((uv_11.y + 0.25), (uv_11.x - 0.7)) * 9.0), (_e110 * 0.15)));
-float ray = (pow(max(_e114, 0.0), 2.0) * (1.0 - uv_11.y));
-vec3 _e123 = c_4;
-vec3 _e125 = tint(0.7);
-float _e129 = _group_0_binding_0_fs.bass;
-c_4 = (_e123 + ((_e125 * ray) * (0.18 + (0.35 * _e129))));
-vec3 _e136 = c_4;
-vec3 _e137 = at_now(_e46, uv_11);
-return mix(_e136, (_e137 + ((col_1 * exp((_e47.x * 60.0))) * 0.2)), _e48);
+float turn_off() {
+bool local_5 = false;
+float _e3 = _group_0_binding_0_fs.look.w;
+if (!((_e3 >= 1.0))) {
+float _e12 = _group_0_binding_0_fs.drift.w;
+local_5 = (_e12 < 5.5);
+} else {
+local_5 = true;
 }
-vec3 scene(vec2 uv_9) {
-View _e1 = view(uv_9, uv_9);
-vec3 _e2 = effect(_e1);
-return _e2;
+bool _e16 = local_5;
+if (_e16) {
+return 0.0;
+}
+float _e21 = _group_0_binding_0_fs.look.w;
+return lisse(0.0, 0.8, (1.0 - abs(((_e21 * 2.0) - 1.0))));
 }
 vec3 earlier(vec2 uv_10, float zoom_1) {
 float _e5 = _group_0_binding_0_fs.ground.w;
 if ((_e5 > 0.5)) {
-vec2 q_6 = ((((uv_10 - vec2(0.5)) * 1.12) / vec2(zoom_1)) + vec2(0.5));
-vec4 _e21 = textureLod(_group_1_binding_1_fs, vec2(q_6), 0.0);
-float _e24 = vignette(q_6, 0.35);
+vec2 q_8 = ((((uv_10 - vec2(0.5)) * 1.12) / vec2(zoom_1)) + vec2(0.5));
+vec4 _e21 = textureLod(_group_1_binding_1_fs, vec2(q_8), 0.0);
+float _e24 = vignette(q_8, 0.35);
 return (_e21.xyz / vec3(_e24));
 }
 float _e30 = _group_0_binding_0_fs.photo.y;
@@ -472,6 +477,124 @@ Place _e33 = place(uv_10, _e30, zoom_1, vec2(0.0));
 float _e41 = lod(vec2(uvec2(textureSize(_group_1_binding_1_fs, 0).xy)), _e33.k);
 vec4 _e42 = textureLod(_group_1_binding_1_fs, vec2(_e33.q), _e41);
 return (_e42.xyz * step(max(abs((_e33.q.x - 0.5)), abs((_e33.q.y - 0.5))), 0.5));
+}
+vec3 scene(View v_2) {
+bool local_6 = false;
+float _e4 = _group_0_binding_0_fs.look.w;
+if ((_e4 < 0.5)) {
+float _e12 = _group_0_binding_0_fs.drift.w;
+local_6 = (_e12 > 5.5);
+} else {
+local_6 = false;
+}
+bool _e16 = local_6;
+if (_e16) {
+vec3 _e19 = earlier(v_2.uv, 1.12);
+return _e19;
+}
+vec3 _e21 = shot(v_2, v_2.uv);
+return _e21;
+}
+float motes(vec2 p_5, float n_1) {
+float o = 0.0;
+int i_2 = 0;
+bool loop_init_3 = true;
+while(true) {
+if (!loop_init_3) {
+int _e89 = i_2;
+i_2 = (_e89 + 1);
+}
+loop_init_3 = false;
+int _e6 = i_2;
+if ((_e6 < 3)) {
+} else {
+break;
+}
+{
+int _e9 = i_2;
+float k_4 = float(_e9);
+float _e19 = _group_0_binding_0_fs.time;
+float _e29 = _group_0_binding_0_fs.time;
+vec2 q_9 = ((((p_5 * n_1) * (1.0 + (0.6 * k_4))) + vec2(((0.05 * _e19) * (1.0 + (0.3 * k_4))), (0.09 * _e29))) + vec2((k_4 * 13.0)));
+vec2 id_1 = floor(q_9);
+vec2 _e39 = hash2_(id_1);
+if ((_e39.x < 0.62)) {
+continue;
+}
+vec2 g = ((fract(q_9) - vec2(0.5)) - ((vec2(_e39.y, fract((_e39.x * 17.0))) - vec2(0.5)) * 0.7));
+float l_1 = length(g);
+if ((l_1 > 0.12)) {
+continue;
+}
+float _e62 = o;
+float _e72 = _group_0_binding_0_fs.time;
+o = (_e62 + (lisse(((0.1 * _e39.y) + 0.02), 0.0, l_1) * (0.35 + (0.65 * sin(((_e72 * (0.7 + _e39.y)) + (_e39.x * 30.0)))))));
+}
+}
+float _e91 = o;
+return max(_e91, 0.0);
+}
+vec3 lit(vec3 c_5, vec3 light) {
+vec3 o_3 = (c_5 * light);
+float _e3 = luma(o_3);
+return (o_3 / vec3((1.0 + (max((_e3 - 0.8), 0.0) * 0.75))));
+}
+vec3 effect(View v_3) {
+float f_6 = v_3.force;
+float _e11 = ratio();
+vec2 p_8 = (vec2((v_3.uv.x - 0.5), (0.5 - v_3.uv.y)) * vec2(_e11, 1.0));
+float _e15 = turn_off();
+float dark = (1.0 - _e15);
+vec3 _e18 = scene(v_3);
+float _e21 = _group_0_binding_0_fs.time;
+float turn_1 = (0.3 + (0.1 * sin((_e21 * 0.11))));
+mat2x2 _e29 = rot(turn_1);
+float _e32 = _group_0_binding_0_fs.time;
+vec2 q_10 = (_e29 * (p_8 + vec2((0.05 * sin((_e32 * 0.17))), 0.0)));
+float _e47 = _group_0_binding_0_fs.time;
+float y_1 = ((q_10.y * 15.0) + ((0.35 * _e47) * 0.25));
+float id_2 = floor(y_1);
+float _e60 = band(fract(((abs(id_2) * 0.137) + 0.07)));
+float _e64 = _group_0_binding_0_fs.level1_.x;
+float _e77 = _group_0_binding_0_fs.shape.w;
+float open = clamp((((0.2 + ((0.42 * _e64) * f_6)) + ((0.3 * _e60) * f_6)) + ((0.25 * exp((-(_e77) * 5.0))) * f_6)), 0.1, 0.92);
+float blur = (0.1 + (0.1 * lisse(-0.6, 0.8, q_10.x)));
+float slat = (lisse(((open * 0.5) + blur), ((open * 0.5) - blur), abs((fract(y_1) - 0.5))) * mix(1.0, 0.72, lisse(0.5, 0.9, open)));
+float _e119 = ratio();
+float _e125 = box((q_10 - vec2(-0.02, 0.0)), vec2((_e119 * 0.44), 0.52), 0.01);
+float pane = lisse(0.03, 0.0, _e125);
+float post = (1.0 - (0.88 * lisse(0.03, 0.012, abs((q_10.x + 0.02)))));
+float _e141 = ratio();
+float _e150 = ratio();
+float cord = (1.0 - (0.55 * (lisse(0.006, 0.002, abs((q_10.x - (_e141 * 0.25)))) + lisse(0.006, 0.002, abs((q_10.x + (_e150 * 0.29)))))));
+float _e173 = _group_0_binding_0_fs.energy;
+vec3 sun = mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.95, 0.84), lisse(0.2, 0.9, _e173));
+float s_3 = (((slat * pane) * post) * cord);
+float _e185 = _group_0_binding_0_fs.time;
+float _e190 = _group_0_binding_0_fs.time;
+float _e198 = noise(((q_10 * 3.0) + vec2((_e185 * 0.15), (sin((_e190 * 0.4)) * 0.3))));
+float tree = (0.8 + (0.3 * _e198));
+float _e206 = _group_0_binding_0_fs.beat;
+vec3 light_1 = (((sun * s_3) * (1.05 + ((0.3 * _e206) * f_6))) * tree);
+mat2x2 _e215 = rot(0.62);
+vec2 ray = (_e215 * p_8);
+float _e223 = _group_0_binding_0_fs.time;
+float slits = (0.5 + (0.5 * cos(((((ray.y * 15.0) * 0.8) + (_e223 * 0.09)) * TAU))));
+float _e237 = ratio();
+float _e241 = ratio();
+float _e255 = _group_0_binding_0_fs.time;
+float _e260 = noise(((ray * vec2(2.0, 9.0)) + vec2((_e255 * 0.1))));
+float fog = ((lisse(0.45, 1.0, slits) * lisse((-(_e237) * 0.6), (_e241 * 0.5), (p_8.x + p_8.y))) * (0.6 + (0.6 * _e260)));
+float _e267 = motes(p_8, 15.0);
+float _e274 = _group_0_binding_0_fs.level1_.z;
+float dust = ((_e267 * (0.25 + fog)) * (0.35 + (0.9 * _e274)));
+vec3 _e293 = lit(_e18, (((light_1 * 1.15) + (vec3(0.1, 0.12, 0.17) * (0.6 + (0.4 * open)))) * dark));
+return (_e293 + ((sun * ((fog * 0.075) + (dust * 0.45))) * dark));
+}
+vec3 scene_1(vec2 uv_11) {
+View _e1 = view(uv_11, uv_11);
+vec3 _e2 = effect(_e1);
+return _e2;
 }
 void main() {
 Out in_ = Out(gl_FragCoord, _vs2fs_location0);
@@ -481,7 +604,7 @@ bool local = false;
 bool local_1 = false;
 float t_4 = _group_0_binding_0_fs.look.w;
 float e = ((t_4 * t_4) * (3.0 - (2.0 * t_4)));
-float k_4 = sin((t_4 * 3.14159));
+float k_5 = sin((t_4 * 3.14159));
 vec2 uv_12 = in_.uv;
 float _e18 = _group_0_binding_0_fs.drift.w;
 int kind_1 = ((t_4 < 1.0) ? int((_e18 + 0.5)) : -1);
@@ -490,11 +613,11 @@ if ((kind_1 == 1)) {
 q = (((uv_12 - vec2(0.5)) * (1.0 + (0.5 * (1.0 - e)))) + vec2(0.5));
 }
 if ((kind_1 == 2)) {
-vec2 _e44 = glitch(uv_12, k_4);
+vec2 _e44 = glitch(uv_12, k_5);
 q = _e44;
 }
 vec2 _e45 = q;
-vec3 _e46 = scene(_e45);
+vec3 _e46 = scene_1(_e45);
 c = _e46;
 if ((kind_1 >= 0)) {
 vec2 _e50 = q;
@@ -511,15 +634,15 @@ float _e70 = q.y;
 float _e76 = _group_0_binding_0_fs.time;
 float _e81 = hash(vec2(floor((_e70 * 18.0)), floor((_e76 * 16.0))));
 vec4 _e86 = _group_0_binding_0_fs.accent;
-c = (((_e81 < e) ? _e68 : _e62) + ((_e86.xyz * k_4) * 0.12));
+c = (((_e81 < e) ? _e68 : _e62) + ((_e86.xyz * k_5) * 0.12));
 break;
 }
 case 3: {
 float _e92 = ratio();
 float _e101 = _group_0_binding_0_fs.photo.w;
 float _e104 = fbm((((uv_12 * vec2(_e92, 1.0)) * 5.0) + vec2(_e101)));
-float n_2 = (_e104 * 1.15);
-float d_3 = (((e * 1.2) - 0.1) - n_2);
+float n_3 = (_e104 * 1.15);
+float d_3 = (((e * 1.2) - 0.1) - n_3);
 vec3 _e112 = c;
 vec4 _e119 = _group_0_binding_0_fs.accent;
 c = (mix(_e62, _e112, lisse(-0.01, 0.01, d_3)) + ((_e119.xyz * exp((-(abs(d_3)) * 45.0))) * 1.2));
@@ -529,11 +652,11 @@ case 5: {
 float x_2 = ((floor((uv_12.x * 56.0)) + 0.5) / 56.0);
 float _e144 = band((abs(((x_2 * 2.0) - 1.0)) * 0.9));
 float _e163 = hash(vec2((x_2 * 90.0), 2.0));
-float d_4 = ((((uv_12.y - 1.06) + (e * 1.16)) + (k_4 * ((0.5 * _e144) - 0.12))) + ((0.03 * k_4) * _e163));
+float d_4 = ((((uv_12.y - 1.06) + (e * 1.16)) + (k_5 * ((0.5 * _e144) - 0.12))) + ((0.03 * k_5) * _e163));
 vec3 _e166 = c;
 float _e170 = _group_0_binding_0_fs.size.y;
 vec3 _e176 = tint(x_2);
-c = (mix(_e62, _e166, clamp((d_4 * _e170), 0.0, 1.0)) + (((_e176 * exp((-(abs(d_4)) * 70.0))) * k_4) * 0.9));
+c = (mix(_e62, _e166, clamp((d_4 * _e170), 0.0, 1.0)) + (((_e176 * exp((-(abs(d_4)) * 70.0))) * k_5) * 0.9));
 break;
 }
 case 4: {

@@ -36,6 +36,32 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 57, nom = "7.3", date = "janvier 2027",
+            lignes = listOf(
+                ajout(
+                    "Neuf animations de plus : Vieux téléviseur, Affiches, Train, Plage, Sous le ciel, Dessin animé, " +
+                        "Lumières de scène, Hublot 3D et Système solaire 3D. Le titre et l'artiste s'écrivent dans " +
+                        "le décor : sur les affiches, l'écran du téléviseur ou le panneau."
+                ),
+                ajout(
+                    "Diaporama : vingt-deux effets de plus, du rideau de scène au miroir brisé, rangés en dix rayons. " +
+                        "Une carte posée sur la table connaît treize sorts différents."
+                ),
+                ajout(
+                    "Scratch : trois coupes automatiques, Chirp, Transform et Flare. Les ciseaux, en haut à droite " +
+                        "quand la molette tient le disque, ou « Coupe du scratch » dans Animations."
+                ),
+                amelioration(
+                    "Diaporama automatique : les effets sont tirés au sort, sans que la même image revienne avec " +
+                        "le même. Buée, reflet sur l'eau, table, tranches et éventail sont redessinés."
+                ),
+                amelioration(
+                    "Quatre effets s'en vont : Silhouette en spectre, Aura du sujet, Profondeur 3D et Jeu : Tambour. " +
+                        "Si vous en aviez choisi un, le diaporama passe en automatique."
+                )
+            )
+        ),
+        Nouveaute(
             code = 56, nom = "7.2", date = "janvier 2027",
             lignes = listOf(
                 correction(

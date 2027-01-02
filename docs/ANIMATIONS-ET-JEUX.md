@@ -48,7 +48,7 @@ pochette ; « Pochette floutée » exclut l'animation, « Uniquement animations 
 
 ## Les grandes animations (`visuels/`, 7.0)
 
-Celles de 36MusicPC : matières, 3D, époques, plateforme, diaporama à 45 effets, et 29 scènes qui en mêlent
+Celles de 36MusicPC : matières, 3D, époques, plateforme, diaporama à 63 effets, et 29 scènes qui en mêlent
 plusieurs. Pour les réglages, elles forment **une seule** entrée, `AnimationRetro.VISUEL` ; laquelle, c'est
 `EtatReglages.visuel` qui le dit, en texte (`paysage:2`, `scene:Karaoké`, vide pour le choix automatique).
 
@@ -59,6 +59,9 @@ plusieurs. Pour les réglages, elles forment **une seule** entrée, `AnimationRe
 | `Couches.kt`, `Climat.kt`, `Reperes.kt` | choix automatique, heure et météo, événements en rythme |
 | `Moteur.kt` | empile les couches et fond une scène dans la suivante |
 | `Monde.kt`, `Silhouette.kt`, `Images.kt`, `Diaporama.kt` | mondes 3D, contour du sujet, photos |
+| `Lettres.kt` | le titre et l'artiste, tassés pour être dessinés dans un décor |
+| `Brume.kt`, `Etoffe.kt` | le cube de bruit des brouillards, le rideau de scène simulé |
+| `Tirage.kt` | un hasard qui ne se répète pas |
 | `Atelier.kt` | compile les shaders à part et garde le résultat dans `cacheDir/visuels` |
 | `Allure.kt` | finesse et cadence |
 | `ui/retro/VueVisuels.kt`, `DessinsAuDessus.kt` | l'écran, et ce que dessine le processeur |
@@ -71,6 +74,16 @@ plusieurs. Pour les réglages, elles forment **une seule** entrée, `AnimationRe
 - **Le diaporama** lit les pochettes de la bibliothèque, ou un dossier choisi par le sélecteur d'Android : aucune
   permission.
 - **Les shaders** viennent de 36MusicPC par `scripts/shaders`. Ne pas les corriger à la main.
+- ⚠️ **Un effet ou une variante retirés gardent leur place**, avec un nom vide : les réglages retiennent des rangs.
+  `Visuel.proposees` donne ceux à montrer ; un choix enregistré sur un retiré revient à « Automatique ».
+- **Tirage du diaporama** (7.3) : `Diaporama.candidats` écarte ce qui va mal à l'image (sujet net ou non, moins de
+  quatre images), `Tirage` préfère ce qu'on a vu il y a longtemps, et chaque image retient ses quatre derniers effets.
+- ⚠️ **Seize textures au plus** par shader, c'est le minimum garanti : `Atelier.placeDe` les répartit. Le cube de brume
+  est en 13, l'étoffe en 15.
+- ⚠️ `show.frag` lit la lumière, les couleurs et l'agrandissement de l'image entière dans `look` : laissés à zéro,
+  **tout l'écran est noir**, sans une erreur.
+- La première construction d'« Affiches » prend dix secondes sur un Mali-G615, puis plus rien : le résultat est gardé.
+  `Moteur.attente` fait patienter avec un message.
 - ⚠️ Pendant un fondu, deux diaporamas partagent leurs photos : aucune ne s'efface tant que l'un des deux la
   tient (`ImagesEnTexture.trier`), sinon l'image se remplit de blocs.
 - **Ne sont pas portées** la fiche d'artiste et celle de la radio : elles demandent Internet.
@@ -106,6 +119,9 @@ d'avance rapide, deux fois). Un tour de main vaut un tour de disque, soit 1,8 s 
 - **Une vitesse réglée** (1,05×) ne doit pas changer le ton au lâcher : le plateau tourne à la hauteur du lecteur, et
   `sauter` rattrape la différence par petits sauts fondus.
 - **Second doigt** : le curseur de la table de mixage, fermé tant qu'il est posé.
+- **Coupes automatiques** (7.3, `CoupeScratch`) : Chirp ferme à chaque changement de sens, Transform hache à quatre
+  coupures par temps du morceau, Flare donne un clic de 30 ms quand la main ralentit. Décidées tous les 32
+  échantillons, elles s'ajoutent au second doigt.
 - **L'ambiance** (`DisqueVu`) : pénombre, faisceaux qui tournent avec la main, orange en avant et bleu en arrière,
   éclat à chaque changement de sens. Dans une scène, le temps suit le disque (`Entree.allure`).
 - Limites : pas d'effet de tonalité ni d'égaliseur éteint/allumé en plein geste ; dans un MP3 à débit variable, le

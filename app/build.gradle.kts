@@ -34,8 +34,8 @@ android {
         applicationId = "com.music36.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "7.2"
+        versionCode = 57
+        versionName = "7.3"
         vectorDrawables { useSupportLibrary = true }
     }
 

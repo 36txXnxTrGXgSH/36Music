@@ -84,27 +84,46 @@ return ((((_e10.xyz + _e15.xyz) + _e25.xyz) + _e35.xyz) * 0.25);
 void main() {
 Out in_ = Out(gl_FragCoord, _vs2fs_location0);
 vec3 c = vec3(0.0);
+bool local = false;
+float _e8 = _group_0_binding_0_fs.look.z;
+vec2 uv_2 = (((in_.uv - vec2(0.5)) / vec2(_e8)) + vec2(0.5));
 float t_1 = _group_0_binding_0_fs.layer.y;
-vec4 _e9 = textureLod(_group_1_binding_1_fs, vec2(in_.uv), 0.0);
-c = _e9.xyz;
+vec4 _e21 = textureLod(_group_1_binding_1_fs, vec2(uv_2), 0.0);
+c = _e21.xyz;
 if ((t_1 < 1.0)) {
-vec4 _e18 = textureLod(_group_1_binding_0_fs, vec2(in_.uv), 0.0);
-vec3 _e20 = c;
-c = mix(_e18.xyz, _e20, ((t_1 * t_1) * (3.0 - (2.0 * t_1))));
+vec4 _e29 = textureLod(_group_1_binding_0_fs, vec2(uv_2), 0.0);
+vec3 _e31 = c;
+c = mix(_e29.xyz, _e31, ((t_1 * t_1) * (3.0 - (2.0 * t_1))));
 }
-float _e31 = _group_0_binding_0_fs.shape.x;
-if ((_e31 > 0.0)) {
-vec3 _e36 = wide(_group_2_binding_0_fs, in_.uv);
-vec3 _e41 = wide(_group_2_binding_1_fs, in_.uv);
-vec3 _e47 = wide(_group_2_binding_2_fs, in_.uv);
-vec3 _e53 = wide(_group_2_binding_3_fs, in_.uv);
-vec3 g = ((((_e36 * 0.3) + (_e41 * 0.3)) + (_e47 * 0.25)) + (_e53 * 0.2));
-vec3 _e57 = c;
-float _e67 = _group_0_binding_0_fs.shape.x;
-c = (vec3(1.0) - ((vec3(1.0) - min(_e57, vec3(1.0))) * (vec3(1.0) - min(((g * _e67) * 1.3), vec3(1.0)))));
+float _e42 = _group_0_binding_0_fs.shape.x;
+if ((_e42 > 0.0)) {
+vec3 _e46 = wide(_group_2_binding_0_fs, uv_2);
+vec3 _e50 = wide(_group_2_binding_1_fs, uv_2);
+vec3 _e55 = wide(_group_2_binding_2_fs, uv_2);
+vec3 _e60 = wide(_group_2_binding_3_fs, uv_2);
+vec3 g = ((((_e46 * 0.3) + (_e50 * 0.3)) + (_e55 * 0.25)) + (_e60 * 0.2));
+vec3 _e64 = c;
+float _e74 = _group_0_binding_0_fs.shape.x;
+c = (vec3(1.0) - ((vec3(1.0) - min(_e64, vec3(1.0))) * (vec3(1.0) - min(((g * _e74) * 1.3), vec3(1.0)))));
 }
-vec3 _e81 = c;
-vec4 _e83 = dither(_e81, in_.uv);
-_fs2p_location0 = _e83;
+float _e91 = _group_0_binding_0_fs.look.x;
+if (!((_e91 != 1.0))) {
+float _e100 = _group_0_binding_0_fs.look.y;
+local = (_e100 != 1.0);
+} else {
+local = true;
+}
+bool _e104 = local;
+if (_e104) {
+vec3 _e105 = c;
+float l = dot(_e105, vec3(0.3, 0.59, 0.11));
+vec3 _e112 = c;
+float _e116 = _group_0_binding_0_fs.look.y;
+float _e124 = _group_0_binding_0_fs.look.x;
+c = (max(mix(vec3(l), _e112, _e116), vec3(0.0)) * _e124);
+}
+vec3 _e126 = c;
+vec4 _e128 = dither(_e126, in_.uv);
+_fs2p_location0 = _e128;
 return;
 }

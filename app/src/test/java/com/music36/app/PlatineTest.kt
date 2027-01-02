@@ -1,6 +1,7 @@
 package com.music36.app
 
 import com.music36.app.lecture.platine.Bande
+import com.music36.app.lecture.platine.CoupeScratch
 import com.music36.app.lecture.platine.Disque
 import com.music36.app.lecture.platine.SECONDES_PAR_TOUR
 import kotlin.math.PI
@@ -170,6 +171,33 @@ class PlatineTest {
         e.disque.coupe = false
         e.passer(0.3) { 1.0 }
         assertTrue(e.force() > 0.3)
+    }
+
+    /** Un va-et-vient de la main, deux fois par seconde ; rend la part du temps où l'on n'entend rien. */
+    private fun silences(coupe: CoupeScratch): Double {
+        val d = Disque(sortie).apply { poser(5.0, 1f); coupeAuto = coupe; pulsation = 8f }
+        val e = Ecoute(d, note(440.0), sortie, lot)
+        d.saisir(e.heure)
+        e.passer(2.0) { 2.5 * sin(2 * PI * 2 * it) }
+        val pas = sortie / 200
+        val blocs = e.entendu.drop(sortie / 2).chunked(pas).map { b -> b.maxOf { abs(it) } }
+        d.lacher()
+        e.passer(1.0)
+        assertTrue("$coupe : lâché, le son revient", e.force() > 0.3)
+        return blocs.count { it < 0.02f } / blocs.size.toDouble()
+    }
+
+    @Test
+    fun `chaque coupe a son jeu de curseur, et aucune ne reste fermee`() {
+        val libre = silences(CoupeScratch.LIBRE)
+        val chirp = silences(CoupeScratch.CHIRP)
+        val transform = silences(CoupeScratch.TRANSFORM)
+        val flare = silences(CoupeScratch.FLARE)
+        assertTrue("libre $libre", libre < 0.06)
+        assertTrue("chirp $chirp", chirp in libre + 0.08..0.40)
+        assertTrue("transform $transform", transform in 0.35..0.60)
+        // Deux gestes par va-et-vient, un clic de trente millisecondes dans chacun.
+        assertTrue("flare $flare", flare in libre + 0.03..0.25)
     }
 
     @Test

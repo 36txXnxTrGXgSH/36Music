@@ -235,7 +235,12 @@ class Atelier(private val contexte: Context) {
         const val ECRAN = "ecran.vert"
         private const val VERSION = 1
         private val NOM = Regex("^_group_(\\d)_binding_(\\d+)_[fv]s$")
-        fun placeDe(groupe: Int, rang: Int) = if (groupe == 2) 9 + rang else rang
+        /** Seize places au plus. Le groupe 0 porte le cube de brume et l'étoffe, que tout effet peut lire. */
+        fun placeDe(groupe: Int, rang: Int) = when (groupe) {
+            0 -> 12 + rang
+            2 -> 9 + rang
+            else -> rang
+        }
 
         private fun empreinte(s: String): Long {
             var h = -0x340d631b7bdddcdbL

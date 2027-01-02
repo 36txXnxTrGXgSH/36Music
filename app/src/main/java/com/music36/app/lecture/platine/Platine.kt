@@ -52,7 +52,7 @@ class Platine(private val contexte: Context) {
     /** La platine a la musique : de la main posée jusqu'au retour du lecteur. */
     val enMain: StateFlow<Boolean> = _enMain
     /** Elle l'a, et la musique reprendra : l'écran ne doit pas montrer une pause. */
-    val coupee: Boolean get() = enMain.value && disque.coupe
+    val coupee: Boolean get() = enMain.value && (disque.coupe || disque.ferme)
     private val _affiche = MutableStateFlow(false)
     /** Un disque est à l'écran, prêt à être pris. */
     val affiche: StateFlow<Boolean> = _affiche
@@ -157,6 +157,12 @@ class Platine(private val contexte: Context) {
 
     /** Ferme ou rouvre le curseur de la table de mixage. */
     fun couper(oui: Boolean) { disque.coupe = oui }
+
+    /** La coupe que fait la platine d'elle-même, et le tempo du morceau, qu'elle suit. */
+    fun regler(coupe: CoupeScratch, bpm: Float) {
+        disque.coupeAuto = coupe
+        disque.pulsation = if (bpm > 40f) bpm / 60f * 4f else 8f
+    }
 
     /** Lecture ou pause pendant que la platine a la musique : c'est le moteur qu'on arrête. */
     fun basculerMoteur(marche: Boolean = moteur == 0f) {

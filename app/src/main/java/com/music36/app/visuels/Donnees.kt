@@ -18,6 +18,9 @@ class Instant {
     /** Style du morceau, en minuscules. */
     var genre = ""
     var titre = ""
+    var artiste = ""
+    /** 0 si on ne la connaît pas. */
+    var annee = 0
     var carte: CarteMorceau? = null
     var moment = Moment()
     var variante = 0

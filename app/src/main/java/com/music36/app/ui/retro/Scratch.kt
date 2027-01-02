@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -24,7 +25,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.music36.app.lecture.Lecteur
+import com.music36.app.lecture.platine.CoupeScratch
 import com.music36.app.lecture.platine.Platine
+import com.music36.app.ui.LocalReglages
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -39,8 +42,10 @@ internal class PlaceDuDisque(val centre: Offset, val rayon: Float)
 
 /** Un disque est affiché : la platine se tient prête tant qu'il l'est. */
 @Composable
-internal fun PlatinePrete(platine: Platine, visible: Boolean, uri: String?, lecteur: Lecteur) {
+internal fun PlatinePrete(platine: Platine, visible: Boolean, uri: String?, lecteur: Lecteur, bpm: Float = 0f) {
     if (!visible || uri == null) return
+    val coupe = LocalReglages.current.coupeScratch
+    SideEffect { platine.regler(CoupeScratch.de(coupe), bpm) }
     // ⚠️ Lié à l'écran, pas à la vue : écran éteint, la musique continue mais personne ne scratche, et
     // décoder le titre une seconde fois viderait la batterie pour rien.
     val vie = LocalLifecycleOwner.current
