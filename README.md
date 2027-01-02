@@ -32,6 +32,11 @@ réseau, sans permission de stockage, et sans traitement du son que vous n'ayez 
     <td align="center"><img src="docs/images/23-anim-maison.jpg" width="220" alt="Une maison en 3D allumée par la musique"><br><sub>Animations en 3D</sub></td>
     <td align="center"><img src="docs/images/18-vortex.png" width="220" alt="Le jeu Vortex"><br><sub>Jeux à la molette</sub></td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/images/24-texte-enseigne.jpg" width="220" alt="Le mot Minuit en enseigne de bar lumineuse"><br><sub>Mots animés</sub></td>
+    <td align="center"><img src="docs/images/25-mot-derriere.jpg" width="220" alt="Un mot qui passe derrière le personnage d'une image"><br><sub>Derrière le personnage</sub></td>
+    <td align="center"><img src="docs/images/26-widget.png" width="220" alt="Le widget en ligne et en carré"><br><sub>Widget d'écran d'accueil</sub></td>
+  </tr>
 </table>
 
 <sub>Les artistes, titres et pochettes des captures sont fictifs ; les captures sont dessinées
@@ -111,7 +116,11 @@ playlists de l'onglet *Playlists*.
 - **Neuf animations** : spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume, paysage,
   tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
 - **Les grandes animations** de 36MusicPC : 29 scènes, mondes en 3D, matières, années 70, 80 et 2000, plateforme,
-  et un **diaporama** à 63 effets sur vos pochettes ou vos images. Le titre, ou vos mots, s'y posent en 28 effets. « Automatique » suit les passages du morceau.
+  et un **diaporama** à 63 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
+  Montées, drops et pauses changent la vitesse, la lumière et les couleurs de toutes.
+- **Mots animés** : le titre, ou les mots que vous tapez, en 28 effets frappés par les basses. Seuls, posés sur une
+  autre animation, ou derrière le personnage d'une photo.
+- **Un widget** pour l'écran d'accueil : pochette, titre et boutons, en ligne ou en grand.
 - **Scratchez le vinyle** comme un DJ, au doigt ou à la molette : le son suit la main dans les deux sens, la
   lumière change, et la musique repart d'où vous lâchez le disque. Trois coupes automatiques : Chirp, Transform, Flare.
 - **Trois jeux** bâtis sur vos morceaux (Pistes, Cibles, Glisse), à la molette ou aux doigts. Ni micro,
@@ -320,7 +329,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 639 tests
+./gradlew testDebugUnitTest    # 640 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -384,7 +393,7 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 639 tests, dont :
+`./gradlew testDebugUnitTest` — 640 tests, dont :
 
 - environ cent soixante qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

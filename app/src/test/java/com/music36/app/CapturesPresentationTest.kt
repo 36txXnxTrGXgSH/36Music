@@ -52,6 +52,8 @@ import com.music36.app.data.StyleMolette
 import com.music36.app.data.ThemeApplication
 import com.music36.app.data.ThemeCouleur
 import com.music36.app.lecture.EtatLecture
+import com.music36.app.lecture.EtatWidget
+import com.music36.app.lecture.WidgetLecture
 import com.music36.app.ui.ActionsUi
 import com.music36.app.ui.LocalActions
 import com.music36.app.ui.LocalEtatLecture
@@ -554,6 +556,34 @@ class CapturesPresentationTest {
         }
         app.platine.abandonner()
         app.platine.pont = null
+    }
+
+    /** Le widget, posé sur un fond d'écran inventé, en ligne et en carré. */
+    @Test
+    fun `26 widget`() {
+        val fond = Bitmap.createBitmap(1_080, 1_080, Bitmap.Config.ARGB_8888)
+        val toile = Canvas(fond)
+        toile.drawPaint(android.graphics.Paint().apply {
+            shader = android.graphics.LinearGradient(
+                0f, 0f, 1_080f, 1_080f, 0xFF35507A.toInt(), 0xFFB56576.toInt(), android.graphics.Shader.TileMode.CLAMP
+            )
+        })
+        val p = pistes.first()
+        val image = WidgetLecture.arrondir(android.graphics.BitmapFactory.decodeFile(java.net.URI(p.pochette!!).path))
+        fun poser(forme: WidgetLecture.Forme, large: Int, haut: Int, x: Float, y: Float, joue: Boolean) {
+            val v = WidgetLecture.dessiner(app, EtatWidget(p.titre, p.artiste, null, joue), image, forme)
+                .apply(app, android.widget.FrameLayout(app))
+            fun points(dp: Int) = android.view.View.MeasureSpec.makeMeasureSpec(dp * 3, android.view.View.MeasureSpec.EXACTLY)
+            v.measure(points(large), points(haut))
+            v.layout(0, 0, large * 3, haut * 3)
+            toile.save()
+            toile.translate(x, y)
+            v.draw(toile)
+            toile.restore()
+        }
+        poser(WidgetLecture.Forme.LIGNE, 320, 64, 60f, 70f, true)
+        poser(WidgetLecture.Forme.CARRE, 180, 220, 270f, 340f, false)
+        File(sortie, "26-widget.png").outputStream().use { fond.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
