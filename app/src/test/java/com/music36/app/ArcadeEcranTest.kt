@@ -77,6 +77,14 @@ class ArcadeEcranTest {
             }
         }
         passer(300)
+        if (depart is NiveauExtra.Arcade) attendre("le jeu") { regle.onNodeWithTag("arcade").assertExists() }
+    }
+
+    /** ⚠️ La partie s'ouvre quand ses sons sont lus, sur un autre fil : un ordinateur chargé y met du temps. */
+    private fun attendre(quoi: String, constat: () -> Unit) {
+        val limite = System.currentTimeMillis() + 10_000
+        while (runCatching(constat).isFailure && System.currentTimeMillis() < limite) passer(16)
+        assertTrue("$quoi n'est pas venu", runCatching(constat).isSuccess)
     }
 
     private fun passer(ms: Long) {
@@ -122,7 +130,7 @@ class ArcadeEcranTest {
         regle.onNodeWithText("Casse-briques").assertExists()
         regle.onNodeWithText("Bibliothèque").assertExists()
         centre()
-        regle.onNodeWithText("Tourner pour commencer").assertExists()
+        attendre("le jeu") { regle.onNodeWithText("Tourner pour commencer").assertExists() }
         tourner(60f)
         assertFalse(existe("Tourner pour commencer"))
         regle.onNodeWithTag("decompte").assertExists()

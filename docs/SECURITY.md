@@ -27,6 +27,7 @@ aapt2 dump permissions app-release.apk
 | --- | --- | --- |
 | `MainActivity` | oui | ouvre un fichier audio à la demande d'une autre application ; il est seulement lu |
 | `ServiceLecture` | oui, exigé par la notification, les montres et Android Auto | n'importe quelle application peut s'y présenter ; `accesALaLecture` refuse celles qui n'ont pas déjà ce droit |
+| `WidgetLecture` | non | seuls le système et les boutons du widget lui parlent |
 | `BoutonDuCasque` | oui | boutons du casque : une application peut au plus simuler un appui |
 | `FileProvider` | non | playlists partagées, une par une, `cacheDir/partage` seulement |
 

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_fond"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/widget_pochette"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginBottom="6dp"
+        android:layout_weight="1"
+        android:contentDescription="@string/widget_ouvrir"
+        android:scaleType="fitCenter" />
+
+    <LinearLayout
+        android:id="@+id/widget_textes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_titre"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#FFFFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_artiste"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#B3FFFFFF"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/widget_precedent"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/widget_touche"
+            android:contentDescription="@string/widget_precedent"
+            android:src="@drawable/ic_widget_precedent" />
+
+        <ImageButton
+            android:id="@+id/widget_lire"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/widget_touche"
+            android:contentDescription="@string/widget_lire"
+            android:src="@drawable/ic_widget_lire" />
+
+        <ImageButton
+            android:id="@+id/widget_suivant"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/widget_touche"
+            android:contentDescription="@string/widget_suivant"
+            android:src="@drawable/ic_widget_suivant" />
+    </LinearLayout>
+</LinearLayout>

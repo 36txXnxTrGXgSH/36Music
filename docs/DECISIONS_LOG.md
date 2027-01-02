@@ -1,6 +1,6 @@
 # Journal des décisions
 
-> **02/01/2027 · 36Music 7.5 (versionCode 59)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
+> **02/01/2027 · 36Music 7.6 (versionCode 60)** · Périmètre : les choix qui engagent, du plus récent au plus ancien.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [AI_CONTEXT.md](AI_CONTEXT.md)
 
 | Date | Décision | Contexte | Justification | Écarté | Impact | Réversible | Statut |

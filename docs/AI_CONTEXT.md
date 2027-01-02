@@ -1,6 +1,6 @@
 # Contexte pour reprendre 36Music
 
-> **02/01/2027 · 36Music 7.5 (versionCode 59)** · Périmètre : le minimum pour modifier le code sans rien casser.
+> **02/01/2027 · 36Music 7.6 (versionCode 60)** · Périmètre : le minimum pour modifier le code sans rien casser.
 > Voir aussi : [ARCHITECTURE.md](ARCHITECTURE.md) · [DECISIONS_LOG.md](DECISIONS_LOG.md) · [DEV_SETUP.md](DEV_SETUP.md)
 
 ## En cinq lignes
@@ -28,6 +28,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 | --- | --- |
 | `Music36App.kt` | le conteneur ; impose la vue Rétro à l'installation |
 | `lecture/ServiceLecture.kt` | ExoPlayer, session, fondu, volume égalisé, mémoire de session |
+| `lecture/WidgetLecture.kt` | le widget ; ses boutons passent par `Telecommande` si le service vit, sinon par `BoutonDuCasque` |
 | `lecture/BoutonDuCasque.kt` | le bouton du casque quand l'application est fermée |
 | `lecture/Enchaineur.kt` | le second lecteur du fondu enchaîné |
 | `lecture/Lecteur.kt` | commandes, file affichée, historique, minuteur |

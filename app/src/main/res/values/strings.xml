@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nom_application">36Music</string>
+    <string name="widget_description">Le titre en cours, sa pochette et les boutons de lecture</string>
+    <string name="widget_ouvrir">Ouvrir 36Music</string>
+    <string name="widget_precedent">Titre précédent</string>
+    <string name="widget_lire">Lecture</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_suivant">Titre suivant</string>
+    <string name="widget_vide">Rien en cours</string>
 </resources>

@@ -36,6 +36,19 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 60, nom = "7.6", date = "janvier 2027",
+            lignes = listOf(
+                ajout(
+                    "Un widget pour l'écran d'accueil du téléphone : pochette, titre, et boutons précédent, " +
+                        "lecture et suivant. Il change de forme avec la place que vous lui donnez"
+                ),
+                ajout(
+                    "« Ajouter le widget », dans les réglages de la vue Rétro. Application fermée, ses boutons " +
+                        "reprennent la musique d'hier"
+                )
+            )
+        ),
+        Nouveaute(
             code = 59, nom = "7.5", date = "janvier 2027",
             lignes = listOf(
                 ajout(

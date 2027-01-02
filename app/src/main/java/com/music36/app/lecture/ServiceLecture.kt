@@ -172,6 +172,7 @@ class ServiceLecture : MediaSessionService() {
             .launchIn(portee)
 
         application36.platine.pont = pontPlatine
+        Telecommande.lecteur = { session?.player }
         ContextCompat.registerReceiver(
             this, sortieRetiree, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
             ContextCompat.RECEIVER_NOT_EXPORTED
@@ -317,7 +318,12 @@ class ServiceLecture : MediaSessionService() {
                     .onSuccess { (file, rang, position) ->
                         // Oubliée, la musique s'arrêtait en fin de file, et le choix mémorisé s'effaçait.
                         lecteur.repeatMode = application36.reglages.flux.first().repetitionMemorisee
-                        futur.set(MediaSession.MediaItemsWithStartPosition(file.map(::elementDe), rang, position))
+                        // Réveillé par « suivant » ou « précédent », sur le widget.
+                        val voulu = (rang + Telecommande.saut).coerceIn(0, maxOf(file.lastIndex, 0))
+                        Telecommande.saut = 0
+                        futur.set(MediaSession.MediaItemsWithStartPosition(
+                            file.map(::elementDe), voulu, if (voulu == rang) position else 0
+                        ))
                     }
                     .onFailure(futur::setException)
             }
@@ -491,6 +497,7 @@ class ServiceLecture : MediaSessionService() {
         }
 
         override fun onPlayWhenReadyChanged(enMarche: Boolean, raison: Int) {
+            annoncerAuWidget()
             if (enMarche) return
             // Le titre s'arrête à sa fin parce qu'un fondu enchaîné devait prendre la suite. S'il n'a
             // pas pu — fichier trop lent à s'ouvrir —, on passe au suivant comme d'habitude.
@@ -545,8 +552,16 @@ class ServiceLecture : MediaSessionService() {
 
         override fun onPlaybackStateChanged(etat: Int) {
             if (etat == Player.STATE_IDLE) revenirAuPlein()
-            if (etat == Player.STATE_ENDED) enregistrerSession()
+            if (etat == Player.STATE_ENDED) {
+                enregistrerSession()
+                annoncerAuWidget()
+            }
         }
+    }
+
+    /** ⚠️ Un scratch met le lecteur en pause dix fois par minute : le widget, lui, montre une musique qui joue. */
+    private fun annoncerAuWidget() {
+        if (!application36.platine.enMain.value) WidgetLecture.suivre(application36, WidgetLecture.etatDe(lecteur))
     }
 
     /** Ce qu'il y a à faire à chaque titre, qu'il arrive seul ou en fondu enchaîné. */
@@ -557,6 +572,7 @@ class ServiceLecture : MediaSessionService() {
         if (application36.boucle.value?.uri != element?.mediaId) application36.boucle.value = null
         egaliser(nouveauTitre = true)
         enregistrerSession()
+        annoncerAuWidget()
     }
 
     // ------------------------------------------------------------------ fondu enchaîné
@@ -964,6 +980,8 @@ class ServiceLecture : MediaSessionService() {
     override fun onDestroy() {
         unregisterReceiver(sortieRetiree)
         application36.platine.pont = null
+        Telecommande.lecteur = null
+        WidgetLecture.suivre(application36, WidgetLecture.etatDe(lecteur)?.copy(enLecture = false))
         application36.platine.abandonner()
         poignee.removeCallbacks(battement)
         rampeEnCours?.let { poignee.removeCallbacks(it) }

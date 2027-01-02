@@ -13,6 +13,7 @@ import com.music36.app.data.plusEcoutes
 import com.music36.app.data.trier
 import com.music36.app.lecture.SortieAudio
 import com.music36.app.lecture.sortieFlottantePossible
+import com.music36.app.lecture.WidgetLecture
 import com.music36.app.ui.ActionsUi
 import com.music36.app.ui.retro.arcade.reliefPossible
 import com.music36.app.data.pluriel
@@ -1134,7 +1135,7 @@ internal fun entreesPour(
 
         // Les réglages propres à cette interface — ceux qui n'ont de sens que la molette
         // en main.
-        NiveauRetro.ReglagesRetro -> listOf(
+        NiveauRetro.ReglagesRetro -> listOfNotNull(
             EntreeRetro(
                 "Configurations enregistrées",
                 detail = "Mettre de côté ou rappeler cette apparence",
@@ -1195,6 +1196,10 @@ internal fun entreesPour(
                 detail = "Le trait de couleur sur le cadre, la molette et les boutons",
                 valeur = if (reglages.lisereLecteur) "affiché" else "masqué"
             ) { agir(ActionRetro.BasculerLisere(!reglages.lisereLecteur)) },
+            if (WidgetLecture.posable(actions.app)) EntreeRetro(
+                "Ajouter le widget",
+                detail = "Le titre en cours et ses boutons, sur l'écran d'accueil du téléphone"
+            ) { WidgetLecture.proposer(actions.app) } else null,
             EntreeRetro("À propos", fleche = true) { ouvrir(NiveauRetro.AProposRetro) }
         )
 

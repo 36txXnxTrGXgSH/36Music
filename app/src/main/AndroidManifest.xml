@@ -97,5 +97,18 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+
+        <!-- Le widget. Fermé aux autres applications : seuls le système et ses boutons lui parlent. -->
+        <receiver
+            android:name=".lecture.WidgetLecture"
+            android:exported="false"
+            android:label="@string/nom_application">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lecture" />
+        </receiver>
     </application>
 </manifest>
