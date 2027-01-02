@@ -1234,10 +1234,7 @@ fun EcranRetro(
                             onAppartenance = {
                                 etat.piste?.let { ouvrir(NiveauRetro.Appartenance(it.uri)) }
                             },
-                            onParoles = { ouvrir(NiveauExtra.EcranParoles) },
-                            onVueSuivante = {
-                                actions.depot.modifierReglages { it.vueSuivante(reliefPossible) }
-                            }
+                            onParoles = { ouvrir(NiveauExtra.EcranParoles) }
                         )
                     }
 
@@ -1644,7 +1641,10 @@ fun EcranRetro(
 
                 disqueAffiche -> "Volume · prenez le disque du doigt, ou à la molette : bouton avance, deux fois"
 
-                else -> "Volume · touchez l'écran : animations · centre maintenu : menu"
+                reglages.animationsAuHasard ->
+                    "Volume · animations au hasard : trois doigts pour garder celle-ci"
+
+                else -> "Volume · 1, 2 ou 3 doigts : animations · centre maintenu : menu"
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

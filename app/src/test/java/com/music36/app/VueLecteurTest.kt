@@ -14,12 +14,19 @@ import com.music36.app.ui.retro.fondChoisi
 import com.music36.app.ui.retro.fondLecteur
 import com.music36.app.ui.retro.nomDeLaVue
 import com.music36.app.ui.retro.parolesEnVue
-import com.music36.app.ui.retro.vueSuivante
+import com.music36.app.ui.retro.Dossier
+import com.music36.app.ui.retro.Hasard
+import com.music36.app.ui.retro.Toucher
+import com.music36.app.ui.retro.apres
+import com.music36.app.ui.retro.choixEnVue
+import com.music36.app.ui.retro.demandeVisuelle
+import com.music36.app.ui.retro.dossierEnVue
 import com.music36.app.visuels.Demande
 import com.music36.app.visuels.Famille
 import com.music36.app.visuels.Visuel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,26 +34,31 @@ import org.junit.Test
 /** Pochette, animations et paroles : une seule valeur, quel que soit l'endroit d'où on la change. */
 class VueLecteurTest {
 
-    private fun tour(depart: EtatReglages, relief: Boolean): List<Int> {
-        val vues = ArrayList<Int>()
+    private val hasard = Hasard(36)
+    private fun EtatReglages.un(relief: Boolean = true, paroles: Boolean = true) =
+        apres(Toucher.ANIMATION, relief, paroles, hasard)
+    private fun EtatReglages.deux(relief: Boolean = true) = apres(Toucher.DOSSIER, relief, true, hasard)
+    private fun EtatReglages.trois(relief: Boolean = true) = apres(Toucher.HASARD, relief, true, hasard)
+
+    /** Les dossiers traversés à deux doigts, jusqu'à repasser par le premier. `null` : la pochette. */
+    private fun tour(depart: EtatReglages, relief: Boolean): List<Dossier?> {
+        val suite = ArrayList<Dossier?>()
         var r = depart
         do {
-            r = r.vueSuivante(relief)
-            vues += r.vueLecteur
-        } while (r.vueLecteur != depart.vueLecteur && vues.size < 50)
-        return vues
+            r = r.deux(relief)
+            suite += r.dossierEnVue(relief)
+        } while ((suite.size == 1 || suite.last() != suite.first()) && suite.size < 50)
+        return suite.dropLast(1)
     }
 
     @Test
-    fun `toucher l'ecran passe par toutes les animations, puis les paroles, puis la pochette`() {
+    fun `deux doigts font le tour des dossiers, puis la pochette`() {
+        assertEquals(Dossier.entries + null, tour(EtatReglages(), relief = true))
+        // Sans carte graphique capable, il ne reste qu'un dossier.
+        assertEquals(listOf(Dossier.POCHETTE, null), tour(EtatReglages(), relief = false))
+        // Diaporama et Texte sont des dossiers à part entière, après celui qui les range.
         assertEquals(
-            AnimationRetro.entries.map { it.ordinal } + VUE_PAROLES + VUE_POCHETTE,
-            tour(EtatReglages(), relief = true)
-        )
-        // Sans carte graphique capable, le relief est sauté.
-        assertEquals(
-            AnimationRetro.entries.filter { !it.relief }.map { it.ordinal } + VUE_PAROLES + VUE_POCHETTE,
-            tour(EtatReglages(), relief = false)
+            listOf(Dossier.IMAGES, Dossier.DIAPORAMA, Dossier.TEXTE, Dossier.CLASSIQUES), Dossier.entries.subList(4, 8)
         )
     }
 
@@ -55,9 +67,88 @@ class VueLecteurTest {
         val depart = EtatReglages().avecFond(FondLecteur.ANIMATION_SEULE)
         assertTrue(depart.animationSeule)
         assertEquals(0, depart.vueLecteur)
-        val vues = tour(depart, relief = true)
-        assertFalse(VUE_POCHETTE in vues)
-        assertTrue(VUE_PAROLES in vues)
+        assertEquals(Dossier.entries.toSet(), tour(depart, relief = true).toSet())
+    }
+
+    @Test
+    fun `un doigt reste dans le dossier, et montre tout avant de se repeter`() {
+        for (d in Dossier.entries) {
+            val contenu = d.contenu(true)
+            var r = EtatReglages().avecVisuel(Demande.Une(Visuel.BUEE, 0))
+            while (r.dossierEnVue(true) != d) r = r.deux()
+            val rangs = ArrayList<Int>()
+            repeat(contenu.size * 3) {
+                val avant = r.choixEnVue(true)
+                r = r.un()
+                assertEquals("$d", d, r.dossierEnVue(true))
+                assertNotEquals("$d : toujours autre chose", avant, r.choixEnVue(true))
+                rangs += d.rangDe(r.choixEnVue(true), contenu)
+            }
+            assertEquals("$d : rien n'est oublié", contenu.indices.toSet(), rangs.toSet())
+            if (contenu.size > 1) assertTrue("$d : jamais deux fois de suite", rangs.zipWithNext().all { it.first != it.second })
+        }
+    }
+
+    @Test
+    fun `les dossiers se partagent toutes les animations, chacune une fois`() {
+        val tout = Dossier.entries.flatMap { it.contenu(true).flatten() }
+        assertEquals(tout.size, tout.toSet().size)
+        for (v in Visuel.entries) assertTrue(v.nom, tout.any { (it.demande as? Demande.Une)?.visuel == v })
+        assertTrue(tout.none { it.demande == Demande.Automatique })
+        // Un effet retiré ne sort jamais.
+        assertTrue(tout.mapNotNull { it.demande as? Demande.Une }
+            .all { it.visuel.variantes.isEmpty() || it.visuel.variantes[it.variante].isNotEmpty() })
+        for (d in Dossier.entries) for (c in d.contenu(true).flatten()) assertEquals(d, Dossier.de(c))
+    }
+
+    @Test
+    fun `un titre sans paroles ne tire jamais une animation de paroles`() {
+        var r = EtatReglages().avecVisuel(Demande.Une(Visuel.VISAGE, 0))
+        repeat(20) {
+            r = r.un(paroles = false)
+            assertEquals(Visuel.POCHETTE, (r.demandeVisuelle as Demande.Une).visuel.takeIf { it != Visuel.VISAGE } ?: Visuel.POCHETTE)
+        }
+        r = r.avecVisuel(Demande.Automatique)
+        repeat(60) {
+            r = r.un(paroles = false)
+            assertFalse(r.choixEnVue(true)!!.chante)
+        }
+    }
+
+    @Test
+    fun `trois doigts lancent le mode aleatoire, puis gardent l'animation a l'ecran`() {
+        val buee = EtatReglages().avecVisuel(Demande.Une(Visuel.BUEE, 1))
+        var r = buee.trois()
+        assertTrue(r.animationsAuHasard)
+        assertEquals("lancé sur l'animation en cours", buee.visuel, r.visuel)
+        // Un et deux doigts ne l'arrêtent pas, et il ne passe jamais par la pochette.
+        repeat(25) {
+            r = r.un().deux()
+            assertTrue(r.animationsAuHasard)
+            assertTrue(r.choixEnVue(true) != null)
+        }
+        val fin = r.trois()
+        assertFalse(fin.animationsAuHasard)
+        assertEquals(r.choixEnVue(true), fin.choixEnVue(true))
+        // Depuis la pochette, il reprend la dernière animation regardée.
+        assertEquals(buee.visuel, buee.avecAnimation(null).trois().visuel)
+        assertTrue(buee.avecAnimation(null).trois().choixEnVue(true) != null)
+        // Choisir soi-même une animation l'arrête.
+        assertFalse(r.avecVisuel(Demande.Une(Visuel.BUEE, 0)).animationsAuHasard)
+        assertFalse(r.avecFond(FondLecteur.PAROLES).animationsAuHasard)
+    }
+
+    @Test
+    fun `le vinyle du lecteur devient Vinyle sans platine, dans les Classiques`() {
+        val ancien = EtatReglages(vueLecteur = AnimationRetro.VINYLE.ordinal, animation = AnimationRetro.VINYLE.ordinal)
+        assertEquals(AnimationRetro.VISUEL, ancien.animationEnVue(true))
+        assertEquals("Vinyle sans platine, disque noir", ancien.nomDeLaVue(true))
+        assertEquals(Dossier.CLASSIQUES, ancien.dossierEnVue(true))
+        assertTrue(Demande.duRayon(Famille.CLASSIQUES).any { it.nom == "Vinyle sans platine" })
+        assertFalse(AnimationRetro.VINYLE in AnimationRetro.petites(true))
+        // Sans carte graphique capable, il reste celui d'avant.
+        assertEquals(AnimationRetro.VINYLE, ancien.animationEnVue(false))
+        assertTrue(AnimationRetro.VINYLE in AnimationRetro.petites(false))
     }
 
     @Test
@@ -70,7 +161,7 @@ class VueLecteurTest {
         assertNull(floue.animationEnVue(true))
         assertEquals(FondLecteur.POCHETTE_FLOUE, floue.fondChoisi)
         // Et l'animation choisie ensuite laisse retrouver le fond flouté au bout du tour.
-        val retour = generateSequence(floue) { it.vueSuivante(true) }.drop(1)
+        val retour = generateSequence(floue) { it.deux() }.drop(1)
             .first { it.vueLecteur == VUE_POCHETTE }
         assertEquals(FondLecteur.POCHETTE_FLOUE, retour.fondLecteur)
     }
@@ -82,7 +173,7 @@ class VueLecteurTest {
         assertTrue(paroles.parolesEnVue)
         assertEquals(FondLecteur.PAROLES, paroles.fondChoisi)
         assertEquals("Paroles", paroles.nomDeLaVue(true))
-        assertEquals(FondLecteur.COULEUR, paroles.vueSuivante(true).fondChoisi)
+        assertEquals(FondLecteur.COULEUR, paroles.un().fondChoisi)
         assertFalse(paroles.avecFond(FondLecteur.DEFAUT).parolesEnVue)
     }
 
@@ -100,17 +191,11 @@ class VueLecteurTest {
     }
 
     @Test
-    fun `toucher feuillette le rayon d'une grande animation, puis passe aux paroles`() {
+    fun `depuis la pochette, un doigt rend la derniere animation regardee`() {
         val depart = EtatReglages().avecVisuel(Demande.Une(Visuel.PAYSAGE, 2))
         assertEquals("Paysage 3D, océan", depart.nomDeLaVue(true))
-        val rayon = Demande.duRayon(Famille.RELIEF).size
-        val vues = generateSequence(depart) { it.vueSuivante(true) }.take(rayon + 1).toList()
-        assertEquals("Ville 3D, tours de spectre", vues[1].nomDeLaVue(true))
-        assertTrue(vues.dropLast(1).all { it.vueLecteur == AnimationRetro.VISUEL.ordinal })
-        assertEquals(rayon, vues.dropLast(1).map { it.visuel }.distinct().size)
-        assertTrue(vues.last().parolesEnVue)
-        // Revenir plus tard : la dernière regardée est toujours là.
-        assertEquals(vues[rayon - 1].visuel, vues.last().visuel)
+        assertEquals(depart, depart.avecAnimation(null).un())
+        assertEquals(depart, depart.avecFond(FondLecteur.PAROLES).un())
     }
 
     @Test

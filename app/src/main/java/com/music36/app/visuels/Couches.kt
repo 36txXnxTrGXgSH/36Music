@@ -68,12 +68,12 @@ class OreilleDeCouche {
 }
 
 /** Le moment de changer : un nouveau passage du morceau, ou trop longtemps la même image. Sur un temps fort. */
-private class Minutage {
+private class Minutage(private val plusLong: Float = PLUS_LONG) {
     private var age = 0f
     private var dernierTemps = 0
     private var dernierPassage = -1L
     private var attend = false
-    val vieille: Boolean get() = age > PLUS_LONG
+    val vieille: Boolean get() = age > plusLong
 
     /** Vrai s'il faut changer maintenant. [rien] : il n'y a encore rien à l'écran. */
     fun passer(rien: Boolean, s: Son, carte: CarteMorceau?, m: Moment, dt: Float): Boolean {
@@ -86,7 +86,7 @@ private class Minutage {
             attend = true
         }
         // Sans rythme, le changement n'attend pas indéfiniment.
-        val pret = temps || age > PLUS_LONG + 4f || (age > PLUS_COURT + 4f && attend)
+        val pret = temps || age > plusLong + 4f || (age > PLUS_COURT + 4f && attend)
         val oui = rien || (age > PLUS_COURT && pret && (vieille || attend))
         if (oui) attend = false
         return oui
@@ -94,11 +94,56 @@ private class Minutage {
 
     fun repartir(de: Float = 0f) { age = de }
 
+    /** Change au prochain temps fort, sans attendre un nouveau passage. */
+    fun demander() { attend = true }
+
     companion object {
         /** Une scène reste au moins ce temps à l'écran : l'image ne clignote jamais. */
         const val PLUS_COURT = 8f
         const val PLUS_LONG = 45f
     }
+}
+
+/**
+ * Le mode aléatoire du lecteur : dit quand passer à une autre animation.
+ *
+ * Avec la carte du morceau, à chaque nouveau passage et sur un temps fort. Sans elle, parce que le fichier
+ * est trop long ou pas encore écouté, sur une basse entendue.
+ */
+internal class Defile {
+    private val son = Son()
+    private val moment = Moment()
+    private val minutage = Minutage(PLUS_LONG)
+    private var neuf = true
+    private var moyenne = 0f
+    private var silence = 1f
+
+    /** L'animation vient de changer : elle a droit à son temps. */
+    fun repartir() = minutage.repartir()
+
+    /** [dt] : secondes depuis le dernier appel ; [graves] : l'énergie des basses, lue seulement sans carte. */
+    fun avancer(dt: Float, carte: CarteMorceau?, secondes: Double, graves: Float): Boolean {
+        if (neuf) {
+            // Le premier changement vient vite : on voit que le mode est lancé.
+            neuf = false
+            minutage.repartir(Minutage.PLUS_COURT - 2f)
+            minutage.demander()
+        }
+        if (carte != null && carte.auto.isNotEmpty()) son.suivre(carte, secondes) else ecouter(graves, dt)
+        moment.lire(carte, secondes)
+        return minutage.passer(false, son, carte, moment, dt).also { if (it) minutage.repartir() }
+    }
+
+    private fun ecouter(graves: Float, dt: Float) {
+        silence += dt
+        if (graves > moyenne * 1.5f && graves > 1e-6f && silence > 0.3f) {
+            son.nombreTemps++
+            silence = 0f
+        }
+        moyenne += (graves - moyenne) * (dt * 1.5f).coerceAtMost(1f)
+    }
+
+    private companion object { const val PLUS_LONG = 24f }
 }
 
 /** Les variantes d'une animation à tour de rôle : une autre à chaque passage du morceau. */

@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.music36.app.analyse.CarteMorceau
+import com.music36.app.data.Particules
 import com.music36.app.lecture.EcouteSon
 import com.music36.app.lecture.EtatLecture
 import com.music36.app.data.Paroles
@@ -223,6 +224,7 @@ internal fun VueVisuels(
             this.images = images
             secondesParImage = reglages.diaporamaSecondes.toFloat()
             auRythme = reglages.diaporamaAuRythme
+            particules = if (reglages.diaporamaParticules) Particules.de(reglages.styleParticules) else Particules.AUCUNE
             this.economie = economie
             reactions = reglages.reactionsAuMorceau
             mots = reglages.mots
@@ -268,12 +270,12 @@ internal fun VueVisuels(
         onStopOrDispose { vue.onPause() }
     }
 
-    val vinyle by remember { derivedStateOf { dessus.any { it.visuel == Visuel.VINYLE && it.opacite > 0.3f } } }
+    val vinyle by remember { derivedStateOf { dessus.any { it.visuel.disque && it.opacite > 0.3f } } }
     PlatinePrete(platine, vinyle, piste?.uri, actions.lecteur, carte?.bpm ?: 0f)
     BoxWithConstraints(
         modifier.clipToBounds().testTag("visuels").scratch(platine) { taille ->
-            dessus.lastOrNull { it.visuel == Visuel.VINYLE && it.opacite > 0.3f }
-                ?.let { DessinsAuDessus.disqueDans(DessinsAuDessus.zoneDe(it, taille), it.auFond) }
+            dessus.lastOrNull { it.visuel.disque && it.opacite > 0.3f }
+                ?.let { DessinsAuDessus.disqueDans(DessinsAuDessus.zoneDe(it, taille), it) }
         },
         contentAlignment = Alignment.Center
     ) {

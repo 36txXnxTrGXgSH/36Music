@@ -67,6 +67,10 @@ sealed interface NiveauExtra : NiveauRetro {
     data object EffetsDesMots : NiveauExtra { override val titre get() = "Effet des mots" }
     data object PolicesDesMots : NiveauExtra { override val titre get() = "Police" }
     data object ReglagesDiaporama : NiveauExtra { override val titre get() = "Images du diaporama" }
+    data object ReglagesParticules : NiveauExtra { override val titre get() = "Particules du diaporama" }
+    /** Les animations qui laissent la pochette au milieu. */
+    data object AutourDeLaPochette : NiveauExtra { override val titre get() = Dossier.POCHETTE.nom }
+    data object ReglagesAnimations : NiveauExtra { override val titre get() = "Réglages des animations" }
 
     data object Jeux : NiveauExtra { override val titre get() = "Jeux" }
 
@@ -204,61 +208,91 @@ internal fun entreesExtras(
         NiveauExtra.Animations -> {
             val reglages = depot.etatReglages.value
             val relief = reliefPossible(actions.app)
-            val enVue = reglages.animationEnVue(relief)
-            fun coche(oui: Boolean) = if (oui) "choisie" else null
+            val ici = reglages.dossierEnVue(relief)
+            val petites = AnimationRetro.petites(relief)
+            // Ce que l'on regarde d'abord, comment cela bouge ensuite.
             buildList {
                 add(
                     EntreeRetro(
-                        "Aucune", detail = "La pochette, comme avant",
-                        valeur = coche(enVue == null && !reglages.parolesEnVue)
+                        "Aucune", detail = "La pochette seule",
+                        valeur = if (ici == null && !reglages.parolesEnVue) "choisie" else null
                     ) { agir(ActionRetro.ChoisirVue(VUE_POCHETTE)) }
                 )
-                if (relief) {
-                    val rayon = Demande.rayonDe(reglages.demandeVisuelle)
+                if (!relief) addAll(petitesAnimations(reglages, false, agir)) else {
                     Famille.entries.forEach { f ->
-                        val ici = enVue == AnimationRetro.VISUEL && f == rayon
                         add(
                             EntreeRetro(
                                 f.nom, detail = f.detail, fleche = true,
-                                valeur = if (ici) reglages.demandeVisuelle.nom else null
+                                valeur = if (ici?.famille == f) reglages.demandeVisuelle.nom else null
                             ) { ouvrir(NiveauExtra.RayonVisuels(f)) }
                         )
                     }
+                    add(
+                        EntreeRetro(
+                            Dossier.POCHETTE.nom, detail = petites.joinToString { it.libelle }, fleche = true,
+                            valeur = if (ici == Dossier.POCHETTE) reglages.nomDeLaVue(relief) else null
+                        ) { ouvrir(NiveauExtra.AutourDeLaPochette) }
+                    )
                 }
-                AnimationRetro.petites(relief).forEach { a ->
-                    add(EntreeRetro(a.libelle, detail = a.detail, valeur = coche(a == enVue)) {
-                        agir(ActionRetro.ChoisirVue(a.ordinal))
-                    })
+                add(
+                    EntreeRetro(
+                        "Paroles", detail = "Le texte défile à la place de la pochette",
+                        valeur = if (reglages.parolesEnVue) "choisie" else null
+                    ) { agir(ActionRetro.ChoisirVue(VUE_PAROLES)) }
+                )
+                add(
+                    EntreeRetro(
+                        "Mode aléatoire", valeur = if (reglages.animationsAuHasard) "oui" else "non",
+                        detail = "Le dossier en cours défile avec la musique ; trois doigts sur le lecteur"
+                    ) { depot.modifierReglages { it.avecHasard(!it.animationsAuHasard, relief) } }
+                )
+                add(
+                    EntreeRetro(
+                        "Réglages des animations", fleche = true,
+                        detail = if (relief) "Mots animés, particules, réactions au morceau, scratch" else "Coupe du scratch"
+                    ) { ouvrir(NiveauExtra.ReglagesAnimations) }
+                )
+            }
+        }
+
+        NiveauExtra.AutourDeLaPochette ->
+            petitesAnimations(depot.etatReglages.value, reliefPossible(actions.app), agir)
+
+        NiveauExtra.ReglagesAnimations -> {
+            val reglages = depot.etatReglages.value
+            val relief = reliefPossible(actions.app)
+            buildList {
+                if (relief) {
+                    add(
+                        EntreeRetro(
+                            "Mots animés", detail = "Vos mots, ou le titre, sur les grandes animations et les images",
+                            valeur = reglages.mots.quand.nom, fleche = true
+                        ) { ouvrir(NiveauExtra.MotsAnimes) }
+                    )
+                    add(entreeParticules(reglages, ouvrir))
+                    add(
+                        EntreeRetro(
+                            "Images du diaporama", detail = "Un dossier ou vos pochettes, et leur durée", fleche = true
+                        ) { ouvrir(NiveauExtra.ReglagesDiaporama) }
+                    )
+                    add(
+                        EntreeRetro(
+                            "Réactions au morceau", valeur = if (reglages.reactionsAuMorceau) "oui" else "non",
+                            detail = "Montées, drops et pauses changent la vitesse, la lumière et les couleurs"
+                        ) { depot.modifierReglages { it.copy(reactionsAuMorceau = !it.reactionsAuMorceau) } }
+                    )
                 }
-                if (relief) add(
-                    EntreeRetro(
-                        "Mots animés", detail = "Vos mots, ou le titre, sur les grandes animations et les images",
-                        valeur = reglages.mots.quand.nom, fleche = true
-                    ) { ouvrir(NiveauExtra.MotsAnimes) }
-                )
-                if (relief) add(
-                    EntreeRetro(
-                        "Réactions au morceau", valeur = if (reglages.reactionsAuMorceau) "oui" else "non",
-                        detail = "Montées, drops et pauses changent la vitesse, la lumière et les couleurs"
-                    ) { depot.modifierReglages { it.copy(reactionsAuMorceau = !it.reactionsAuMorceau) } }
-                )
                 val coupe = CoupeScratch.de(reglages.coupeScratch)
                 add(
                     EntreeRetro("Coupe du scratch", detail = coupe.detail, valeur = coupe.nom) {
                         depot.modifierReglages { it.copy(coupeScratch = CoupeScratch.de(it.coupeScratch).suivante.ordinal) }
                     }
                 )
-                add(
-                    EntreeRetro(
-                        "Paroles", detail = "Le texte défile à la place de la pochette",
-                        valeur = coche(reglages.parolesEnVue)
-                    ) { agir(ActionRetro.ChoisirVue(VUE_PAROLES)) }
-                )
             }
         }
 
         is NiveauExtra.RayonVisuels, is NiveauExtra.Variantes, is NiveauExtra.EffetsDiaporama,
-        NiveauExtra.ReglagesDiaporama, is NiveauExtra.EffetsTexte, NiveauExtra.MotsAnimes,
+        NiveauExtra.ReglagesDiaporama, NiveauExtra.ReglagesParticules, is NiveauExtra.EffetsTexte, NiveauExtra.MotsAnimes,
         NiveauExtra.EffetsDesMots, NiveauExtra.PolicesDesMots ->
             entreesVisuels(niveau, actions, ouvrir, agir)
 

@@ -7,6 +7,7 @@ import android.opengl.GLES30.*
 import com.music36.app.analyse.CarteMorceau
 import com.music36.app.analyse.Moment
 import com.music36.app.data.Mots
+import com.music36.app.data.Particules
 import com.music36.app.data.ProfondeurMots
 import com.music36.app.data.QuandMots
 import com.music36.app.visuels.plateforme.Plateforme
@@ -36,6 +37,7 @@ class Entree {
     @Volatile var images: List<String>? = null
     @Volatile var secondesParImage = 8f
     @Volatile var auRythme = true
+    @Volatile var particules = Particules.AUTOMATIQUE
     @Volatile var economie = false
     @Volatile var chaleur = 0
     /** Montées, drops, pauses et accents changent la vitesse, la lumière et les couleurs. */
@@ -222,6 +224,7 @@ class Moteur(
         if (e.reactions) reactions.lire(son) else reactions.neutre()
         diaporama.secondes = e.secondesParImage
         diaporama.auRythme = e.auRythme
+        diaporama.particules = e.particules
         diaporama.ouvrir(e.images)
 
         choisirLaScene(son, dt)

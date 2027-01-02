@@ -220,8 +220,8 @@ float push = (1.0 + (0.6 * _e21));
 bool loop_init_1 = true;
 while(true) {
 if (!loop_init_1) {
-int _e304 = l;
-l = (_e304 + 1);
+int _e334 = l;
+l = (_e334 + 1);
 }
 loop_init_1 = false;
 int _e28 = l;
@@ -266,48 +266,51 @@ vec2 q_5 = (((p_4 + vec2((uv_3.y * 0.1), 0.0)) * vec2((38.0 + (14.0 * k_2)), (1.
 float _e153 = hash(floor(q_5));
 vec2 f_5 = (fract(q_5) - vec2(0.5));
 vec3 _e158 = c_2;
-c_2 = (_e158 + ((((vec3(0.75, 0.85, 1.0) * step(0.72, _e153)) * lisse(0.1, 0.0, abs(f_5.x))) * lisse(0.32, 0.0, abs(f_5.y))) * 0.16));
+float _e184 = band(((_e153 - 0.72) / 0.28));
+float _e191 = _group_0_binding_0_fs.beat;
+c_2 = (_e158 + (((((vec3(0.75, 0.85, 1.0) * step(0.72, _e153)) * lisse(0.1, 0.0, abs(f_5.x))) * lisse(0.32, 0.0, abs(f_5.y))) * 0.16) * ((0.45 + (1.3 * _e184)) + (0.35 * _e191))));
 continue;
 }
-vec2 _e181 = move;
-float _e183 = n;
-vec2 q_6 = (((p_4 + _e181) * _e183) + vec2((k_2 * 17.3)));
+vec2 _e197 = move;
+float _e199 = n;
+vec2 q_6 = (((p_4 + _e197) * _e199) + vec2((k_2 * 17.3)));
 vec2 id = floor(q_6);
-float _e190 = hash(id);
-if ((_e190 < 0.35)) {
+float _e206 = hash(id);
+if ((_e206 < ((kind == 2) ? 0.6 : 0.35))) {
 continue;
 }
-float _e196 = hash((id + vec2(4.0)));
-vec2 o = ((vec2(_e190, _e196) - vec2(0.5)) * 0.6);
-float _e209 = n;
-float d = (length(((fract(q_6) - vec2(0.5)) - o)) / _e209);
-float _e211 = s;
-float r = (((_e211 * (0.5 + _e196)) * z) * push);
+float _e216 = hash((id + vec2(4.0)));
+vec2 o = ((vec2(_e206, _e216) - vec2(0.5)) * 0.6);
+float _e229 = n;
+float d = (length(((fract(q_6) - vec2(0.5)) - o)) / _e229);
+float _e231 = s;
+float r = (((_e231 * (0.5 + _e216)) * z) * push);
 if ((d > (r * 9.0))) {
 continue;
 }
 float v_2 = (lisse((r * 1.3), (r * 0.3), d) + (0.35 * exp(((-(d) / r) * 0.55))));
 if ((kind == 4)) {
-vec3 _e235 = c_2;
-vec4 _e242 = _group_0_binding_0_fs.accent;
-float _e247 = band(_e196);
-c_2 = (_e235 + (((mix(vec3(1.0, 0.45, 0.12), _e242.xyz, 0.25) * v_2) * (0.5 + (1.2 * _e247))) * (0.3 + uv_3.y)));
+vec3 _e255 = c_2;
+vec4 _e262 = _group_0_binding_0_fs.accent;
+float _e267 = band(_e216);
+c_2 = (_e255 + (((mix(vec3(1.0, 0.45, 0.12), _e262.xyz, 0.25) * v_2) * (0.5 + (1.2 * _e267))) * (0.3 + uv_3.y)));
 } else {
 if ((kind == 5)) {
-vec3 _e260 = c_2;
-vec4 _e263 = _group_0_binding_0_fs.accent;
-float _e268 = _group_0_binding_0_fs.time;
-float _e285 = band(_e196);
-c_2 = (_e260 + (((_e263.xyz * v_2) * pow((0.5 + (0.5 * sin(((_e268 * (1.0 + (2.0 * _e196))) + (_e190 * 40.0))))), 3.0)) * (0.6 + (1.6 * _e285))));
+vec3 _e280 = c_2;
+vec4 _e283 = _group_0_binding_0_fs.accent;
+float _e288 = _group_0_binding_0_fs.time;
+float _e305 = band(_e216);
+c_2 = (_e280 + (((_e283.xyz * v_2) * pow((0.5 + (0.5 * sin(((_e288 * (1.0 + (2.0 * _e216))) + (_e206 * 40.0))))), 3.0)) * (0.6 + (1.6 * _e305))));
 } else {
-vec3 _e292 = c_2;
-c_2 = (_e292 + ((vec3(1.0) * v_2) * ((kind == 2) ? 0.75 : 0.34)));
+vec3 _e312 = c_2;
+float _e327 = band(_e216);
+c_2 = (_e312 + (((vec3(1.0) * v_2) * ((kind == 2) ? 0.6 : 0.34)) * (0.5 + (((kind == 2) ? 0.8 : 1.3) * _e327))));
 }
 }
 }
 }
-vec3 _e306 = c_2;
-return _e306;
+vec3 _e336 = c_2;
+return _e336;
 }
 vec2 glitch(vec2 uv_4, float force) {
 float _e4 = _group_0_binding_0_fs.time;

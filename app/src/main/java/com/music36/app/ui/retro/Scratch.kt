@@ -68,7 +68,8 @@ internal fun PlatinePrete(platine: Platine, visible: Boolean, uri: String?, lect
  * Prendre le disque du doigt.
  *
  * Un simple toucher reste un toucher : la vue suivante. La main ne se pose vraiment que si le doigt
- * bouge ou s'attarde. Un second doigt, n'importe où sur la vue, ferme le curseur de la table de mixage.
+ * bouge ou s'attarde. Un second doigt, n'importe où sur la vue, ferme alors le curseur de la table de mixage ;
+ * posé avant, c'est un toucher à plusieurs doigts, et le disque ne se laisse pas prendre.
  */
 internal fun Modifier.scratch(platine: Platine, place: (Size) -> PlaceDuDisque?): Modifier = composed {
     val ou by rememberUpdatedState(place)
@@ -93,8 +94,12 @@ internal fun Modifier.scratch(platine: Platine, place: (Size) -> PlaceDuDisque?)
                         break
                     }
                     if (!tenu) {
-                        val bouge = doigt != null &&
-                            (doigt.position - pose.position).getDistance() > viewConfiguration.touchSlop / 3f
+                        if (evenement != null && evenement.changes.count { it.pressed } > 1) return@awaitEachGesture
+                        // Deux doigts ne se posent jamais tout à fait ensemble : le premier a droit à un
+                        // petit tremblement en attendant l'autre.
+                        val marge = if (doigt != null && doigt.uptimeMillis - pose.uptimeMillis < 60L)
+                            viewConfiguration.touchSlop else viewConfiguration.touchSlop / 3f
+                        val bouge = doigt != null && (doigt.position - pose.position).getDistance() > marge
                         if (evenement != null && !bouge) continue
                         if (!platine.saisir()) return@awaitEachGesture
                         tenu = true

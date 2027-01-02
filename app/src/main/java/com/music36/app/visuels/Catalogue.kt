@@ -33,6 +33,8 @@ enum class Visuel(
         "", "Ivoire", "Bleu nuit", "Vert studio", "Couleurs de la pochette"),
     VINYLE("vinyle", "Vinyle", "Le disque tourne, le bras avance", Famille.CLASSIQUES,
         "", "Disque noir", "Disque coloré", "Disque illustré"),
+    VINYLE_NU("vinyle-nu", "Vinyle sans platine", "Le disque et son bras, en plus grand", Famille.CLASSIQUES,
+        "", "Disque noir", "Disque coloré", "Disque illustré"),
     POCHETTE("pochette", "Pochette", "La pochette, qui respire avec les graves", Famille.IMAGES, ""),
     AMBIANCE("ambiance", "Ambiance", "Fond mouvant aux couleurs de la pochette", Famille.PLATES,
         "ambience", "Nuages", "Aurore", "Lampe à lave", "Dunes"),
@@ -116,6 +118,9 @@ enum class Visuel(
 
     /** Un monde 3D : calculé puis dessiné en plusieurs étapes. */
     val monde: Boolean get() = this == MONDE || this == NUEE || this == OBJET || this == GRILLE
+
+    /** Un disque, que la main peut prendre. */
+    val disque: Boolean get() = this == VINYLE || this == VINYLE_NU
 
     /** Dessiné par l'écran, au-dessus de ce que calcule la carte graphique. */
     val dessine: Boolean get() = fichier.isEmpty()

@@ -72,7 +72,7 @@ Aucun compte, aucun réseau, aucune publicité : il lit les fichiers **des dossi
 désignez**, et rien d'autre.
 
 - `applicationId` : `com.music36.app`
-- minSdk 26 (Android 8) · targetSdk 35 · versionCode 60 · versionName 7.6
+- minSdk 26 (Android 8) · targetSdk 35 · versionCode 61 · versionName 7.7
 
 ---
 
@@ -114,10 +114,13 @@ playlists de l'onglet *Playlists*.
 - **Passage répété (A/B)**, au dixième de seconde, et **tonalité** par demi-ton sans changer la vitesse.
 - **Volume égalisé**, éteint par défaut, et barre de lecture à la **vraie forme du morceau**.
 - **Neuf animations** : spectre, halo, ondes, vinyle, aiguilles, plateforme, et trois en volume, paysage,
-  tunnel, couronne. **Touchez le lecteur** pour passer de l'une à l'autre, puis aux paroles.
+  tunnel, couronne.
+- **Touchez le lecteur** : un doigt pour une autre animation du même dossier, deux pour le dossier suivant, trois
+  pour lancer ou arrêter le **mode aléatoire**, où les animations du dossier défilent avec la musique.
 - **Les grandes animations** de 36MusicPC : 29 scènes, mondes en 3D, matières, années 70, 80 et 2000, plateforme,
   et un **diaporama** à 63 effets sur vos pochettes ou vos images. « Automatique » suit les passages du morceau.
-  Montées, drops et pauses changent la vitesse, la lumière et les couleurs de toutes.
+  Montées, drops et pauses changent la vitesse, la lumière et les couleurs de toutes. Les particules du diaporama
+  (neige, pluie, poussière, braises, paillettes) se choisissent ou se coupent.
 - **Mots animés** : le titre, ou les mots que vous tapez, en 28 effets frappés par les basses. Seuls, posés sur une
   autre animation, ou derrière le personnage d'une photo.
 - **Un widget** pour l'écran d'accueil : pochette, titre et boutons, en ligne ou en grand.
@@ -329,7 +332,7 @@ du JBR récent d'Android Studio) :
 ```bash
 export JAVA_HOME=/chemin/vers/un/jdk-21
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # 640 tests
+./gradlew testDebugUnitTest    # 656 tests
 ./gradlew assembleRelease      # APK optimisé par R8
 ```
 
@@ -393,7 +396,7 @@ commencer par [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md).
 
 ## Tests
 
-`./gradlew testDebugUnitTest` — 640 tests, dont :
+`./gradlew testDebugUnitTest` — 656 tests, dont :
 
 - environ cent soixante qui **composent réellement l'interface** sous Robolectric (premier démarrage, sept
   onglets, paramètres, écran des palettes) et **pilotent la molette** (rotation mesurée en crans,

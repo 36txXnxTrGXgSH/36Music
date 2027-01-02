@@ -4,11 +4,13 @@ import com.music36.app.analyse.CarteMorceau
 import com.music36.app.analyse.Humeur
 import com.music36.app.analyse.Moment
 import com.music36.app.analyse.Passage
+import com.music36.app.data.Particules
 import com.music36.app.ui.retro.montreDesImages
 import com.music36.app.visuels.Allure
 import com.music36.app.visuels.AnalyseVisuelle
 import com.music36.app.visuels.Bloc36
 import com.music36.app.visuels.CameraDuMonde
+import com.music36.app.visuels.Defile
 import com.music36.app.visuels.Demande
 import com.music36.app.visuels.Diaporama
 import com.music36.app.visuels.Etoffe
@@ -188,10 +190,11 @@ class VisuelsTest {
         assertTrue(ecoute(1f, muet = true).calme)
     }
 
-    private fun carte(graine: Long = 7) = CarteMorceau(
+    private fun carte(graine: Long = 7, auto: IntArray = IntArray(0)) = CarteMorceau(
         graine = graine, dureeMs = 120_000, lufs = -10f, crete = 0.9f, bpm = 120f, regularite = 0.9f,
         pasOnde = 100, onde = ByteArray(0),
         attaques = emptyList(), temps = IntArray(240) { it * 500 }, premierTemps = 0,
+        auto = auto, sources = ByteArray(auto.size),
         passages = listOf(
             Passage(0, Humeur.CALME, 0, 50), Passage(30_000, Humeur.PLEIN, 1, 230),
             Passage(60_000, Humeur.CALME, 0, 50), Passage(90_000, Humeur.PLEIN, 1, 230)
@@ -217,6 +220,54 @@ class VisuelsTest {
         val changements = noms.zipWithNext().count { it.first != it.second }
         assertTrue("$changements changements", changements in 3..14)
         assertNotEquals("le refrain change d'image", noms[20 * 20], noms[45 * 20])
+    }
+
+    /** Soixante secondes de mode aléatoire, à vingt relevés par seconde : les instants où l'image change. */
+    private fun defile(carte: CarteMorceau?, graves: (Double) -> Float): List<Double> {
+        val d = Defile()
+        return (0 until 120 * 20).map { it / 20.0 }.filter { d.avancer(0.05f, carte, it, graves(it)) }
+    }
+
+    @Test
+    fun `le mode aleatoire change sur les basses et aux passages du morceau`() {
+        // Un temps fort toutes les deux secondes, connu d'avance.
+        val connue = defile(carte(auto = IntArray(60) { it * 2_000 })) { 0f }
+        // Une grosse caisse toutes les deux secondes, écoutée en direct.
+        val ecoutee = defile(null) { t -> if (t % 2.0 < 0.1) 0.4f else 0.01f }
+        for ((nom, quand) in listOf("carte" to connue, "écoute" to ecoutee)) {
+            assertTrue("$nom : ${quand.size} changements", quand.size in 4..14)
+            assertTrue("$nom : le premier vient vite, ${quand.first()} s", quand.first() < 8.0)
+            assertTrue("$nom : chacune est vue", quand.zipWithNext { a, b -> b - a }.all { it in 7.9..30.0 })
+        }
+        for (quand in listOf(connue, ecoutee)) assertTrue("sur la basse : $quand", quand.all { it % 2.0 < 0.15 })
+        for (passage in listOf(30.0, 60.0, 90.0)) assertTrue("$passage s : $connue", connue.any { it - passage in 0.0..8.1 })
+    }
+
+    @Test
+    fun `les particules du diaporama obeissent au reglage`() {
+        assertEquals(setOf(1, 4, 5), (0 until 9).map { Particules.AUTOMATIQUE.sorte(it) }.toSet())
+        assertEquals(listOf(0, 0, 0), (0 until 3).map { Particules.AUCUNE.sorte(it) })
+        assertEquals(listOf(2, 2, 2), (0 until 3).map { Particules.NEIGE.sorte(it) })
+        // Un rang d'une autre version : le choix automatique, jamais un écran sans rien.
+        assertEquals(Particules.AUTOMATIQUE, Particules.de(Particules.AUCUNE.ordinal))
+        assertEquals(Particules.AUTOMATIQUE, Particules.de(99))
+    }
+
+    /** Pluie, neige, poussière, braises et paillettes : chacune lit le spectre, dans tous les effets. */
+    @Test
+    fun `chaque particule du diaporama suit la musique`() {
+        for (f in File("src/main/assets/visuels").listFiles()!!.filter { it.name.startsWith("photo_") }) {
+            val corps = f.readText().substringAfter("vec3 sparkle(").substringBefore("\nreturn _e")
+            assertTrue("${f.name} : pluie, autres, braises et paillettes", Regex("band\\(").findAll(corps).count() >= 4)
+        }
+    }
+
+    @Test
+    fun `une image en remplace une autre en deux temps du morceau`() {
+        assertEquals(1f, Diaporama.fondu(120f), 1e-6f)
+        assertEquals(1.6f, Diaporama.fondu(60f), 1e-6f)
+        assertEquals(0.8f, Diaporama.fondu(180f), 1e-6f)
+        assertEquals("sans tempo connu", 1.3f, Diaporama.fondu(0f), 1e-6f)
     }
 
     @Test

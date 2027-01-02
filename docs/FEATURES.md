@@ -23,7 +23,7 @@
 | Égaliseur et effets | `lecture/Egaliseur.kt` | à la main |
 | Paroles `.lrc` et étiquettes | `data/Paroles.kt`, `lecture/ParolesEtiquetees.kt` | `ParolesTest`, téléphone |
 | Molette, menus, Cover Flow | `ui/retro/` | `MoletteTest`, `EcranRetroTest`, `CoverFlowTest` |
-| Vues du lecteur : pochette, 9 animations, paroles | `ui/retro/VueLecteur.kt`, `AnimationsRetro.kt`, `ReliefAnime.kt` | `VueLecteurTest`, `AnimationLecteurTest`, `EcouteSonTest`, téléphone |
+| Vues du lecteur : pochette, 9 animations, paroles | `ui/retro/VueLecteur.kt`, `Dossiers.kt`, `Touchers.kt`, `AnimationsRetro.kt`, `ReliefAnime.kt` | `VueLecteurTest`, `AnimationLecteurTest`, `EcouteSonTest`, téléphone |
 | Grandes animations, scènes, diaporama | `visuels/`, `ui/retro/VueVisuels.kt`, `EntreesVisuels.kt` | `VisuelsTest`, `PlateformeTest`, `VueLecteurTest`, banc d'essai sur téléphone |
 | Widget d'écran d'accueil | `lecture/WidgetLecture.kt`, `res/layout/widget_*.xml` | `WidgetLectureTest` |
 | Mots animés : animation « Texte », mots sur les animations, dans et derrière les photos | `data/Mots.kt`, `visuels/MotsAnimes.kt`, `Planche.kt`, `Polices.kt`, `Presse.kt` | `MotsAnimesTest`, `AnimationLecteurTest`, banc d'essai sur téléphone et tablette |

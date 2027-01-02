@@ -7,7 +7,7 @@
 ./gradlew testDebugUnitTest
 ```
 
-640 tests, dont 25 ignorés d'ordinaire : 23 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
+656 tests, dont 25 ignorés d'ordinaire : 23 fabriquent les captures, 2 attendent un vrai fichier ALAC. Tout tourne sur l'ordinateur, sans téléphone : JUnit 4, Robolectric (API 34), Compose UI Test. Quatre
 processus en parallèle, une à deux minutes.
 
 ## Ce qui est couvert
@@ -26,6 +26,7 @@ processus en parallèle, une à deux minutes.
 | Widget | `WidgetLectureTest` | les quatre présentations, la taille des boutons, ce qu'ils commandent |
 | Mots animés | `MotsAnimesTest` | contour des lettres, accents, mise en lignes, enchaînement sur les basses, place dans une photo, réglages relus |
 | Ce qu'on comprend d'un morceau | `EvenementsTest` | montée, drop, pause, contretemps, voix, confiance dans le tempo, style, sur des sons fabriqués |
+| Gestes sur le lecteur | `VueLecteurTest`, `AnimationLecteurTest`, `VinyleTest` | tour des dossiers, tirage sans répétition, mode aléatoire, un, deux et trois doigts ; vinyles qui s'allument avec le son |
 | Vinyle à scratcher | `PlatineTest`, `ScratchEcranTest` | hauteur, force et vitesse du son mesurées sur des notes ; gestes à un et deux doigts |
 | Jeux | `ArcadeTest`, `GlisseTest`, `JeuxTest` | un joueur simulé joue des centaines de parties |
 | Lisibilité | `ContrasteTest`, `ThemesCouleurTest` | contrastes de toutes les palettes |

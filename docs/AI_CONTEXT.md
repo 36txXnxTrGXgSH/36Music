@@ -44,6 +44,7 @@ playlists et réglages en `StateFlow`. Les écrans lisent ces flux et appellent 
 | `ui/retro/EntreesRetro.kt` · `NiveauxExtras.kt` | contenu des menus |
 | `ui/retro/Molette.kt` | les gestes de la roue |
 | `ui/retro/LectureRetro.kt` · `VueLecteur.kt` | l'écran de lecture et ce qu'il montre |
+| `ui/retro/Dossiers.kt` · `Touchers.kt` | les dossiers d'animations, les gestes à un, deux et trois doigts |
 | `ui/retro/AnimationsRetro.kt` · `ReliefAnime.kt` | animations à plat et en volume |
 | `visuels/` · `ui/retro/VueVisuels.kt` | grandes animations de 36MusicPC, sur le fil d'OpenGL |
 | `jeux/` · `jeux/arcade/` | règles des jeux, sans Android ni écran |

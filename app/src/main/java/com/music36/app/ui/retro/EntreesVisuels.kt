@@ -1,7 +1,9 @@
 package com.music36.app.ui.retro
 
 import androidx.media3.common.util.UnstableApi
+import com.music36.app.data.EtatReglages
 import com.music36.app.data.Mots
+import com.music36.app.data.Particules
 import com.music36.app.data.PlaceMots
 import com.music36.app.data.ProfondeurMots
 import com.music36.app.data.QuandMots
@@ -29,7 +31,7 @@ internal fun entreesVisuels(
 ): List<EntreeRetro> {
     val depot = actions.depot
     val reglages = depot.etatReglages.value
-    val enVue = reglages.vueLecteur == AnimationRetro.VISUEL.ordinal
+    val enVue = reglages.animationEnVue(true) == AnimationRetro.VISUEL
     val ici = reglages.demandeVisuelle
     fun choisir(d: Demande) = agir(ActionRetro.ChoisirVisuel(d.texte))
 
@@ -61,6 +63,7 @@ internal fun entreesVisuels(
                         fleche = true
                     ) { ouvrir(NiveauExtra.ReglagesDiaporama) }
                 )
+                add(entreeParticules(reglages, ouvrir))
                 add(variante(v, 0, "Un effet différent pour chaque image"))
                 for ((n, rayon) in RAYONS_DIAPORAMA.withIndex()) {
                     val la = enVue && ici is Demande.Une && ici.visuel == v && ici.variante in rayon.second
@@ -127,6 +130,22 @@ internal fun entreesVisuels(
             ) { depot.modifierReglages { it.copy(mots = it.mots.copy(police = n)) } }
         }
 
+        NiveauExtra.ReglagesParticules -> buildList {
+            add(
+                EntreeRetro(
+                    "Particules", detail = "Sur les images du diaporama, sauf les planches, les jeux et les décors",
+                    valeur = if (reglages.diaporamaParticules) "oui" else "non"
+                ) { depot.modifierReglages { it.copy(diaporamaParticules = !it.diaporamaParticules) } }
+            )
+            // Choisir un style, c'est vouloir le voir.
+            for (p in Particules.styles) add(
+                EntreeRetro(
+                    p.nom, detail = p.detail,
+                    valeur = if (reglages.diaporamaParticules && Particules.de(reglages.styleParticules) == p) "choisi" else null
+                ) { depot.modifierReglages { it.copy(diaporamaParticules = true, styleParticules = p.ordinal) } }
+            )
+        }
+
         else -> buildList {
             add(
                 EntreeRetro(
@@ -158,6 +177,21 @@ internal fun entreesVisuels(
                 }
             )
         }
+    }
+}
+
+/** La ligne qui mène aux particules, dans le dossier du diaporama et dans les réglages. */
+internal fun entreeParticules(reglages: EtatReglages, ouvrir: (NiveauRetro) -> Unit) = EntreeRetro(
+    "Particules du diaporama", detail = "Neige, pluie, braises… sur vos images", fleche = true,
+    valeur = if (reglages.diaporamaParticules) Particules.de(reglages.styleParticules).nom.lowercase() else "non"
+) { ouvrir(NiveauExtra.ReglagesParticules) }
+
+/** Le dossier « Autour de la pochette ». */
+internal fun petitesAnimations(
+    reglages: EtatReglages, relief: Boolean, agir: (ActionRetro) -> Unit
+): List<EntreeRetro> = AnimationRetro.petites(relief).map { a ->
+    EntreeRetro(a.libelle, detail = a.detail, valeur = if (a == reglages.animationEnVue(relief)) "choisie" else null) {
+        agir(ActionRetro.ChoisirVue(a.ordinal))
     }
 }
 

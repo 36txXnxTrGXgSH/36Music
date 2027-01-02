@@ -1,6 +1,7 @@
 package com.music36.app.visuels
 
 import com.music36.app.analyse.Suivi
+import com.music36.app.data.Particules
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
@@ -87,6 +88,7 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
     private var dernier = -1
     private var usee = 0f
     private var continu = false
+    private var fondu = 1.3f
     private val notes = NotesDeJeu()
     private val climat = Climat()
     private val ciel = Ciel()
@@ -114,6 +116,8 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
     val porteUnMot: Boolean get() = dernier !in TROP_DECOUPES
 
     var secondes = 8f
+    /** Les particules posées sur les images. */
+    var particules = Particules.AUTOMATIQUE
     var auRythme = true
 
     /** Les images à montrer, `null` si on ne les connaît pas encore. La même liste ne recommence rien. */
@@ -220,6 +224,7 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
             usee = propres
             compte++
             age = 0f
+            fondu = fondu(s.bpm)
             derniersTemps = s.nombreTemps
             if (compte == 1) repere.partir(tirage.lancer(4_096))
             // Un miroir qu'on vient d'essuyer le reste : l'image change derrière lui.
@@ -237,7 +242,7 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
         if (age == 0f) continu = relais > 0f && dernier == style
         val propre = if (relais > 0f && (continu || style == PAGE || style == DECHIREE || style == CERCLE)) relais else 0f
         dernier = style
-        val pas = if (ancienne == null) 1f else age / if (propre > 0f) propre else FONDU
+        val pas = if (ancienne == null) 1f else age / if (propre > 0f) propre else fondu
         // Durée attendue de l'image, pour ce qui doit être fini avant la suivante.
         val bpm = if (s.bpm > 40f) s.bpm else 110f
         val reste = if (auRythme) (960f / bpm).coerceIn(3f, maxOf(3f, secondes * 3f)) else secondes
@@ -286,9 +291,10 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
         val k = compte * 2.4f
         u[Bloc36.DERIVE] = cos(k)
         u[Bloc36.DERIVE + 1] = sin(k)
-        // La neige et la poussière se perdraient sur une planche, un tapis ou des notes.
+        // Elles se perdraient sur une planche, un tapis ou des notes.
         u[Bloc36.DERIVE + 2] =
-            if (style == TABLE || style == 32 || style == 33 || style >= 36) 0f else PARTICULES[compte % 3]
+            if (style == TABLE || style == 32 || style == 33 || style >= 36) 0f
+            else particules.sorte(compte).toFloat()
         u[Bloc36.DERIVE + 3] = (if (propre > 0f) TRANSITIONS else compte % TRANSITIONS).toFloat()
         u[Bloc36.SUJET] = photo.silhouette.centreX
         u[Bloc36.SUJET + 1] = photo.silhouette.centreY
@@ -356,7 +362,8 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
 
     companion object {
         private const val LONGTEMPS = 1e6f
-        private const val FONDU = 1.3f
+        /** Une image en remplace une autre en deux temps du morceau. */
+        internal fun fondu(bpm: Float) = if (bpm > 40f) (120f / bpm).coerceIn(0.8f, 1.6f) else 1.3f
         private const val TRANSITIONS = 6
         private const val TABLE = 28
         private const val ESSUYE = 41
@@ -372,7 +379,6 @@ class Diaporama(private val lecteur: LecteurDImages, private val tirage: Tirage 
         private const val PLUIE = 69
         private const val SUIVANTE = 1
         private const val VIGNETTES = 2
-        private val PARTICULES = floatArrayOf(1f, 5f, 4f)
         private val BESOINS = intArrayOf(
             0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 2, 1, 2, 0, 0, 2, 2, 2, 1, 1, 2, 2, 2, 0, 0, 0, 0, 1,
             0, 0, 2, 2, 2, 0, 0, 0, 1, 1, 0, 0, 2, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,

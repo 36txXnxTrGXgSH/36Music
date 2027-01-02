@@ -52,6 +52,26 @@ Pochette, animations, paroles : **une seule valeur**, `EtatReglages.vueLecteur`.
 du bouton central et les réglages de la vue Rétro écrivent la même. Le fond décide de la place de la
 pochette ; « Pochette floutée » exclut l'animation, « Uniquement animations » retire la pochette.
 
+### Les dossiers et les doigts (7.7, `Dossiers.kt`, `Touchers.kt`)
+
+Dix dossiers : les sept familles du catalogue, Diaporama et Texte à part entière, et « Autour de la pochette » pour
+les petites animations.
+
+| Doigts | Effet |
+| --- | --- |
+| 1 | une autre animation du dossier, tirée sans répétition (`Hasard`) |
+| 2 | le dossier suivant ; après le dernier, la pochette seule, puis le premier |
+| 3 | lance le mode aléatoire, ou garde l'animation à l'écran |
+
+- `EtatReglages.apres(toucher, …)` décide, sans rien dessiner : c'est lui que les tests éprouvent.
+- Deux doigts comptent quand ils se lèvent, trois dès qu'ils se posent. Un glissement à plusieurs doigts ne compte pas.
+- **Mode aléatoire** (`Defile`, dans `Couches.kt`) : il change à un nouveau passage, sur un temps fort, jamais avant
+  8 secondes ni après 24. Sans carte du morceau, il écoute les basses. En pause, rien ne défile.
+- ⚠️ **Le vinyle** : un second doigt posé avant que le disque soit pris n'est pas un scratch. Posé après, il ferme le
+  curseur de la table de mixage, comme avant.
+- Une animation qui a besoin de paroles est sautée quand le morceau n'en a pas.
+- Certains téléphones font une capture d'écran à trois doigts : le mode aléatoire est donc aussi dans le menu, à la molette.
+
 ## Dessiner
 
 - **Écran à 60 Hz** pendant une animation (`EcranASoixante`), 30 images par seconde en économie d'énergie.
@@ -91,7 +111,11 @@ plusieurs. Pour les réglages, elles forment **une seule** entrée, `AnimationRe
   OpenGL ES 3, ou si la mémoire de l'appareil est petite, les neuf animations d'origine restent seules proposées.
 - **Le diaporama** lit les pochettes de la bibliothèque, ou un dossier choisi par le sélecteur d'Android : aucune
   permission.
-- **Les shaders** viennent de 36MusicPC par `scripts/shaders`. Ne pas les corriger à la main.
+- **Ses particules** (`data/Particules.kt`) : le rang de chaque sorte est celui que lit `sparkle` dans `photo_*.frag`.
+  Zéro, aucune. Chacune lit le spectre. Les planches, les jeux et les décors n'en ont pas.
+- **Ses images** se fondent en deux temps du morceau (`Diaporama.fondu`), entre 0,8 et 1,6 seconde.
+- **Les shaders** viennent de 36MusicPC par `scripts/shaders`. Ne pas les corriger à la main, sauf `photo_gribouillis.frag`
+  (voir `scripts/shaders/LISEZ-MOI.md`).
 - ⚠️ **Un effet ou une variante retirés gardent leur place**, avec un nom vide : les réglages retiennent des rangs.
   `Visuel.proposees` donne ceux à montrer ; un choix enregistré sur un retiré revient à « Automatique ».
 - **Tirage du diaporama** (7.3) : `Diaporama.candidats` écarte ce qui va mal à l'image (sujet net ou non, moins de

@@ -11,11 +11,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import com.music36.app.data.EtatReglages
 import com.music36.app.data.FondLecteur
+import com.music36.app.data.Particules
 import com.music36.app.data.Piste
 import com.music36.app.data.StyleInterface
 import com.music36.app.data.ThemeApplication
@@ -110,19 +112,107 @@ class AnimationLecteurTest {
     }
 
     @Test
-    fun `toucher le lecteur fait le tour des animations et des paroles`() {
+    fun `un doigt change d'animation, sans sortir du dossier`() {
         afficher(NiveauRetro.Lecture)
-        for (a in AnimationRetro.disponibles(relief = false)) {
-            regle.onNodeWithTag("vue_lecteur").performClick()
+        val vues = HashSet<Int>()
+        repeat(2 * AnimationRetro.petites(relief = false).size) {
+            val avant = app.depot.etatReglages.value.vueLecteur
+            toucher(1)
+            attendre("une autre animation s'affiche") {
+                app.depot.etatReglages.value.vueLecteur.let { it >= 0 && it != avant }
+            }
+            val a = AnimationRetro.de(app.depot.etatReglages.value.vueLecteur)
             attendre("${a.libelle} s'affiche") { montre("animation_${a.name.lowercase()}") }
-            assertEquals(a.ordinal, app.depot.etatReglages.value.vueLecteur)
             assertTrue("la pochette reste avec l'animation, sauf si elle en fait partie",
                 montre("pochette_animee") || a == AnimationRetro.HALO || a == AnimationRetro.VINYLE)
+            vues += a.ordinal
         }
-        regle.onNodeWithTag("vue_lecteur").performClick()
-        attendre("les paroles s'affichent") { montre("lignes_paroles") }
-        regle.onNodeWithTag("vue_lecteur").performClick()
-        attendre("la pochette revient") { montre("note_retro") && !montre("lignes_paroles") }
+        assertEquals("toutes y passent", AnimationRetro.petites(relief = false).map { it.ordinal }.toSet(), vues)
+    }
+
+    /** Pose [doigts] doigts l'un après l'autre, puis les lève. */
+    private fun toucher(doigts: Int, ecart: Float = 0f) {
+        regle.onNodeWithTag("vue_lecteur").performTouchInput {
+            for (i in 0 until doigts) {
+                down(i, center + androidx.compose.ui.geometry.Offset(90f * i - 60f, 30f * i))
+                advanceEventTime(20)
+            }
+            if (ecart != 0f) for (i in 0 until doigts) moveBy(i, androidx.compose.ui.geometry.Offset(ecart, 0f))
+            for (i in 0 until doigts) up(i)
+        }
+        regle.waitForIdle()
+    }
+
+    @Test
+    fun `deux doigts passent a la pochette et en reviennent, sans compter comme un toucher`() {
+        regler { it.copy(vueLecteur = AnimationRetro.HALO.ordinal, animation = AnimationRetro.HALO.ordinal) }
+        afficher(NiveauRetro.Lecture)
+        attendre("halo") { montre("animation_halo") }
+        toucher(2)
+        attendre("après le dernier dossier, la pochette") { montre("note_retro") }
+        // Deux doigts sur les étoiles ne notent pas le titre.
+        toucher(2)
+        attendre("le premier dossier") { app.depot.etatReglages.value.vueLecteur >= 0 }
+        // Un glissement à deux doigts n'est pas un toucher.
+        val avant = app.depot.etatReglages.value
+        toucher(2, ecart = 300f)
+        assertEquals(avant, app.depot.etatReglages.value)
+    }
+
+    @Test
+    fun `trois doigts lancent le mode aleatoire, puis l'arretent`() {
+        regler { it.copy(vueLecteur = AnimationRetro.HALO.ordinal) }
+        afficher(NiveauRetro.Lecture)
+        attendre("halo") { montre("animation_halo") }
+        toucher(3)
+        attendre("lancé") { app.depot.etatReglages.value.animationsAuHasard }
+        regle.onNodeWithText("Volume · animations au hasard : trois doigts pour garder celle-ci").assertExists()
+        assertEquals("en pause, rien ne défile", AnimationRetro.HALO.ordinal, app.depot.etatReglages.value.vueLecteur)
+        toucher(3)
+        attendre("arrêté") { !app.depot.etatReglages.value.animationsAuHasard }
+        assertEquals(AnimationRetro.HALO.ordinal, app.depot.etatReglages.value.vueLecteur)
+    }
+
+    /** Le disque est à celui qui le tient ; deux ou trois doigts posés ensemble ne le prennent pas. */
+    @Test
+    fun `sur le vinyle, plusieurs doigts restent des touchers`() {
+        regler { it.copy(vueLecteur = AnimationRetro.VINYLE.ordinal) }
+        afficher(NiveauRetro.Lecture)
+        attendre("vinyle") { montre("animation_vinyle") }
+        toucher(3)
+        attendre("lancé") { app.depot.etatReglages.value.animationsAuHasard }
+        assertTrue(!app.platine.enMain.value)
+        toucher(2)
+        // Seul dossier de cet appareil : on y reste, sur une autre animation.
+        attendre("une autre animation") { app.depot.etatReglages.value.vueLecteur != AnimationRetro.VINYLE.ordinal }
+    }
+
+    @Test
+    fun `le mode aleatoire se regle a la molette, et choisir une animation l'arrete`() {
+        avecRelief()
+        afficher(NiveauExtra.Animations)
+        choisir("Mode aléatoire")
+        attendre("lancé") { app.depot.etatReglages.value.let { it.animationsAuHasard && it.vueLecteur >= 0 } }
+        choisir("Autour de la pochette")
+        regle.onNodeWithTag("liste_retro").performScrollToNode(hasText("Couronne 3D"))
+        choisir("Halo")
+        attendre("choisir arrête le hasard") {
+            app.depot.etatReglages.value.let { !it.animationsAuHasard && it.vueLecteur == AnimationRetro.HALO.ordinal }
+        }
+    }
+
+    @Test
+    fun `les particules du diaporama se coupent et changent de style`() {
+        afficher(NiveauExtra.Variantes(Visuel.DIAPORAMA))
+        choisir("Particules du diaporama")
+        choisir("Particules")
+        attendre("coupées") { !app.depot.etatReglages.value.diaporamaParticules }
+        choisir("Neige")
+        attendre("choisir un style les rallume") {
+            app.depot.etatReglages.value.let { it.diaporamaParticules && it.styleParticules == Particules.NEIGE.ordinal }
+        }
+        val relu = runBlocking { app.depot.reglages.flux.first() }
+        assertEquals(Particules.NEIGE, Particules.de(relu.styleParticules))
     }
 
     @Test
@@ -223,6 +313,7 @@ class AnimationLecteurTest {
     fun `les mots animes se reglent a la molette`() {
         avecRelief()
         afficher(NiveauExtra.Animations)
+        choisir("Réglages des animations")
         choisir("Mots animés")
         choisir("Sur les animations")
         attendre("toujours") { app.depot.etatReglages.value.mots.quand == QuandMots.TOUJOURS }

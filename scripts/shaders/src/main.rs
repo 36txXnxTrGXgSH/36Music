@@ -69,6 +69,25 @@ struct Tache {
     entrees: Vec<(&'static str, &'static str, &'static str)>,
 }
 
+/// Dans le diaporama, la pluie tombait sans écouter la musique ; neige et poussière ne suivaient que les
+/// graves. Chaque grain suit maintenant sa bande de fréquences, comme les braises et les paillettes.
+fn particules_en_musique(base: String) -> String {
+    let mut t = base;
+    for (a, b) in [
+        ("* 0.16; continue;", "* 0.16 * (0.45 + 1.3 * band((h - 0.72) / 0.28) + 0.35 * u.beat); continue;"),
+        (
+            "c += vec3f(1.0) * v * select(0.34, 0.75, kind == 2);",
+            "c += vec3f(1.0) * v * select(0.34, 0.6, kind == 2) * (0.5 + select(1.3, 0.8, kind == 2) * band(g));",
+        ),
+        // Une neige qui laisse voir la photo : moins de flocons.
+        ("let q = (p + move_) * n + k * 17.3; let id = floor(q); let h = hash(id); if (h < 0.35) { continue; } let g = hash(id + 4.0);", "let q = (p + move_) * n + k * 17.3; let id = floor(q); let h = hash(id); if (h < select(0.35, 0.6, kind == 2)) { continue; } let g = hash(id + 4.0);"),
+    ] {
+        assert!(t.contains(a), "particules : « {a} » introuvable, 36MusicPC a changé");
+        t = t.replace(a, b);
+    }
+    t
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let [source, sortie] = &args[..] else {
@@ -76,9 +95,10 @@ fn main() {
         process::exit(2);
     };
     let lire = |nom: &str| {
-        fs::read_to_string(Path::new(source).join(format!("{nom}.wgsl")))
+        let t = fs::read_to_string(Path::new(source).join(format!("{nom}.wgsl")))
             .unwrap_or_else(|e| panic!("{nom} : {e}"))
-            .replace("\r\n", "\n")
+            .replace("\r\n", "\n");
+        if nom == "photo/base" { particules_en_musique(t) } else { t }
     };
     let avec = |noms: &[&str]| noms.iter().map(|n| lire(n)).collect::<Vec<_>>().join("\n");
     let image = || vec![("vs", "fs", "")];

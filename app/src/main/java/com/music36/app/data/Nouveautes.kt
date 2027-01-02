@@ -36,6 +36,33 @@ object Nouveautes {
 
     val journal: List<Nouveaute> = listOf(
         Nouveaute(
+            code = 61, nom = "7.7", date = "janvier 2027",
+            lignes = listOf(
+                ajout(
+                    "Touchez le lecteur à un doigt pour une autre animation du même dossier, à deux doigts pour le " +
+                        "dossier suivant. Après le dernier, la pochette seule, puis on recommence"
+                ),
+                ajout(
+                    "Trois doigts lancent le mode aléatoire : les animations du dossier défilent avec la musique. " +
+                        "Trois doigts encore pour garder celle à l'écran. Il est aussi dans le menu Animations"
+                ),
+                ajout(
+                    "« Particules du diaporama » : coupez-les, ou choisissez neige, pluie, poussière, braises ou paillettes"
+                ),
+                amelioration(
+                    "Menu Animations rangé : les dossiers d'abord, puis « Autour de la pochette », les paroles, le " +
+                        "mode aléatoire, et tous les réglages sur une seule ligne"
+                ),
+                amelioration(
+                    "« Vinyle sans platine » rejoint le vinyle dans « Classiques », en disque noir, coloré ou illustré"
+                ),
+                amelioration(
+                    "Les deux vinyles s'allument avec la musique, et les images du diaporama se fondent en deux temps du morceau"
+                ),
+                correction("La pluie, la neige et la poussière du diaporama suivent maintenant le son")
+            )
+        ),
+        Nouveaute(
             code = 60, nom = "7.6", date = "janvier 2027",
             lignes = listOf(
                 ajout(

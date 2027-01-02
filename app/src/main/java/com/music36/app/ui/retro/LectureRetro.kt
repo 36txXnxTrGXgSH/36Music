@@ -65,6 +65,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.onSizeChanged
 import com.music36.app.analyse.CarteMorceau
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
@@ -205,9 +207,7 @@ internal fun EcranLectureRetro(
     onAjouterAPlaylist: () -> Unit = {},
     /** Ouvre la liste des playlists qui contiennent ce titre, et permet de l'en retirer. */
     onAppartenance: () -> Unit = {},
-    onParoles: () -> Unit = {},
-    /** Toucher l'écran : pochette, animations, paroles, et l'on recommence. */
-    onVueSuivante: () -> Unit = {}
+    onParoles: () -> Unit = {}
 ) {
     val actions = LocalActions.current
     val etat = LocalEtatLecture.current
@@ -339,11 +339,31 @@ internal fun EcranLectureRetro(
         val relief = LocalReliefPossible.current
         val animation = reglages.animationEnVue(relief)
         val disqueAffiche by actions.app.platine.affiche.collectAsStateWithLifecycle()
+        val hasard = remember { Hasard() }
+        // Ce que les doigts viennent de demander, et combien de fois : le même geste se redit.
+        var demande by remember { mutableStateOf<Pair<Toucher, Int>?>(null) }
+        fun changer(t: Toucher) = actions.depot.modifierReglages { it.apres(t, relief, paroles != null, hasard) }
+        fun toucher(t: Toucher) {
+            changer(t)
+            demande = t to (demande?.second ?: 0) + 1
+        }
+        if (reglages.animationsAuHasard && animation != null) DefilementAuHasard(
+            piste, etat.enLecture, "${animation.ordinal} ${reglages.visuel}"
+        ) { changer(Toucher.ANIMATION) }
         Box(
-            Modifier.fillMaxWidth().weight(1f).testTag("vue_lecteur").clickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                onClickLabel = "Changer d'animation", onClick = onVueSuivante
-            )
+            Modifier.fillMaxWidth().weight(1f).testTag("vue_lecteur")
+                .plusieursDoigts(occupe = { actions.app.platine.enMain.value }, agir = ::toucher)
+                .semantics {
+                    // Un lecteur d'écran garde les gestes à plusieurs doigts pour lui.
+                    customActions = listOf(
+                        CustomAccessibilityAction("Dossier d'animations suivant") { toucher(Toucher.DOSSIER); true },
+                        CustomAccessibilityAction("Mode aléatoire") { toucher(Toucher.HASARD); true }
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() }, indication = null,
+                    onClickLabel = "Changer d'animation"
+                ) { toucher(Toucher.ANIMATION) }
         ) {
             FondDePochette(piste.pochette, reglages, animation != null)
 
@@ -431,13 +451,8 @@ internal fun EcranLectureRetro(
                     }
                 }
             }
-            EtiquetteDeVue(
-                (if (reglages.vueLecteur == VUE_POCHETTE) "Pochette" else reglages.nomDeLaVue(relief)) +
-                    if (disqueAffiche) " · scratchez-le du doigt" else "",
-                if (animation == AnimationRetro.VISUEL) reglages.demandeVisuelle.texte
-                else reglages.vueLecteur.toString(),
-                Modifier.align(Alignment.Center)
-            )
+            EtiquetteDeVue(reglages.annonce(demande?.first, relief, disqueAffiche), demande?.second ?: 0,
+                Modifier.align(Alignment.Center))
         }
     }
 }
@@ -445,14 +460,24 @@ internal fun EcranLectureRetro(
 /** Vrai si ce téléphone sait dessiner les animations en volume. */
 internal val LocalReliefPossible = staticCompositionLocalOf { false }
 
-/** Le nom de la vue, le temps de le lire, quand on vient d'en changer. */
+/** Ce que les doigts viennent de changer, en toutes lettres. */
+private fun EtatReglages.annonce(t: Toucher?, relief: Boolean, disque: Boolean): String {
+    val nom = if (vueLecteur == VUE_POCHETTE) "Pochette" else nomDeLaVue(relief)
+    val dossier = dossierEnVue(relief)?.nom
+    return when {
+        t == Toucher.HASARD && animationsAuHasard -> "Au hasard dans « $dossier »"
+        t == Toucher.HASARD -> "On garde : $nom"
+        t == Toucher.DOSSIER && dossier != null -> "$dossier\n$nom"
+        else -> nom
+    } + if (disque) " · scratchez-le du doigt" else ""
+}
+
+/** [nom], le temps de le lire, à chaque nouveau [toucher]. Le mode aléatoire, lui, change sans rien dire. */
 @Composable
-private fun EtiquetteDeVue(nom: String, vue: String, modifier: Modifier) {
-    var montree by remember { mutableStateOf(vue) }
+private fun EtiquetteDeVue(nom: String, toucher: Int, modifier: Modifier) {
     var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(vue) {
-        if (vue == montree) return@LaunchedEffect
-        montree = vue
+    LaunchedEffect(toucher) {
+        if (toucher == 0) return@LaunchedEffect
         visible = true
         // Un disque met un instant à se poser : laisser le temps de lire ce qu'on en fait.
         delay(1_900)
@@ -465,7 +490,7 @@ private fun EtiquetteDeVue(nom: String, vue: String, modifier: Modifier) {
             contentColor = MaterialTheme.colorScheme.inverseOnSurface
         ) {
             Text(
-                nom, style = MaterialTheme.typography.labelLarge,
+                nom, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp).testTag("etiquette_vue")
             )
         }

@@ -137,6 +137,11 @@ data class EtatReglages(
     val coupeScratch: Int = 0,
     /** L'image change sur un temps fort, plutôt qu'à la montre. */
     val diaporamaAuRythme: Boolean = true,
+    /** Des particules sur les images du diaporama, et lesquelles : un rang de [Particules]. */
+    val diaporamaParticules: Boolean = true,
+    val styleParticules: Int = 0,
+    /** Les animations du dossier en cours défilent toutes seules, avec la musique. */
+    val animationsAuHasard: Boolean = false,
     /** L'ordinal de `NiveauJeu`. */
     val niveauJeu: Int = 0,
     /** Les jeux se jouent à la molette, sauf demande contraire. */
@@ -240,6 +245,9 @@ class Reglages(private val contexte: Context) {
         mots = Mots.lire(p[Cles.mots]),
         coupeScratch = p[Cles.coupeScratch] ?: 0,
         diaporamaAuRythme = p[Cles.diaporamaAuRythme] ?: true,
+        diaporamaParticules = p[Cles.diaporamaParticules] ?: true,
+        styleParticules = p[Cles.styleParticules] ?: 0,
+        animationsAuHasard = p[Cles.animationsAuHasard] ?: false,
         niveauJeu = p[Cles.niveauJeu] ?: 0,
         jeuAuxDoigts = p[Cles.jeuAuxDoigts] ?: false,
         decalageJeu = p[Cles.decalageJeu] ?: 0,
@@ -326,6 +334,9 @@ class Reglages(private val contexte: Context) {
             p[Cles.mots] = nouveau.mots.ecrire()
             p[Cles.coupeScratch] = nouveau.coupeScratch
             p[Cles.diaporamaAuRythme] = nouveau.diaporamaAuRythme
+            p[Cles.diaporamaParticules] = nouveau.diaporamaParticules
+            p[Cles.styleParticules] = nouveau.styleParticules
+            p[Cles.animationsAuHasard] = nouveau.animationsAuHasard
             p[Cles.niveauJeu] = nouveau.niveauJeu
             p[Cles.jeuAuxDoigts] = nouveau.jeuAuxDoigts
             p[Cles.decalageJeu] = nouveau.decalageJeu
@@ -402,6 +413,9 @@ class Reglages(private val contexte: Context) {
         val mots = stringPreferencesKey("mots_animes")
         val coupeScratch = intPreferencesKey("coupe_scratch")
         val diaporamaAuRythme = booleanPreferencesKey("diaporama_au_rythme")
+        val diaporamaParticules = booleanPreferencesKey("diaporama_particules")
+        val styleParticules = intPreferencesKey("style_particules")
+        val animationsAuHasard = booleanPreferencesKey("animations_au_hasard")
         val niveauJeu = intPreferencesKey("niveau_jeu")
         val jeuAuxDoigts = booleanPreferencesKey("jeu_aux_doigts")
         val decalageJeu = intPreferencesKey("decalage_jeu")

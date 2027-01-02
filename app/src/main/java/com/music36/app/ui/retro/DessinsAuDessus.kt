@@ -53,7 +53,7 @@ internal class DessinsAuDessus(private val enMain: com.music36.app.lecture.plati
         val calque = d.opacite < 0.999f
         if (calque) toile.saveLayerAlpha(0f, 0f, size.width, size.height, (d.opacite * 255).toInt())
         when (d.visuel) {
-            Visuel.VINYLE -> platine.run { dessiner(zone, d, pochette, dt, enMain) }
+            Visuel.VINYLE, Visuel.VINYLE_NU -> platine.run { dessiner(zone, d, pochette, dt, enMain) }
             Visuel.VUMETRES -> cadrans.run { dessiner(zone, d.instant, dt) }
             Visuel.VISAGE -> visage.run { dessiner(zone, d, dt) }
             Visuel.PLATEFORME -> d.pixels?.let { image ->
@@ -76,8 +76,11 @@ internal class DessinsAuDessus(private val enMain: com.music36.app.lecture.plati
         }
 
         /** Le disque dans sa zone : c'est là que la main le prend. */
-        fun disqueDans(zone: Rect, auFond: Boolean): PlaceDuDisque {
-            if (!auFond) return PlaceDuDisque(zone.center, minOf(zone.width, zone.height) * 0.44f)
+        fun disqueDans(zone: Rect, d: Dessus): PlaceDuDisque {
+            if (d.visuel == Visuel.VINYLE_NU) {
+                return PlaceDuDisque(zone.center, minOf(zone.width, zone.height) * 0.47f)
+            }
+            if (!d.auFond) return PlaceDuDisque(zone.center, minOf(zone.width, zone.height) * 0.44f)
             val large = minOf(zone.height * 1.28f, zone.width * 0.96f)
             val haut = large / 1.28f * 0.94f
             return PlaceDuDisque(Offset(zone.center.x - large * 0.08f, zone.center.y), haut * 0.44f)
@@ -123,15 +126,17 @@ private class Platine {
         val haut = large / 1.28f * 0.94f
         val coin = zone.center - Offset(large / 2, haut / 2)
         // Posé sur une scène, le disque flotte : ni meuble ni bras.
-        if (d.auFond) {
-            drawRect(fond, zone.topLeft, zone.size)
+        val nu = d.visuel == Visuel.VINYLE_NU
+        if (d.auFond) drawRect(fond, zone.topLeft, zone.size)
+        if (d.auFond && !nu) {
             drawRoundRect(bois, coin, Size(large, haut), CornerRadius(haut * 0.04f))
             drawRoundRect(lerp(bois, Color.White, 0.2f), coin, Size(large, haut),
                 CornerRadius(haut * 0.04f), Stroke(3f))
         }
-        val place = DessinsAuDessus.disqueDans(zone, d.auFond)
+        val place = DessinsAuDessus.disqueDans(zone, d)
         val centre = place.centre
         val rayon = place.rayon
+        lueur(centre, rayon, e, vif)
         vu.run { salle(place) }
         drawCircle(Color.Black.copy(alpha = 0.43f), rayon * 1.045f, centre + Offset(0f, rayon * 0.02f))
         drawCircle(lerp(gris(120), bois, 0.3f), rayon * 1.03f, centre)
@@ -145,6 +150,7 @@ private class Platine {
             val sillon = if (e.variante == 0) gris(g) else Color.Black.copy(alpha = (g + 14) / 255f)
             drawCircle(sillon, rayon * (0.42f + 0.56f * i / 34f), centre, style = Stroke(rayon * 0.004f))
         }
+        spectre(centre, rayon, e, if (illustre) 0.45f else 0.8f)
         // Reflets fixes : c'est le disque qui tourne, pas la lumière.
         for (a in floatArrayOf(-0.9f, 2.24f)) {
             val b = Brush.sweepGradient(
@@ -168,8 +174,10 @@ private class Platine {
         if (!d.auFond) return
 
         // Bras : pivot en haut à droite, pointe posée sur le sillon courant.
-        val pivot = Offset(coin.x + large * 0.89f, coin.y + haut * 0.17f)
-        val repos = Offset(coin.x + large * 0.90f, coin.y + haut * 0.86f)
+        val pivot = if (nu) centre + Offset(rayon, -rayon) * 0.93f
+        else Offset(coin.x + large * 0.89f, coin.y + haut * 0.17f)
+        val repos = if (nu) centre + Offset(rayon, rayon * 0.5f)
+        else Offset(coin.x + large * 0.90f, coin.y + haut * 0.86f)
         fun sillon(t: Float) = centre + Offset(cos(0.30f), sin(0.30f)) * (rayon * (0.95f - 0.50f * t))
         val pointe = if (bras < 0.25f) repos + (sillon(0f) - repos) * (bras / 0.25f)
         else sillon((bras - 0.25f) / 0.75f)
@@ -184,10 +192,38 @@ private class Platine {
         drawCircle(lerp(bois, Color.Black, 0.35f), rayon * 0.115f, pivot)
         drawCircle(gris(170), rayon * 0.075f, pivot)
         drawCircle(gris(90), rayon * 0.035f, pivot)
-        drawCircle(
+        if (!nu) drawCircle(
             if (e.enLecture) vif else lerp(bois, Color.White, 0.25f), rayon * 0.028f,
             Offset(coin.x + large * 0.045f, coin.y + haut * 0.94f)
         )
+    }
+
+    /** Autour du disque, une lueur qui gonfle avec les graves et frappe sur les temps. */
+    private fun DrawScope.lueur(centre: Offset, rayon: Float, e: Instant, vif: Color) {
+        val force = (0.55f * e.son.grave + 0.35f * e.son.temps * e.son.energie).coerceIn(0f, 0.8f)
+        if (force < 0.01f) return
+        val loin = rayon * (1.18f + 0.30f * e.son.grave)
+        drawCircle(
+            Brush.radialGradient(
+                0f to vif.copy(alpha = force), rayon / loin * 0.97f to vif.copy(alpha = force),
+                1f to Color.Transparent, center = centre, radius = loin
+            ), loin, centre
+        )
+    }
+
+    /** Chaque sillon s'allume avec sa note : les graves au bord, les aigus près de l'étiquette. */
+    private fun DrawScope.spectre(centre: Offset, rayon: Float, e: Instant, force: Float) {
+        val dehors = lerp(couleur(e.couleurs[0]), Color.White, 0.25f)
+        val dedans = lerp(couleur(e.couleurs[1]), Color.White, 0.25f)
+        for (i in 0 until 34) {
+            val v = e.son.bandes[(33 - i) * 63 / 33]
+            val a = v * v * force
+            if (a < 0.02f) continue
+            drawCircle(
+                lerp(dedans, dehors, i / 33f).copy(alpha = a.coerceAtMost(1f)),
+                rayon * (0.42f + 0.56f * i / 34f), centre, style = Stroke(rayon * 0.007f)
+            )
+        }
     }
 
     private inline fun DrawScope.rotation(degres: Float, autour: Offset, dessin: DrawScope.() -> Unit) {

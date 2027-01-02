@@ -83,7 +83,7 @@ enum class AnimationRetro(
     SPECTRE("Spectre", "Une barre par bande, des graves aux aigus", PlacePochette.CIEL),
     HALO("Halo", "Le son rayonne autour de la pochette", PlacePochette.INTEGREE),
     ONDES("Ondes", "La vibration elle-même", PlacePochette.CIEL),
-    VINYLE("Vinyle", "Le disque tourne, le bras avance", PlacePochette.INTEGREE),
+    VINYLE("Vinyle sans platine", "Le disque tourne, le bras avance", PlacePochette.INTEGREE),
     AIGUILLES("Aiguilles", "Deux cadrans : graves et aigus", PlacePochette.DESSUS),
     PLATEFORME("Plateforme", "Un coureur saute en mesure", PlacePochette.DESSUS),
     PAYSAGE("Paysage 3D", "Un relief né du son, qui vient vers vous", PlacePochette.CIEL, true),
@@ -95,8 +95,8 @@ enum class AnimationRetro(
     companion object {
         fun de(index: Int) = entries[Math.floorMod(index, entries.size)]
         fun disponibles(relief: Boolean) = if (relief) entries.toList() else entries.filter { !it.relief }
-        /** Celles qui se choisissent une à une dans le menu. */
-        fun petites(relief: Boolean) = disponibles(relief) - VISUEL
+        /** Celles du dossier « Autour de la pochette ». Le vinyle est dans « Classiques », s'il y en a un. */
+        fun petites(relief: Boolean) = disponibles(relief).filter { it != VISUEL && !(relief && it == VINYLE) }
     }
 }
 
